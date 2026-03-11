@@ -1,0 +1,190 @@
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js";
+import { getFirestore } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js";
+
+const firebaseConfig = {
+  apiKey: "AIzaSyDoo47VhkVWorwUD1v-7oNej2MgWOivMck",
+  authDomain: "iit-mandi-valentine.firebaseapp.com",
+  projectId: "iit-mandi-valentine",
+  storageBucket: "iit-mandi-valentine.firebasestorage.app",
+  messagingSenderId: "523586914153",
+  appId: "1:523586914153:web:636cd435f9cb80aeae5ff8"
+};
+
+const app = initializeApp(firebaseConfig);
+export const db = getFirestore(app);
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
+export function getDeviceId() {
+  let id = localStorage.getItem("deviceId");
+  // Reject old weak "dev-xxxx" format → generate cryptographically secure UUID
+  if (!id || !UUID_RE.test(id)) {
+    id = crypto.randomUUID();
+    localStorage.setItem("deviceId", id);
+  }
+  return id;
+}
+
+export const nicknames = [
+  /* ── Mysterious / Romantic ── */
+  "Secret Panda 🐼","Mystery Tiger 🐯","Silent Owl 🦉","Velvet Whisper 🌹",
+  "Hidden Heart 💘","Ghost Romeo 👻","Midnight Falcon 🌙","Crimson Soul 🔥",
+  "Lost Poet ✍️","Neon Butterfly 🦋","Hidden Storm ⛈️","Shadow Cupid 🏹",
+  "Pink Phantom 💗","Wild Wolf 🐺","Scarlet Dream 🌹","Velvet Night 🌙",
+  "Blushing Comet ☄️","Golden Sparrow 🕊️","Secret Rose 🌹","Moonlit Wanderer 🌙",
+  "Silent Rebel ⚡","Frosted Flame ❄️","Hidden Melody 🎶","Dreamy Nomad 🌌",
+  "Crimson Echo 🌹","Mystic Raven 🐦","Velvet Mirage 🌫️","Shy Meteor ☄️",
+  "Midnight Whisper 🌃","Silent Phoenix 🔥","Hidden Poet 📜","Secret Comet 💫",
+  "Lonely Voyager 🚀","Blush Monarch 👑","Velvet Horizon 🌄","Silent Aurora 🌌",
+  "Shadow Orchid 🌺","Mystic Panther 🐾","Golden Mirage 🌅","Silent Wave 🌊",
+  "Hidden Lantern 🏮","Scarlet Breeze 🌬️","Dream Walker 🌙","Velvet Shadow 🌑",
+  "Secret Flame 🔥","Hidden Falcon 🦅","Lost Moon 🌙","Pink Stardust ✨",
+  /* ── IIT / Campus Life ── */
+  "Sleepy Engineer 😴","Debug Mode 🐛","Midnight Coder 💻","Tea Addict ☕",
+  "Library Ghost 📖","Canteen Regular 🍽️","Hostel Wanderer 🏠","Deadline Dancer 📅",
+  "CGPA Worrier 📊","Proxy King 👻","Last Bench Legend 🛋️","Insomniac Genius 🌙",
+  "Assignment Ghost 📝","WiFi Hunter 📶","Mess Food Critic 🍛","Night Owl Coder 🦉",
+  "Placement Dreamer 💼","Backlog Fighter ⚔️","Seminar Sleeper 😪","Lab Report Hero 🧪",
+  "Open Source Explorer 🌐","Stack Overflow Devotee 🙏","Git Pusher 🚀","Terminal Wizard 💻",
+  "Circuit Breaker ⚡","Quantum Confused 🔬","Differential Survivor 📐","Exam Eve Studier 📚",
+  "Project Procrastinator ⏰","Internship Hunter 🎯","Resume Builder 📋","Meme Historian 😂",
+  "Chai Break Champion ☕","Viva Survivor 😰","Marks Hunter 🏹","Attendance Banker 🏦",
+  /* ── Nature / Elements ── */
+  "Arctic Phoenix 🌨️","Desert Wanderer 🌵","Forest Keeper 🌲","Ocean Dreamer 🌊",
+  "Mountain Echo 🏔️","Storm Chaser ⛈️","Sunrise Poet 🌅","Twilight Hunter 🌆",
+  "Nebula Rider 🌌","Comet Chaser ☄️","Solar Flare 🔥","Lunar Spirit 🌙",
+  "Thunder Whisperer ⚡","Rain Dancer 🌧️","Snow Drifter ❄️","Wind Walker 🌬️",
+  "Lava Dreamer 🌋","Fog Wanderer 🌫️","Aurora Seeker 🌈","Dune Rider 🏜️",
+  /* ── Mystical / Sci-fi ── */
+  "Shadow Alchemist 🔮","Time Weaver ⏳","Dream Architect 🏛️","Code Oracle 👁️",
+  "Silent Samurai ⚔️","Ghost Scholar 👻","Mystic Engineer 🔭","Phantom Theorist 💭",
+  "Void Walker 🌑","Cosmic Drifter 🚀","Astral Nomad 🌟","Binary Rebel 🖥️",
+  "Pixel Prophet 🎮","Data Phantom 💾","Cipher Ghost 🔐","Neural Nomad 🧠",
+  "Quantum Ghost ⚛️","Parallel Process 🔄","Logic Wanderer 🧩","Recursive Dream 🔁",
+];
+
+export function randomNickname() {
+  return nicknames[Math.floor(Math.random() * nicknames.length)];
+}
+
+export function getMyNickname() {
+  let nick = localStorage.getItem("userNickname");
+  if (!nick) {
+    nick = nicknames[Math.floor(Math.random() * nicknames.length)];
+    localStorage.setItem("userNickname", nick);
+  }
+  return nick;
+}
+
+export function setMyNickname(nick) {
+  localStorage.setItem("userNickname", nick.trim());
+}
+
+/* Keep for backward compat */
+export function getNicknameForSlug() { return getMyNickname(); }
+
+export function escapeHtml(str) {
+  if (!str) return "";
+  return String(str)
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
+export function timeAgo(ts) {
+  if (!ts) return "just now";
+  const s = Math.floor((Date.now() - ts.seconds * 1000) / 1000);
+  if (s < 60) return s + "s ago";
+  const m = Math.floor(s / 60);
+  if (m < 60) return m + "m ago";
+  const h = Math.floor(m / 60);
+  if (h < 24) return h + "h ago";
+  return Math.floor(h / 24) + "d ago";
+}
+
+export async function hashPassword(password) {
+  const encoder = new TextEncoder();
+  const data = encoder.encode(password + "_iitmandi_salt");
+  const hash = await crypto.subtle.digest("SHA-256", data);
+  return Array.from(new Uint8Array(hash)).map(b => b.toString(16).padStart(2, "0")).join("");
+}
+
+/* ─── SESSION-TOKEN AUTH ───────────────────────────────────────────────
+   Instead of storing "true" in sessionStorage (trivially spoofable),
+   we store the SHA-256 hash of the password.  The session is only
+   valid when the stored hash matches the expected hash (computed from
+   the real password at runtime).  Setting sessionStorage manually to
+   "true" or any random string no longer grants access.
+─────────────────────────────────────────────────────────────────────── */
+
+// Expected admin hash — lazily computed from the real admin password at runtime.
+// Callers pass the expectedHash so this module never needs to know the raw password.
+// Pattern: hash the entered password → compare against hashPassword(realPassword).
+let _adminExpectedHash = null;
+
+/** Register the real admin password hash at startup (call from home.js). */
+export async function initAdminHash(realPassword) {
+  _adminExpectedHash = await hashPassword(realPassword);
+}
+
+/** Call on successful admin login — stores the hash in sessionStorage. */
+export async function setAdminSession(password) {
+  const h = await hashPassword(password);
+  sessionStorage.setItem("adminToken", h);
+}
+
+/**
+ * Verify admin session.
+ * Returns true only when the sessionStorage token equals the expected admin hash.
+ * Requires initAdminHash() to have been called first.
+ */
+export async function verifyAdminSession() {
+  const token = sessionStorage.getItem("adminToken");
+  if (!token || token.length !== 64) return false;
+  if (!_adminExpectedHash) return false; // initAdminHash not called yet
+  return token === _adminExpectedHash;
+}
+
+/** Set mod session token for a community (hash of modPasswordHash + slug). */
+export async function setModSession(subSlug, modPasswordHash) {
+  const token = await hashPassword(modPasswordHash + subSlug + "_mod");
+  sessionStorage.setItem("modToken_" + subSlug, token);
+}
+
+/** Verify mod session — compares stored token against expected derivation. */
+export async function verifyModSession(subSlug, modPasswordHash) {
+  const token = sessionStorage.getItem("modToken_" + subSlug);
+  if (!token || token.length !== 64) return false;
+  const expected = await hashPassword(modPasswordHash + subSlug + "_mod");
+  return token === expected;
+}
+
+/** Clear all auth session tokens. */
+export function clearAuthSessions() {
+  for (const key of Object.keys(sessionStorage)) {
+    if (key === "adminToken" || key.startsWith("modToken_")) {
+      sessionStorage.removeItem(key);
+    }
+  }
+}
+
+export function showToast(message, type = "success") {
+  let container = document.getElementById("toastContainer");
+  if (!container) {
+    container = document.createElement("div");
+    container.id = "toastContainer";
+    container.className = "toast-container";
+    document.body.appendChild(container);
+  }
+  const toast = document.createElement("div");
+  toast.className = `toast toast-${type}`;
+  toast.innerHTML = message;
+  container.appendChild(toast);
+  requestAnimationFrame(() => setTimeout(() => toast.classList.add("show"), 10));
+  setTimeout(() => {
+    toast.classList.remove("show");
+    setTimeout(() => toast.remove(), 400);
+  }, 3000);
+}

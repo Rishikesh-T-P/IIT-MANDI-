@@ -1,0 +1,274 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta http-equiv="X-Frame-Options" content="DENY">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self' https://*.googleapis.com https://*.gstatic.com https://firestore.googleapis.com https://firebase.googleapis.com; script-src 'self' https://*.gstatic.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; connect-src 'self' https://*.googleapis.com https://*.firebaseio.com wss://*.firebaseio.com; img-src 'self' data:; frame-ancestors 'none';">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>IIT Mandi Campus — Communities</title>
+  <link rel="stylesheet" href="style.css">
+  <link rel="manifest" href="manifest.json">
+  <meta name="theme-color" content="#111318">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="IIT Mandi">
+  <link rel="apple-touch-icon" href="icon.svg">
+</head>
+<body>
+
+<!-- PWA INSTALL BANNER -->
+<div id="pwaInstallBanner" class="pwa-install-banner" style="display:none">
+  <div class="pwa-icon">🏔️</div>
+  <div class="pwa-text">
+    <strong>Install IIT Mandi Campus</strong>
+    <span>Get the full app experience — works offline too!</span>
+  </div>
+  <div class="pwa-actions">
+    <button class="btn-primary" id="pwaInstallBtn" onclick="installPWA()" style="font-size:12px;padding:6px 14px">Install App</button>
+    <button class="pwa-close" onclick="dismissPWA()" title="Dismiss">✕</button>
+  </div>
+</div>
+
+<!-- NAVBAR -->
+<header class="navbar">
+  <a href="/" class="nav-left nav-link">
+    <div class="nav-logo">🏔️</div>
+    <span class="nav-brand">IIT Mandi <strong>Campus</strong></span>
+  </a>
+  <div class="nav-center">
+    <input type="text" id="communitySearch" placeholder="Search communities…" class="nav-search">
+  </div>
+  <div class="nav-right">
+    <button type="button" class="nav-msg-btn" id="navMsgBtn" onclick="window.location.href='chat.html'" title="Messages">
+      💬 <span class="msg-badge" id="msgBadge" style="display:none">0</span>
+    </button>
+    <button class="btn-ghost" onclick="openCreateModal()">+ Create Community</button>
+  </div>
+</header>
+
+<!-- HOME HERO -->
+<div class="home-hero">
+  <div class="home-hero-content">
+    <div class="home-hero-icon">🏔️</div>
+    <h1 class="home-hero-title">IIT Mandi Campus</h1>
+    <p class="home-hero-sub">Your anonymous campus life hub — find your community, post freely, connect with fellow students.</p>
+    <button class="btn-primary btn-lg" onclick="openCreateModal()">+ Create a Community</button>
+    <div class="live-activity">
+      <span class="live-dot"></span>
+      <span><strong id="onlineCount">42</strong> students online now</span>
+    </div>
+  </div>
+</div>
+
+<!-- PAGE LAYOUT -->
+<div class="page-layout">
+
+  <div class="feed-col">
+
+    <!-- HOME TABS -->
+    <div class="home-tabs">
+      <button class="home-tab active" id="tab-communities" onclick="switchTab('communities')">🏘️ Communities</button>
+      <button class="home-tab" id="tab-hot" onclick="switchTab('hot')">🔥 Hot Posts</button>
+      <button class="home-tab" id="tab-joined" onclick="switchTab('joined')">⭐ Joined</button>
+    </div>
+
+    <!-- COMMUNITIES TAB -->
+    <div id="communitiesSection">
+      <div class="section-header">
+        <h2 class="section-title">All Communities</h2>
+        <span id="communityCount" class="section-count"></span>
+      </div>
+      <div class="community-grid" id="communityGrid">
+        <div class="skeleton-card"></div>
+        <div class="skeleton-card"></div>
+        <div class="skeleton-card"></div>
+        <div class="skeleton-card"></div>
+        <div class="skeleton-card"></div>
+        <div class="skeleton-card"></div>
+      </div>
+    </div>
+
+    <!-- HOT POSTS TAB -->
+    <div id="hotSection" style="display:none">
+      <div class="section-header">
+        <h2 class="section-title">🔥 Hot Posts</h2>
+        <span class="section-count">Top posts from all communities</span>
+      </div>
+      <div id="hotFeed"></div>
+    </div>
+
+    <!-- JOINED TAB -->
+    <div id="joinedSection" style="display:none">
+      <div class="section-header">
+        <h2 class="section-title">⭐ Your Communities</h2>
+        <span class="section-count" id="joinedCount"></span>
+      </div>
+      <div class="community-grid" id="joinedGrid"></div>
+    </div>
+
+  </div>
+
+  <div class="sidebar-col">
+    <div class="sidebar-card">
+      <div class="sidebar-card-banner"></div>
+      <div class="sidebar-card-body">
+        <h3 class="sidebar-title">IIT Mandi Campus</h3>
+        <p class="sidebar-desc">A completely anonymous platform for IIT Mandi students — no logins, no tracking, no identity.</p>
+        <div class="sidebar-stats">
+          <div class="stat"><strong>100%</strong><span>Anonymous</span></div>
+          <div class="stat"><strong>∞</strong><span>Communities</span></div>
+        </div>
+        <hr class="sidebar-divider">
+        <button class="btn-primary full-width" onclick="openCreateModal()">+ Create Community</button>
+      </div>
+    </div>
+    <div class="sidebar-card">
+      <div class="sidebar-card-body">
+        <button class="btn-ghost full-width" id="adminLoginBtn" onclick="adminLogin()" style="font-size:12px;color:#878a8c">🛡️ Admin Login</button>
+      </div>
+    </div>
+    <div class="sidebar-card">
+      <div class="sidebar-card-body">
+        <h4 class="sidebar-section-title">📋 Platform Rules</h4>
+        <ol class="rules-list">
+          <li>Keep it anonymous — don't expose identities</li>
+          <li>Be respectful to all students</li>
+          <li>No harassment or bullying</li>
+          <li>No academic misconduct discussions</li>
+          <li>Have fun!</li>
+        </ol>
+      </div>
+    </div>
+  </div>
+
+</div>
+
+<!-- CREATE COMMUNITY MODAL -->
+<div class="modal-overlay" id="createModal" style="display:none" onclick="closeCreateModal()">
+  <div class="modal" onclick="event.stopPropagation()">
+
+    <div class="modal-header">
+      <h2>Create a Community</h2>
+      <span class="modal-close" onclick="closeCreateModal()">✕</span>
+    </div>
+
+    <div class="modal-body">
+
+      <!-- Live Preview -->
+      <div class="create-preview">
+        <div class="create-preview-banner" id="previewBanner" style="background:#7b0000">
+          <span id="previewIcon">🏔️</span>
+        </div>
+        <div class="create-preview-name" id="previewName">r/YourCommunity</div>
+      </div>
+
+      <div class="form-group">
+        <label>Community Name <span class="required">*</span></label>
+        <input id="subName" class="form-input" placeholder="e.g. Chess, Badminton, Poetry" maxlength="21"
+          oninput="document.getElementById('previewName').textContent = 'r/' + (this.value || 'YourCommunity')">
+        <span class="form-hint">Letters, numbers, underscores only. Max 21 chars.</span>
+      </div>
+
+      <div class="form-group">
+        <label>Description <span class="required">*</span></label>
+        <textarea id="subDesc" class="form-textarea" placeholder="What is this community about?" rows="3"></textarea>
+      </div>
+
+      <div class="form-group">
+        <label>Icon</label>
+        <div class="icon-picker" id="iconPicker"></div>
+      </div>
+
+      <div class="form-group">
+        <label>Banner Color</label>
+        <div class="color-picker" id="colorPicker"></div>
+      </div>
+
+      <div class="form-group">
+        <label>Rules <span class="form-hint-inline">(optional, up to 3)</span></label>
+        <input id="subRule1" class="form-input" placeholder="Rule 1">
+        <input id="subRule2" class="form-input" placeholder="Rule 2" style="margin-top:6px">
+        <input id="subRule3" class="form-input" placeholder="Rule 3" style="margin-top:6px">
+      </div>
+
+      <div class="form-group">
+        <label>Mod Password <span class="required">*</span></label>
+        <input id="modPassword" class="form-input" type="password" placeholder="Set your moderator password">
+        <span class="form-hint warn">⚠️ Save this password — you won't be able to recover it!</span>
+      </div>
+
+    </div>
+
+    <div class="modal-footer">
+      <button class="btn-ghost" onclick="closeCreateModal()">Cancel</button>
+      <button class="btn-primary" id="createSubmitBtn" onclick="createCommunity()">Create Community</button>
+    </div>
+
+  </div>
+</div>
+
+<!-- MOD PASSWORD RESULT MODAL -->
+<div class="modal-overlay" id="passwordModal" style="display:none">
+  <div class="modal" style="max-width:420px" onclick="event.stopPropagation()">
+    <div class="modal-header">
+      <h2>✅ Community Created!</h2>
+    </div>
+    <div class="modal-body" style="gap:12px">
+      <p style="font-size:14px;color:#1c1c1c">You are now the moderator. <strong>Save your mod password below — it cannot be recovered!</strong></p>
+      <div class="password-display">
+        <span id="savedPassword" style="font-family:monospace;font-size:16px;font-weight:700"></span>
+        <button class="btn-ghost" onclick="copyModPassword()" id="copyPwBtn">📋 Copy</button>
+      </div>
+      <p style="font-size:12px;color:#878a8c">Screenshot this or save it somewhere safe before closing.</p>
+    </div>
+    <div class="modal-footer">
+      <button class="btn-primary" id="passwordModalDoneBtn">Got it — Go to community</button>
+    </div>
+  </div>
+</div>
+
+<!-- FAB — mobile create community button -->
+<button type="button" class="fab" aria-label="Create community" onclick="openCreateModal()">+</button>
+
+<script>
+  if ("serviceWorker" in navigator) {
+    navigator.serviceWorker.register("/sw.js").catch(() => {});
+  }
+
+  // PWA install prompt — show every time the home page loads
+  let _deferredPrompt = null;
+
+  window.addEventListener("beforeinstallprompt", e => {
+    e.preventDefault();
+    _deferredPrompt = e;
+    document.getElementById("pwaInstallBanner").style.display = "flex";
+  });
+
+  window.installPWA = async function() {
+    if (!_deferredPrompt) return;
+    _deferredPrompt.prompt();
+    const { outcome } = await _deferredPrompt.userChoice;
+    _deferredPrompt = null;
+    document.getElementById("pwaInstallBanner").style.display = "none";
+  };
+
+  window.dismissPWA = function() {
+    document.getElementById("pwaInstallBanner").style.display = "none";
+  };
+
+  // Also show iOS/Safari install hint
+  const isIos = /iphone|ipad|ipod/i.test(navigator.userAgent);
+  const isInStandaloneMode = window.matchMedia("(display-mode: standalone)").matches || window.navigator.standalone;
+  if (isIos && !isInStandaloneMode) {
+    const banner = document.getElementById("pwaInstallBanner");
+    banner.style.display = "flex";
+    banner.querySelector(".pwa-text strong").textContent = "Install IIT Mandi Campus";
+    banner.querySelector(".pwa-text span").textContent = "Tap Share → Add to Home Screen for the full app experience";
+    banner.querySelector("#pwaInstallBtn").style.display = "none";
+  }
+</script>
+<script type="module" src="home.js"></script>
+<script type="module" src="notifications.js"></script>
+</body>
+</html>

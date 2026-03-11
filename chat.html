@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta http-equiv="X-Frame-Options" content="DENY">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self' https://*.googleapis.com https://*.gstatic.com https://firestore.googleapis.com https://firebase.googleapis.com; script-src 'self' https://*.gstatic.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; connect-src 'self' https://*.googleapis.com https://*.firebaseio.com wss://*.firebaseio.com; img-src 'self' data:; frame-ancestors 'none';">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Messages — IIT Mandi Campus</title>
+  <link rel="stylesheet" href="style.css">
+  <link rel="manifest" href="manifest.json">
+  <meta name="theme-color" content="#111318">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <link rel="apple-touch-icon" href="icon.svg">
+</head>
+<body class="chat-body">
+
+<!-- ─── INBOX VIEW (shown when no ?to= param) ─── -->
+<div id="inboxView" style="display:none">
+  <header class="navbar">
+    <a href="/" class="nav-left nav-link">
+      <div class="nav-logo">🏔️</div>
+      <span class="nav-brand">IIT Mandi <strong>Campus</strong></span>
+    </a>
+    <div class="nav-right">
+      <a href="/" class="btn-ghost">← Communities</a>
+    </div>
+  </header>
+
+  <div class="inbox-header">
+    <h2 class="inbox-title">💬 Messages</h2>
+    <p class="inbox-sub">Your anonymous conversations</p>
+  </div>
+
+  <div id="inboxLoading" class="empty-state" style="padding:40px 20px">Loading…</div>
+  <div id="inboxList" class="conversations-list"></div>
+  <div id="inboxEmpty" class="empty-state" style="display:none;padding:60px 20px">
+    <div style="font-size:40px;margin-bottom:12px">💬</div>
+    No messages yet.<br>Visit someone's profile and tap <strong>Send Message</strong> to start a chat.
+  </div>
+</div>
+
+<!-- ─── CHAT VIEW (shown when ?to= param present) ─── -->
+<div id="chatView" class="chat-view" style="display:none">
+  <header class="chat-header">
+    <button type="button" class="chat-back-btn" onclick="history.back()">←</button>
+    <a class="chat-header-info" id="recipientProfileLink" href="#">
+      <div class="chat-recipient-avatar" id="recipientAvatar">👤</div>
+      <div class="chat-header-text">
+        <div class="chat-recipient-name" id="recipientName">Anonymous</div>
+        <div class="chat-recipient-sub">Anonymous · IIT Mandi</div>
+      </div>
+    </a>
+  </header>
+
+  <div class="chat-messages-list" id="messagesList">
+    <div class="chat-day-label">Today</div>
+    <div class="chat-empty" id="chatEmpty">
+      <div class="chat-empty-icon">👋</div>
+      <div>Say hello to start the conversation!</div>
+    </div>
+  </div>
+
+  <div class="chat-input-bar">
+    <input type="text" id="chatInput" class="chat-input"
+      placeholder="Type a message…" maxlength="500"
+      onkeydown="if(event.key==='Enter'&&!event.shiftKey){sendMsg();event.preventDefault()}">
+    <button type="button" class="chat-send-btn" id="sendBtn" onclick="sendMsg()">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+        <line x1="22" y1="2" x2="11" y2="13"/>
+        <polygon points="22 2 15 22 11 13 2 9 22 2"/>
+      </svg>
+    </button>
+  </div>
+</div>
+
+<div id="toastContainer" class="toast-container"></div>
+
+<script>
+  if ("serviceWorker" in navigator) {
+    navigator.serviceWorker.register("/sw.js").catch(() => {});
+  }
+</script>
+<script type="module" src="chat.js"></script>
+</body>
+</html>

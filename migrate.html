@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Migration Tool — IIT Mandi</title>
+  <link rel="stylesheet" href="style.css">
+  <style>
+    body { max-width: 600px; margin: 60px auto; padding: 0 20px; font-family: sans-serif; }
+    #log { background: #f6f7f8; border: 1px solid #edeff1; border-radius: 4px; padding: 16px; margin-top: 16px; font-size: 13px; font-family: monospace; min-height: 200px; white-space: pre-wrap; }
+    .btn { padding: 10px 24px; background: #FF4500; color: white; border: none; border-radius: 4px; font-size: 15px; font-weight: 700; cursor: pointer; }
+    .btn:disabled { background: #ccc; cursor: not-allowed; }
+    h1 { font-size: 22px; }
+    p { color: #555; font-size: 14px; }
+  </style>
+</head>
+<body>
+  <h1>🔧 Migrate Old Confessions</h1>
+  <p>This will copy all posts from the old <code>confessions</code> collection into the <strong>r/Confessions</strong> subreddit. Run this once only.</p>
+  <button class="btn" id="migrateBtn" onclick="runMigration()">Run Migration</button>
+  <div id="log">Waiting to start…</div>
+
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js";
+import {
+  getFirestore, collection, getDocs, addDoc, query, where, doc
+} from "https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js";
+
+const firebaseConfig = {
+  apiKey: "AIzaSyDoo47VhkVWorwUD1v-7oNej2MgWOivMck",
+  authDomain: "iit-mandi-valentine.firebaseapp.com",
+  projectId: "iit-mandi-valentine",
+  storageBucket: "iit-mandi-valentine.firebasestorage.app",
+  messagingSenderId: "523586914153",
+  appId: "1:523586914153:web:636cd435f9cb80aeae5ff8"
+};
+
+const app = initializeApp(firebaseConfig);
+const db = getFirestore(app);
+
+const log = document.getElementById("log");
+function addLog(msg) {
+  log.textContent += "\n" + msg;
+  log.scrollTop = log.scrollHeight;
+}
+
+window.runMigration = async function() {
+  const btn = document.getElementById("migrateBtn");
+  btn.disabled = true;
+  log.textContent = "Starting migration…";
+
+  try {
+    // 1. Find the confessions subreddit
+    addLog("Looking up r/Confessions subreddit…");
+    const subSnap = await getDocs(query(collection(db, "subreddits"), where("slug", "==", "confessions")));
+    if (subSnap.empty) {
+      addLog("❌ r/Confessions not found. Make sure the default communities are seeded first (load index.html once).");
+      btn.disabled = false;
+      return;
+    }
+    const subId = subSnap.docs[0].id;
+    addLog(`✅ Found r/Confessions (id: ${subId})`);
+
+    // 2. Check if already migrated
+    const existingPosts = await getDocs(collection(db, "subreddits", subId, "posts"));
+    if (!existingPosts.empty) {
+      addLog(`⚠️  r/Confessions already has ${existingPosts.size} posts. Migration may have already run.`);
+      addLog("Continuing anyway to avoid missing any old posts…");
+    }
+
+    // 3. Read all old confessions
+    addLog("Reading old confessions collection…");
+    const oldSnap = await getDocs(collection(db, "confessions"));
+    addLog(`Found ${oldSnap.size} old confessions to migrate.`);
+
+    if (oldSnap.empty) {
+      addLog("Nothing to migrate. Collection is empty.");
+      btn.disabled = false;
+      return;
+    }
+
+    // 4. Copy each confession as a post
+    let migrated = 0;
+    let failed = 0;
+    for (const d of oldSnap.docs) {
+      const c = d.data();
+      try {
+        const newPostRef = await addDoc(collection(db, "subreddits", subId, "posts"), {
+          flair: c.to || "Confession",
+          message: c.message || "",
+          from: c.from || "Anonymous",
+          likes: c.likes || 0,
+          likedBy: c.likedBy || [],
+          dislikedBy: c.dislikedBy || [],
+          createdAt: c.createdAt,
+          pinned: false
+        });
+
+        // 5. Also migrate replies → comments
+        const repliesSnap = await getDocs(collection(db, "confessions", d.id, "replies"));
+        for (const r of repliesSnap.docs) {
+          const rd = r.data();
+          await addDoc(collection(db, "subreddits", subId, "posts", newPostRef.id, "comments"), {
+            text: rd.text || "",
+            from: rd.from || "Anonymous",
+            createdAt: rd.createdAt
+          });
+        }
+
+        migrated++;
+        addLog(`✅ [${migrated}] "${(c.message || "").substring(0, 50)}…" (${repliesSnap.size} comments)`);
+      } catch (err) {
+        failed++;
+        addLog(`❌ Failed to migrate post ${d.id}: ${err.message}`);
+      }
+    }
+
+    addLog(`\n✨ Migration complete! ${migrated} posts migrated, ${failed} failed.`);
+    addLog(`\nGo to r/Confessions to see the posts: r.html?sub=confessions`);
+
+  } catch (err) {
+    addLog("❌ Migration error: " + err.message);
+    btn.disabled = false;
+  }
+};
+</script>
+</body>
+</html>

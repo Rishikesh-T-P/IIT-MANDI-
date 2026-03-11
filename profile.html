@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta http-equiv="X-Frame-Options" content="DENY">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self' https://*.googleapis.com https://*.gstatic.com https://firestore.googleapis.com https://firebase.googleapis.com; script-src 'self' https://*.gstatic.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; connect-src 'self' https://*.googleapis.com https://*.firebaseio.com wss://*.firebaseio.com; img-src 'self' data:; frame-ancestors 'none';">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Profile — IIT Mandi Campus</title>
+  <link rel="stylesheet" href="style.css">
+  <link rel="manifest" href="manifest.json">
+  <meta name="theme-color" content="#111318">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <link rel="apple-touch-icon" href="icon.svg">
+</head>
+<body>
+
+<!-- NAVBAR -->
+<header class="navbar">
+  <a href="/" class="nav-left nav-link">
+    <div class="nav-logo">🏔️</div>
+    <span class="nav-brand">IIT Mandi <strong>Campus</strong></span>
+  </a>
+  <div class="nav-right">
+    <button class="nav-msg-btn" id="navMsgBtn" onclick="window.location.href='chat.html'" title="Messages">
+      💬 <span class="msg-badge" id="msgBadge" style="display:none">0</span>
+    </button>
+    <a href="/" class="btn-ghost">← Back</a>
+  </div>
+</header>
+
+<!-- LOADING -->
+<div id="profileLoading" style="text-align:center;padding:80px 20px;font-size:16px;color:#878a8c">
+  Loading profile…
+</div>
+
+<!-- PROFILE PAGE -->
+<div class="profile-page" id="profilePage" style="display:none">
+
+  <!-- Profile Hero Card -->
+  <div class="profile-hero" style="background:linear-gradient(135deg,#7b0000 0%,#c0392b 100%);padding:32px 20px 24px;color:#fff">
+    <div class="profile-hero-inner" style="max-width:700px;margin:0 auto;display:flex;align-items:center;gap:20px">
+      <div class="profile-avatar" id="profileAvatar" style="width:72px;height:72px;border-radius:50%;background:rgba(255,255,255,.15);display:flex;align-items:center;justify-content:center;font-size:36px;flex-shrink:0;border:3px solid rgba(255,255,255,.3)">👤</div>
+      <div class="profile-info" style="flex:1;min-width:0">
+        <div class="profile-name-row">
+          <h1 class="profile-name" id="profileName">Anonymous</h1>
+          <span class="profile-you-badge" id="youBadge" style="display:none">✨ You</span>
+        </div>
+        <p class="profile-anon-note">Anonymous member · IIT Mandi Campus</p>
+        <div class="profile-stats-row">
+          <div class="profile-stat"><strong id="statPosts">0</strong><span>posts</span></div>
+          <div class="profile-stat"><strong id="statComments">0</strong><span>comments</span></div>
+          <div class="profile-stat"><strong id="statLikes">0</strong><span>upvotes</span></div>
+        </div>
+        <div class="profile-actions-row" id="profileActions"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Tabs -->
+  <div class="profile-tabs-wrap">
+    <div class="home-tabs" style="margin:0">
+      <button class="home-tab active" id="ptab-posts" onclick="switchProfileTab('posts')">📝 Posts</button>
+      <button class="home-tab" id="ptab-comments" onclick="switchProfileTab('comments')">💬 Comments</button>
+    </div>
+  </div>
+
+  <!-- Posts Section -->
+  <div id="profilePostsSection" class="profile-section">
+    <div id="profilePostsList"></div>
+  </div>
+
+  <!-- Comments Section -->
+  <div id="profileCommentsSection" class="profile-section" style="display:none">
+    <div id="profileCommentsList"></div>
+  </div>
+
+</div>
+
+<!-- NICKNAME EDIT MODAL (own profile only) -->
+<div class="modal-overlay" id="nicknameModal" style="display:none" onclick="closeNicknameModal()">
+  <div class="modal" style="max-width:400px" onclick="event.stopPropagation()">
+    <div class="modal-header">
+      <h2>✏️ Edit Your Nickname</h2>
+      <span class="modal-close" onclick="closeNicknameModal()">✕</span>
+    </div>
+    <div class="modal-body" style="gap:12px">
+      <p style="font-size:13px;color:#878a8c">Your nickname is anonymous and shared across all communities.</p>
+      <input id="nicknameModalInput" class="form-input" maxlength="30" placeholder="Enter nickname…">
+      <button class="btn-ghost full-width" onclick="randomizeNickname()">🎲 Random Nickname</button>
+    </div>
+    <div class="modal-footer">
+      <button class="btn-ghost" onclick="closeNicknameModal()">Cancel</button>
+      <button class="btn-primary" onclick="saveNickname()">Save</button>
+    </div>
+  </div>
+</div>
+
+<div id="toastContainer" class="toast-container"></div>
+
+<script>
+  if ("serviceWorker" in navigator) {
+    navigator.serviceWorker.register("/sw.js").catch(() => {});
+  }
+</script>
+<script type="module" src="profile.js"></script>
+<script type="module" src="notifications.js"></script>
+</body>
+</html>

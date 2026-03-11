@@ -1,0 +1,201 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta http-equiv="X-Frame-Options" content="DENY">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self' https://*.googleapis.com https://*.gstatic.com https://firestore.googleapis.com https://firebase.googleapis.com; script-src 'self' https://*.gstatic.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; connect-src 'self' https://*.googleapis.com https://*.firebaseio.com wss://*.firebaseio.com; img-src 'self' data:; frame-ancestors 'none';">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>r/ — IIT Mandi Campus</title>
+  <link rel="stylesheet" href="style.css">
+  <link rel="manifest" href="manifest.json">
+  <meta name="theme-color" content="#111318">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="IIT Mandi">
+  <link rel="apple-touch-icon" href="icon.svg">
+</head>
+<body>
+
+<!-- NAVBAR -->
+<header class="navbar">
+  <a href="/" class="nav-left nav-link">
+    <div class="nav-logo">🏔️</div>
+    <span class="nav-brand">IIT Mandi</span>
+  </a>
+  <span class="nav-divider">›</span>
+  <span class="nav-sub-label" id="navSubLabel">r/…</span>
+  <div class="nav-right">
+    <button type="button" class="nav-msg-btn" id="navMsgBtn" onclick="window.location.href='chat.html'" title="Messages">
+      💬 <span class="msg-badge" id="msgBadge" style="display:none">0</span>
+    </button>
+    <button class="nav-nickname" id="navNicknameBtn" onclick="openNicknameModal()" title="Edit nickname">
+      👤 <span id="navNickname">…</span> ✏️
+    </button>
+    <a href="/" class="btn-ghost nav-communities-link">← Home</a>
+  </div>
+</header>
+
+<!-- LOADING STATE -->
+<div id="loadingState" style="text-align:center;padding:60px 20px;font-size:16px;color:#878a8c">
+  Loading community…
+</div>
+
+<!-- MAIN CONTENT (hidden until loaded) -->
+<div id="mainContent" style="display:none">
+
+  <!-- SUBREDDIT BANNER -->
+  <div class="subreddit-banner-wrapper">
+    <div class="sub-banner" id="subredditBanner"></div>
+    <div class="sub-info-bar">
+      <div class="sub-info-inner">
+        <div class="sub-icon" id="subredditIcon">🏔️</div>
+        <div class="sub-text">
+          <h1 class="sub-title" id="subredditTitle">r/</h1>
+          <p class="sub-desc" id="subredditDesc"></p>
+        </div>
+        <div class="sub-actions">
+          <span class="sub-members"><strong id="memberCount">0</strong> members</span>
+          <button class="join-btn" id="joinBtn" onclick="toggleJoinSub()">Join</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- PAGE LAYOUT -->
+  <div class="page-layout">
+
+    <!-- FEED -->
+    <div class="feed-col">
+
+      <!-- Sidebar toggle (mobile only) -->
+      <button type="button" class="sidebar-toggle" id="sidebarToggle" onclick="
+        var s=document.getElementById('sidebarCol');
+        s.classList.toggle('sidebar-open');
+        this.textContent=s.classList.contains('sidebar-open')?'✕ Hide Info':'ℹ️ Community Info';
+      ">ℹ️ Community Info</button>
+
+      <!-- Create post bar -->
+      <div class="create-post-bar"
+        onclick="document.getElementById('postForm').style.display='block'; document.getElementById('messageInput').focus()">
+        <div class="user-avatar-sm">👤</div>
+        <div class="create-post-bar-inner">
+          <input type="text" placeholder="Create a post…" readonly class="fake-input" id="createPlaceholder">
+          <span class="posting-as" id="postingAsLabel"></span>
+        </div>
+      </div>
+
+      <!-- Filters -->
+      <div class="filter-tabs">
+        <button class="filter-btn active" id="filter-hot" onclick="setFilter('hot')">🔥 <span class="filter-label">Hot</span></button>
+        <button class="filter-btn" id="filter-new" onclick="setFilter('new')">✨ <span class="filter-label">New</span></button>
+        <button class="filter-btn" id="filter-top" onclick="setFilter('top')">⬆️ <span class="filter-label">Top</span></button>
+      </div>
+
+      <!-- Search bar -->
+      <div class="post-search-bar">
+        <span class="post-search-icon">🔍</span>
+        <input type="text" id="postSearchInput" class="post-search-input"
+          placeholder="Search posts…" oninput="updateSearch(this.value)">
+        <button class="post-search-clear" id="postSearchClear" style="display:none"
+          onclick="document.getElementById('postSearchInput').value=''; updateSearch(''); this.style.display='none'">✕</button>
+      </div>
+
+      <!-- New posts banner -->
+      <div id="newPostsBanner" class="new-posts-banner" style="display:none" onclick="dismissNewPostsBanner()"></div>
+
+      <!-- Post form (hidden by default) -->
+      <div class="post-form-card" id="postForm" style="display:none">
+        <div class="post-form-header">Create a Post</div>
+        <div class="post-form-body">
+          <input type="text" id="flairInput" placeholder="Flair" class="form-input">
+          <textarea id="messageInput" maxlength="400" placeholder="Share something with the community… (be respectful)" class="form-textarea" oninput="updateCharCount(this)"></textarea>
+          <div class="form-footer">
+            <span class="char-counter" id="charCounter">0 / 400</span>
+            <div style="display:flex;gap:8px">
+              <button class="btn-ghost" onclick="document.getElementById('postForm').style.display='none'">Cancel</button>
+              <button class="btn-primary" onclick="addPost()">Post</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Posts -->
+      <div id="postList"></div>
+
+    </div>
+
+    <!-- SIDEBAR -->
+    <div class="sidebar-col" id="sidebarCol">
+
+      <div class="sidebar-card">
+        <div class="sidebar-card-body" id="sidebarAbout"></div>
+        <hr class="sidebar-divider" style="margin:0">
+        <div class="sidebar-card-body">
+          <div class="sidebar-meta" style="margin-bottom:12px">
+            👥 <span id="memberCountSidebar">0</span> members
+          </div>
+          <button class="btn-primary full-width"
+            onclick="document.getElementById('postForm').style.display='block'; window.scrollTo({top:0,behavior:'smooth'})">
+            Create Post
+          </button>
+        </div>
+      </div>
+
+      <div class="sidebar-card" id="rulesCard" style="display:none">
+        <div class="sidebar-card-body" id="sidebarRules"></div>
+      </div>
+
+      <div class="sidebar-card">
+        <div class="sidebar-card-body" id="modPanel">
+          <h4 class="sidebar-section-title">🛡️ Moderation</h4>
+          <button class="btn-ghost full-width" onclick="loginMod()">Login as Mod</button>
+        </div>
+      </div>
+
+      <div class="sidebar-card">
+        <div class="sidebar-card-body">
+          <h4 class="sidebar-section-title">👤 Your Identity</h4>
+          <p class="sidebar-desc" id="sidebarNicknameDisplay" style="font-weight:600;font-size:14px"></p>
+          <button class="btn-ghost full-width" onclick="openNicknameModal()" style="margin-top:8px">✏️ Change Nickname</button>
+          <a id="sidebarProfileLink" href="#" class="btn-ghost full-width" style="display:block;text-align:center;margin-top:6px;text-decoration:none;box-sizing:border-box">👤 View My Profile</a>
+        </div>
+      </div>
+
+    </div>
+
+  </div>
+</div><!-- end mainContent -->
+
+<!-- NICKNAME EDIT MODAL -->
+<div class="modal-overlay" id="nicknameModal" style="display:none" onclick="closeNicknameModal()">
+  <div class="modal" style="max-width:400px" onclick="event.stopPropagation()">
+    <div class="modal-header">
+      <h2>✏️ Edit Your Nickname</h2>
+      <span class="modal-close" onclick="closeNicknameModal()">✕</span>
+    </div>
+    <div class="modal-body" style="gap:12px">
+      <p style="font-size:13px;color:#878a8c">Your nickname is anonymous and shared across all communities.</p>
+      <input id="nicknameModalInput" class="form-input" maxlength="30" placeholder="Enter nickname…">
+      <button class="btn-ghost full-width" onclick="randomizeNickname()">🎲 Random Nickname</button>
+    </div>
+    <div class="modal-footer">
+      <button class="btn-ghost" onclick="closeNicknameModal()">Cancel</button>
+      <button class="btn-primary" onclick="saveNickname()">Save</button>
+    </div>
+  </div>
+</div>
+
+<!-- FAB — mobile create post button -->
+<button type="button" class="fab" id="fabBtn" aria-label="Create post"
+  onclick="document.getElementById('postForm').style.display='block'; window.scrollTo({top:0,behavior:'smooth'}); document.getElementById('messageInput').focus()">+</button>
+
+<script>
+  if ("serviceWorker" in navigator) {
+    navigator.serviceWorker.register("/sw.js").catch(() => {});
+  }
+</script>
+<script type="module" src="subreddit.js"></script>
+<script type="module" src="notifications.js"></script>
+</body>
+</html>

@@ -1,0 +1,13 @@
+{
+  "name": "IIT Mandi Campus",
+  "short_name": "IIT Mandi",
+  "description": "Anonymous campus life hub for IIT Mandi students",
+  "start_url": "/index.html",
+  "display": "standalone",
+  "background_color": "#111318",
+  "theme_color": "#d4704a",
+  "orientation": "any",
+  "icons": [
+    { "src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }
+  ]
+}

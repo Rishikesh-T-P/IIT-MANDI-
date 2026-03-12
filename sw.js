@@ -1,4 +1,4 @@
-const CACHE = "iitmandi-v2";
+const CACHE = "iitmandi-v5";
 const PRECACHE = [
   "/index.html",
   "/r.html",
@@ -25,16 +25,38 @@ self.addEventListener("activate", e => {
 });
 
 self.addEventListener("fetch", e => {
-  // Only cache same-origin GET requests for HTML/CSS; pass through Firebase/CDN
   const url = new URL(e.request.url);
   if (e.request.method !== "GET") return;
   if (url.hostname !== self.location.hostname) return;
 
+  // Network-first: always try to get fresh files, fall back to cache only if offline
   e.respondWith(
-    caches.match(e.request).then(cached => cached || fetch(e.request).then(res => {
-      const clone = res.clone();
-      caches.open(CACHE).then(c => c.put(e.request, clone));
-      return res;
-    }))
+    fetch(e.request)
+      .then(res => {
+        const clone = res.clone();
+        caches.open(CACHE).then(c => c.put(e.request, clone));
+        return res;
+      })
+      .catch(() => caches.match(e.request))
+  );
+});
+
+/* ── NOTIFICATION CLICK — navigate to the chat URL when user taps notification ── */
+self.addEventListener("notificationclick", e => {
+  e.notification.close();
+  const url = e.notification.data?.url || "/chat.html";
+  e.waitUntil(
+    self.clients
+      .matchAll({ type: "window", includeUncontrolled: true })
+      .then(clientList => {
+        // If app is already open, navigate existing tab
+        for (const client of clientList) {
+          if ("navigate" in client) {
+            return client.navigate(url).then(c => c && c.focus());
+          }
+        }
+        // Otherwise open a new window
+        return self.clients.openWindow(url);
+      })
   );
 });

@@ -1,5 +1,5 @@
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js";
-import { getFirestore } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js";
+import { getFirestore, doc, setDoc, addDoc, collection, increment, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js";
 
 const firebaseConfig = {
   apiKey: "AIzaSyDoo47VhkVWorwUD1v-7oNej2MgWOivMck",
@@ -129,6 +129,15 @@ export async function initAdminHash(realPassword) {
   _adminExpectedHash = await hashPassword(realPassword);
 }
 
+/**
+ * Register using a pre-computed hash directly — preferred over initAdminHash
+ * because it keeps the raw password out of source code entirely.
+ * Pass the result of: SHA256(password + "_iitmandi_salt") as a 64-char hex string.
+ */
+export function initAdminHashDirect(precomputedHash) {
+  _adminExpectedHash = precomputedHash;
+}
+
 /** Call on successful admin login — stores the hash in sessionStorage. */
 export async function setAdminSession(password) {
   const h = await hashPassword(password);
@@ -169,6 +178,58 @@ export function clearAuthSessions() {
     }
   }
 }
+
+/* ── ANALYTICS (fire-and-forget — never blocks UI) ─────────────────── */
+
+function todayKey() {
+  return new Date().toISOString().slice(0, 10); // "YYYY-MM-DD"
+}
+
+/**
+ * Called once per device per day on page load.
+ * Increments totalVisits on overview doc + visits on daily doc.
+ */
+export async function trackVisit() {
+  const today = todayKey();
+  if (localStorage.getItem("lastVisitDate") === today) return;
+  localStorage.setItem("lastVisitDate", today);
+  try {
+    await setDoc(doc(db, "analytics", "overview"), { totalVisits: increment(1) }, { merge: true });
+    await setDoc(doc(db, "analytics", today), { visits: increment(1) }, { merge: true });
+  } catch (_) { /* quota errors silently ignored */ }
+}
+
+/**
+ * Increment a per-event counter on both overview and today's daily doc.
+ * type: "posts" | "comments" | "messages" | "communities"
+ */
+export async function trackEvent(type) {
+  const today = todayKey();
+  try {
+    await setDoc(doc(db, "analytics", "overview"), { [type]: increment(1) }, { merge: true });
+    await setDoc(doc(db, "analytics", today), { [type]: increment(1) }, { merge: true });
+  } catch (_) { /* silently ignored */ }
+}
+
+/**
+ * Write a moderation action to adminLogs (only called by admin/mod actions).
+ * action: "block_user" | "delete_post" | "delete_comment" | "delete_community"
+ */
+export async function logAdminAction(action, targetId, targetNickname) {
+  const token = sessionStorage.getItem("adminToken") || sessionStorage.getItem("modToken") || "";
+  try {
+    await addDoc(collection(db, "adminLogs"), {
+      action,
+      targetId: String(targetId || ""),
+      targetNickname: String(targetNickname || ""),
+      adminToken: token.slice(0, 8), // first 8 chars only — enough for audit, not re-auth
+      timestamp: serverTimestamp()
+    });
+  } catch (_) { /* silently ignored */ }
+}
+
+// Kick off daily visit tracking immediately (once per day, non-blocking)
+trackVisit().catch(() => {});
 
 export function showToast(message, type = "success") {
   let container = document.getElementById("toastContainer");

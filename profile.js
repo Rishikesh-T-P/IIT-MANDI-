@@ -1,7 +1,7 @@
 import { db, getDeviceId, getMyNickname, setMyNickname, nicknames, showToast, timeAgo, escapeHtml } from "./firebase-config.js";
 import { isForbiddenUsername } from "./filter.js";
 import {
-  collectionGroup, query, where, getDocs
+  collectionGroup, query, where, getDocs, limit
 } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js";
 
 const myId = getDeviceId();
@@ -37,8 +37,8 @@ async function loadProfile() {
     if (profileId) {
       // Primary: query by authorId (works for all posts created after the feature was added)
       const [postsSnap, commentsSnap] = await Promise.all([
-        getDocs(query(collectionGroup(db, "posts"),    where("authorId", "==", profileId))),
-        getDocs(query(collectionGroup(db, "comments"), where("authorId", "==", profileId)))
+        getDocs(query(collectionGroup(db, "posts"),    where("authorId", "==", profileId), limit(50))),
+        getDocs(query(collectionGroup(db, "comments"), where("authorId", "==", profileId), limit(50)))
       ]);
       postsSnap.forEach(d => posts.push({ ...d.data(), id: d.id }));
       commentsSnap.forEach(d => comments.push({ ...d.data(), id: d.id }));

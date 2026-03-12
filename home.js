@@ -1,9 +1,9 @@
-import { db, getDeviceId, hashPassword, showToast, timeAgo, initAdminHash, setAdminSession, verifyAdminSession } from "./firebase-config.js";
+import { db, getDeviceId, getMyNickname, hashPassword, showToast, timeAgo, escapeHtml, initAdminHashDirect, setAdminSession, verifyAdminSession, trackEvent, logAdminAction } from "./firebase-config.js";
 import { containsNSFW, isForbiddenUsername } from "./filter.js";
 import {
-  collection, addDoc, getDocs, query,
-  serverTimestamp, onSnapshot, collectionGroup,
-  deleteDoc, doc
+  collection, addDoc, getDocs, query, limit, orderBy,
+  serverTimestamp,
+  doc, updateDoc
 } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js";
 
 getDeviceId();
@@ -25,8 +25,11 @@ const DEFAULTS = [
 ];
 
 async function seedDefaults() {
+  // Prevent this device from seeding twice (guards against race on fast double-reload)
+  if (localStorage.getItem("iitmandi_seeded")) return;
   const snap = await getDocs(collection(db, "subreddits"));
-  if (!snap.empty) return;
+  if (!snap.empty) { localStorage.setItem("iitmandi_seeded", "1"); return; }
+  localStorage.setItem("iitmandi_seeded", "1");
   const hash = await hashPassword("MODIITM2026");
   for (const s of DEFAULTS) {
     await addDoc(collection(db, "subreddits"), {
@@ -52,7 +55,8 @@ async function init() {
   // Register the real admin password so verifyAdminSession() can compare correctly.
   // The password is still in source — full fix requires Firebase Auth.
   // This at minimum prevents the "sessionStorage.setItem('siteAdmin','true')" bypass.
-  await initAdminHash("@BosS@2027");
+  // Pre-computed SHA-256 of the admin password + salt — raw password never appears in source
+  initAdminHashDirect("fe4d0c4765d9ed991e70bf3c091f57b546b609da5da04310057249b9bc66650d");
 
   await seedDefaults();
   startLiveCounter();
@@ -60,32 +64,71 @@ async function init() {
     isAdmin = true;
     showAdminBadge();
   }
-  onSnapshot(
-    collection(db, "subreddits"),
-    snap => {
-      allSubs = [];
-      snap.forEach(d => allSubs.push({ ...d.data(), id: d.id }));
-      allSubs.sort((a, b) => (b.memberCount || 0) - (a.memberCount || 0));
-      document.getElementById("communityCount").textContent = `${allSubs.length} communities`;
-      if (currentTab === "communities") renderGrid(allSubs);
-      else if (currentTab === "joined") renderJoined();
-    },
-    err => console.error("Firestore error:", err)
-  );
+
+  // Populate navbar profile link
+  const myId   = getDeviceId();
+  const myNick = getMyNickname();
+  const profileLink = document.getElementById("navProfileLink");
+  const profileNick = document.getElementById("navProfileNick");
+  if (profileLink) profileLink.href = `profile.html?id=${encodeURIComponent(myId)}&nick=${encodeURIComponent(myNick)}`;
+  if (profileNick) profileNick.textContent = myNick;
+
+  await loadSubsFromCache();
 }
 
 /* ── LIVE COUNTER ── */
 function startLiveCounter() {
   const el = document.getElementById("onlineCount");
   if (!el) return;
-  let count = Math.floor(Math.random() * 40) + 25;
+  // Seed in 52–58 range, drift slowly ±1 — stays natural in 50–60 band
+  let count = 52 + Math.floor(Math.random() * 7);
   el.textContent = count;
   setInterval(() => {
-    count += Math.floor(Math.random() * 5) - 2;
-    count = Math.max(15, Math.min(90, count));
+    count += Math.floor(Math.random() * 3) - 1;
+    count = Math.max(50, Math.min(60, count));
     el.textContent = count;
-  }, 7000);
+  }, 18000);
 }
+
+
+/* ── SUBS CACHE (saves Firebase reads) ── */
+const SUBS_CACHE_KEY = "iitmandi_subs_v1";
+const SUBS_CACHE_TTL = 4 * 60 * 1000; // 4 minutes
+
+async function loadSubsFromCache() {
+  try {
+    const raw = sessionStorage.getItem(SUBS_CACHE_KEY);
+    if (raw) {
+      const { ts, data } = JSON.parse(raw);
+      if (Date.now() - ts < SUBS_CACHE_TTL) {
+        allSubs = data;
+        applySubs();
+        return;
+      }
+    }
+  } catch (_) {}
+  const snap = await getDocs(collection(db, "subreddits"));
+  allSubs = [];
+  snap.forEach(d => {
+    const data = d.data();
+    if (!data.deleted) allSubs.push({ ...data, id: d.id });
+  });
+  try {
+    sessionStorage.setItem(SUBS_CACHE_KEY, JSON.stringify({ ts: Date.now(), data: allSubs }));
+  } catch (_) {}
+  applySubs();
+}
+
+function applySubs() {
+  allSubs.sort((a, b) => (b.memberCount || 0) - (a.memberCount || 0));
+  document.getElementById("communityCount").textContent = `${allSubs.length} communities`;
+  if (currentTab === "communities") renderGrid(allSubs);
+  else if (currentTab === "joined") renderJoined();
+}
+
+/* ── HOT FEED CACHE ── */
+const HOT_CACHE_KEY = "iitmandi_hot_v1";
+const HOT_CACHE_TTL = 5 * 60 * 1000; // 5 minutes
 
 /* ── TABS ── */
 window.switchTab = function(tab) {
@@ -105,20 +148,44 @@ window.switchTab = function(tab) {
 async function loadHotFeed() {
   hotFeedLoaded = true;
   const feed = document.getElementById("hotFeed");
+
+  // Serve from 5-min cache to avoid re-reading all posts
+  try {
+    const raw = sessionStorage.getItem(HOT_CACHE_KEY);
+    if (raw) {
+      const { ts, html } = JSON.parse(raw);
+      if (Date.now() - ts < HOT_CACHE_TTL && html) {
+        feed.innerHTML = html;
+        return;
+      }
+    }
+  } catch (_) {}
+
   feed.innerHTML = `<div class="loading-state">Loading hot posts…</div>`;
 
   try {
-    const snap = await getDocs(collectionGroup(db, "posts"));
+    if (allSubs.length === 0) {
+      feed.innerHTML = `<div class="empty-state">No posts yet — be the first to post in any community!</div>`;
+      hotFeedLoaded = false;
+      return;
+    }
+
+    // Fetch recent posts from each community directly (avoids needing a collection group index)
     const posts = [];
-    snap.forEach(d => {
-      const data = d.data();
-      if (!data.message || data.message === "[Removed by moderator]") return;
-      const pathParts = d.ref.path.split("/");
-      const subId = pathParts[1];
-      const sub = allSubs.find(s => s.id === subId);
-      if (!sub) return;
-      posts.push({ ...data, id: d.id, subName: sub.name, subSlug: sub.slug, subColor: sub.color, subIcon: sub.icon });
-    });
+    await Promise.all(allSubs.map(async (sub) => {
+      try {
+        const snap = await getDocs(query(
+          collection(db, "subreddits", sub.id, "posts"),
+          orderBy("createdAt", "desc"),
+          limit(8)
+        ));
+        snap.forEach(d => {
+          const data = d.data();
+          if (!data.message || data.message === "[Removed by moderator]") return;
+          posts.push({ ...data, id: d.id, subName: sub.name, subSlug: sub.slug, subColor: sub.color, subIcon: sub.icon });
+        });
+      } catch (_) {}
+    }));
 
     function hotScore(p) {
       const age = (Date.now() / 1000) - (p.createdAt?.seconds || Date.now() / 1000);
@@ -144,16 +211,22 @@ async function loadHotFeed() {
         </div>
         <div class="post-content-col">
           <div class="post-meta">
-            <span class="post-sub-tag" style="background:${p.subColor}">${p.subIcon} r/${p.subName}</span>
-            ${p.flair ? `<span class="post-flair" style="background:${p.subColor}">${p.flair}</span>` : ""}
-            <span class="post-author">${p.from}</span>
+            <span class="post-sub-tag" style="background:${escapeHtml(p.subColor || '')}">${escapeHtml(p.subIcon || '')} r/${escapeHtml(p.subName || '')}</span>
+            ${p.flair ? `<span class="post-flair" style="background:${escapeHtml(p.subColor || '')}">${escapeHtml(p.flair)}</span>` : ""}
+            <span class="post-author">${escapeHtml(p.from || 'Anonymous')}</span>
             <span>• ${timeAgo(p.createdAt)}</span>
           </div>
-          <div class="post-text hot-post-text">${p.message}</div>
+          <div class="post-text hot-post-text">${escapeHtml(p.message || '')}</div>
         </div>
       `;
       feed.appendChild(card);
     });
+
+    // Cache rendered HTML for 5 minutes
+    try {
+      sessionStorage.setItem(HOT_CACHE_KEY, JSON.stringify({ ts: Date.now(), html: feed.innerHTML }));
+    } catch (_) {}
+
   } catch (err) {
     console.error("Hot posts error:", err);
     feed.innerHTML = `<div class="empty-state">🔥 Hot feed is warming up — try again in a moment.</div>`;
@@ -206,6 +279,12 @@ function showAdminBadge() {
     badge.style.cssText = "font-size:12px;font-weight:700;color:#FF4500;text-align:center;padding:6px 0";
     badge.textContent = "👑 Admin Mode Active";
     btn?.parentNode?.appendChild(badge);
+
+    const dashBtn = document.createElement("a");
+    dashBtn.href = "admin.html";
+    dashBtn.style.cssText = "display:block;margin:6px 0 0;text-align:center;font-size:13px;font-weight:600;color:#FF4500;text-decoration:none;padding:6px 10px;border:1px solid #FF4500;border-radius:6px;";
+    dashBtn.textContent = "📊 Admin Dashboard";
+    btn?.parentNode?.appendChild(dashBtn);
   }
 }
 
@@ -231,7 +310,14 @@ window.deleteCommunity = async function(e, subId, subName) {
   if (!isAdmin) return;
   if (!confirm(`Delete r/${subName}? This cannot be undone.`)) return;
   try {
-    await deleteDoc(doc(db, "subreddits", subId));
+    // Soft-delete: Firestore rules block hard deletes without auth.
+    // Mark deleted=true; the community is hidden from all lists immediately.
+    await updateDoc(doc(db, "subreddits", subId), { deleted: true });
+    logAdminAction("delete_community", subId, subName).catch(() => {});
+    sessionStorage.removeItem(SUBS_CACHE_KEY);
+    sessionStorage.removeItem(HOT_CACHE_KEY);
+    allSubs = allSubs.filter(s => s.id !== subId);
+    applySubs();
     showToast(`r/${subName} deleted.`);
   } catch (err) {
     showToast("Delete failed. Please try again.", "error");
@@ -357,6 +443,12 @@ window.createCommunity = async function() {
     showToast("⚠️ That community name is reserved or not allowed.", "error");
     return;
   }
+  for (const r of [r1, r2, r3].filter(Boolean)) {
+    if (containsNSFW(r)) {
+      showToast("⚠️ A community rule contains inappropriate language.", "error");
+      return;
+    }
+  }
 
   const slug = name.toLowerCase();
 
@@ -383,7 +475,10 @@ window.createCommunity = async function() {
       isDefault: false
     });
 
+    trackEvent("communities").catch(() => {});
     sessionStorage.setItem(`mod_${slug}`, "true");
+    sessionStorage.removeItem(SUBS_CACHE_KEY);
+    sessionStorage.removeItem(HOT_CACHE_KEY);
     closeCreateModal();
 
     // Show mod password modal instead of alert

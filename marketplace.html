@@ -1,0 +1,200 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta http-equiv="X-Frame-Options" content="DENY">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Marketplace — IIT Mandi Campus</title>
+  <link rel="stylesheet" href="style.css">
+  <link rel="manifest" href="manifest.json">
+  <meta name="theme-color" content="#111318">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <style>
+    /* ── MARKETPLACE STYLES ── */
+    .market-page { max-width: 900px; margin: 0 auto; padding: 16px 12px 80px; }
+
+    /* Category tabs */
+    .cat-tabs { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 4px; margin-bottom: 16px; scrollbar-width: none; }
+    .cat-tabs::-webkit-scrollbar { display: none; }
+    .cat-tab {
+      white-space: nowrap; padding: 6px 14px; border-radius: 20px; font-size: 13px;
+      font-weight: 600; cursor: pointer; border: 1px solid var(--border);
+      background: var(--surface2); color: var(--text2); transition: var(--transition);
+    }
+    .cat-tab.active { background: var(--accent); color: #fff; border-color: var(--accent); }
+    .cat-tab:hover:not(.active) { background: var(--surface3); color: var(--text); }
+
+    /* Item grid */
+    .item-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 12px; }
+
+    /* Item card */
+    .item-card {
+      background: var(--surface2); border-radius: var(--radius);
+      border: 1px solid var(--border); overflow: hidden;
+      display: flex; flex-direction: column;
+    }
+    .item-card:hover { border-color: var(--accent); }
+    .item-card-header {
+      background: var(--surface3); padding: 20px 16px 12px;
+      display: flex; align-items: center; gap: 10px;
+    }
+    .item-cat-icon { font-size: 32px; line-height: 1; }
+    .item-price {
+      font-size: 20px; font-weight: 800; color: var(--text);
+      margin-left: auto;
+    }
+    .item-price.free { color: #46d160; }
+    .item-card-body { padding: 12px 14px; flex: 1; display: flex; flex-direction: column; gap: 6px; }
+    .item-title { font-size: 15px; font-weight: 700; color: var(--text); }
+    .item-desc { font-size: 13px; color: var(--text2); line-height: 1.4; flex: 1; }
+    .item-badges { display: flex; gap: 5px; flex-wrap: wrap; }
+    .item-badge {
+      font-size: 10px; font-weight: 700; padding: 2px 7px; border-radius: 20px;
+      background: var(--surface3); color: var(--text2);
+    }
+    .item-badge.sold { background: #ff444433; color: #ff4444; }
+    .item-badge.new-item  { background: #46d16033; color: #46d160; }
+    .item-badge.like-new  { background: #0079d333; color: #0079d3; }
+    .item-footer { display: flex; align-items: center; gap: 8px; padding: 10px 14px; border-top: 1px solid var(--border); }
+    .item-seller { font-size: 12px; color: var(--text2); flex: 1; }
+    .btn-dm-seller {
+      font-size: 12px; padding: 5px 12px; border-radius: 20px; white-space: nowrap;
+      background: var(--accent); color: #fff; border: none; cursor: pointer; font-weight: 600;
+    }
+    .btn-dm-seller:hover { opacity: .85; }
+    .btn-mark-sold {
+      font-size: 11px; padding: 4px 10px; border-radius: 20px;
+      background: none; border: 1px solid var(--border); color: var(--text2);
+      cursor: pointer;
+    }
+    .btn-mark-sold:hover { border-color: #ff4444; color: #ff4444; }
+
+    /* Post listing modal */
+    .market-modal-overlay {
+      display: none; position: fixed; inset: 0;
+      background: rgba(0,0,0,.7); z-index: 1000;
+      align-items: center; justify-content: center; padding: 16px;
+    }
+    .market-modal-overlay.open { display: flex; }
+    .market-modal {
+      background: var(--surface2); border-radius: 12px; padding: 20px;
+      width: 100%; max-width: 480px; max-height: 90vh; overflow-y: auto;
+      border: 1px solid var(--border);
+    }
+    .market-modal h2 { font-size: 18px; font-weight: 700; margin-bottom: 16px; color: var(--text); }
+    .market-field { display: flex; flex-direction: column; gap: 5px; margin-bottom: 12px; }
+    .market-field label { font-size: 12px; font-weight: 600; color: var(--text2); }
+    .market-field input, .market-field select, .market-field textarea {
+      padding: 9px 12px; border-radius: 7px; border: 1px solid var(--border);
+      background: var(--surface3); color: var(--text); font-size: 13px; width: 100%;
+      box-sizing: border-box; font-family: inherit;
+    }
+    .market-field textarea { resize: vertical; }
+    .market-modal-actions { display: flex; gap: 8px; justify-content: flex-end; margin-top: 16px; }
+    .char-hint { font-size: 11px; color: var(--text2); text-align: right; }
+
+    /* Empty / loading */
+    .market-empty { text-align: center; padding: 60px 20px; color: var(--text2); font-size: 14px; }
+
+    /* Page header */
+    .market-header { display: flex; align-items: center; gap: 12px; margin-bottom: 16px; }
+    .market-header h1 { font-size: 20px; font-weight: 800; color: var(--text); flex: 1; }
+
+    @media (max-width: 500px) {
+      .item-grid { grid-template-columns: 1fr 1fr; }
+    }
+    @media (max-width: 360px) {
+      .item-grid { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+
+<header class="navbar">
+  <a href="/" class="nav-left nav-link">
+    <div class="nav-logo">🏔️</div>
+    <span class="nav-brand">IIT Mandi <strong>Campus</strong></span>
+  </a>
+  <div class="nav-right">
+    <a href="/" class="btn-ghost">← Back</a>
+  </div>
+</header>
+
+<div class="market-page">
+  <div class="market-header">
+    <h1>🛒 Campus Marketplace</h1>
+    <button class="btn-primary" onclick="openListingModal()">+ List Item</button>
+  </div>
+
+  <!-- Category tabs -->
+  <div class="cat-tabs" id="catTabs">
+    <div class="cat-tab active" data-cat="all" onclick="filterCat('all', this)">All</div>
+    <div class="cat-tab" data-cat="books" onclick="filterCat('books', this)">📚 Books</div>
+    <div class="cat-tab" data-cat="electronics" onclick="filterCat('electronics', this)">💻 Electronics</div>
+    <div class="cat-tab" data-cat="clothing" onclick="filterCat('clothing', this)">👕 Clothing</div>
+    <div class="cat-tab" data-cat="accessories" onclick="filterCat('accessories', this)">🎒 Accessories</div>
+    <div class="cat-tab" data-cat="other" onclick="filterCat('other', this)">📦 Other</div>
+    <div class="cat-tab" data-cat="mine" onclick="filterCat('mine', this)">👤 My Listings</div>
+  </div>
+
+  <!-- Item grid -->
+  <div class="item-grid" id="itemGrid">
+    <div class="market-empty">Loading marketplace…</div>
+  </div>
+</div>
+
+<!-- Post listing modal -->
+<div class="market-modal-overlay" id="listingModal">
+  <div class="market-modal">
+    <h2>📦 List an Item</h2>
+
+    <div class="market-field">
+      <label>Title <span id="titleCharHint" class="char-hint">0 / 60</span></label>
+      <input id="itemTitle" type="text" placeholder="e.g. Engineering Mathematics textbook" maxlength="60"
+        oninput="document.getElementById('titleCharHint').textContent=this.value.length+' / 60'">
+    </div>
+
+    <div class="market-field">
+      <label>Category</label>
+      <select id="itemCategory">
+        <option value="books">📚 Books / Notes</option>
+        <option value="electronics">💻 Electronics</option>
+        <option value="clothing">👕 Clothing</option>
+        <option value="accessories">🎒 Accessories / Bags</option>
+        <option value="other">📦 Other</option>
+      </select>
+    </div>
+
+    <div class="market-field">
+      <label>Condition</label>
+      <select id="itemCondition">
+        <option value="new">🆕 New / Unused</option>
+        <option value="like-new" selected>✨ Like New</option>
+        <option value="good">👍 Good</option>
+        <option value="fair">🙂 Fair / Worn</option>
+      </select>
+    </div>
+
+    <div class="market-field">
+      <label>Price (₹) — enter 0 for Free</label>
+      <input id="itemPrice" type="number" min="0" max="100000" placeholder="e.g. 250" value="">
+    </div>
+
+    <div class="market-field">
+      <label>Description <span id="descCharHint" class="char-hint">0 / 300</span></label>
+      <textarea id="itemDesc" rows="3" maxlength="300" placeholder="Describe the item, any wear, pickup location, etc."
+        oninput="document.getElementById('descCharHint').textContent=this.value.length+' / 300'"></textarea>
+    </div>
+
+    <div class="market-modal-actions">
+      <button class="btn-ghost" onclick="closeListingModal()">Cancel</button>
+      <button class="btn-primary" id="listingSubmitBtn" onclick="submitListing()">List Item</button>
+    </div>
+  </div>
+</div>
+
+<script type="module" src="marketplace.js"></script>
+<script type="module" src="notifications.js"></script>
+</body>
+</html>

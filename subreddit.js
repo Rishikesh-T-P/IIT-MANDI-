@@ -1,7 +1,7 @@
-import { db, getDeviceId, getMyNickname, setMyNickname, nicknames, timeAgo, hashPassword, showToast, escapeHtml, initAdminHash, setAdminSession, verifyAdminSession, setModSession, verifyModSession } from "./firebase-config.js";
+import { db, getDeviceId, getMyNickname, setMyNickname, nicknames, timeAgo, hashPassword, showToast, escapeHtml, initAdminHashDirect, verifyAdminSession, setModSession, verifyModSession, trackEvent, logAdminAction } from "./firebase-config.js";
 import { containsNSFW, isForbiddenUsername } from "./filter.js";
 import {
-  collection, addDoc, getDocs, query, onSnapshot,
+  collection, addDoc, getDocs, query, onSnapshot, limit,
   serverTimestamp, updateDoc, doc, increment,
   arrayUnion, arrayRemove, where, deleteDoc, getDoc, setDoc
 } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js";
@@ -28,12 +28,20 @@ const AWARDS = [
   { key: "mindblown", emoji: "🤯", label: "Mind blown" },
 ];
 
+// Track loaded comment listeners — prevents duplicate onSnapshot per post
+const loadedReplies = new Set();
+// Store unsubscribe functions for comment listeners (keyed by postId)
+const replyUnsubs = new Map();
+// Cache comment counts so they survive re-renders
+const commentCounts = new Map();
+
 /* ── LOAD SUBREDDIT ── */
 async function loadSubreddit() {
   if (!subSlug) { window.location.href = "/"; return; }
 
   // Register expected admin hash before verifying session
-  await initAdminHash("@BosS@2027");
+  // Pre-computed SHA-256 of the admin password + salt — raw password never appears in source
+  initAdminHashDirect("fe4d0c4765d9ed991e70bf3c091f57b546b609da5da04310057249b9bc66650d");
   isAdmin = await verifyAdminSession();
 
   const snap = await getDocs(query(collection(db, "subreddits"), where("slug", "==", subSlug)));
@@ -109,7 +117,20 @@ function applyBranding() {
 
   const joined = JSON.parse(localStorage.getItem("joinedSubs") || "[]");
   const btn = document.getElementById("joinBtn");
-  if (joined.includes(subredditId)) { btn.textContent = "Joined"; btn.classList.add("joined"); }
+  const hasJoined = joined.includes(subredditId);
+  if (hasJoined) { btn.textContent = "Joined"; btn.classList.add("joined"); }
+
+  // Show/hide post creation UI based on membership
+  const createBar = document.getElementById("createPostWrapper") || document.querySelector(".create-post-bar");
+  const fab       = document.getElementById("fabBtn");
+  if (!hasJoined) {
+    if (createBar) { createBar.style.opacity = "0.45"; createBar.style.pointerEvents = "none"; createBar.title = "Join this community to post"; }
+    if (fab) { fab.style.display = "none"; }
+    const label = document.getElementById("postingAsLabel");
+    if (label) label.textContent = "Join to post";
+    const ph = document.getElementById("createPlaceholder");
+    if (ph) ph.placeholder = "Join this community to post…";
+  }
 
   if (isBlocked) showBlockedNotice();
 }
@@ -151,6 +172,8 @@ function renderSidebar() {
 
 function renderModPanel() {
   const panel = document.getElementById("modPanel");
+  const mobileBtn = document.getElementById("modLoginMobile");
+
   if (isMod) {
     panel.innerHTML = `
       <h4 class="sidebar-section-title">👑 Mod Panel</h4>
@@ -158,35 +181,59 @@ function renderModPanel() {
       <button class="btn-ghost full-width" onclick="editDescription()" style="margin-bottom:6px">✏️ Edit Description</button>
       <button class="btn-ghost full-width" onclick="editRules()">📋 Edit Rules</button>
     `;
+    if (mobileBtn) mobileBtn.style.display = "none";
   } else if (isAdmin) {
     panel.innerHTML = `
       <h4 class="sidebar-section-title">👑 Admin Panel</h4>
       <p style="margin-bottom:10px;font-size:12px;color:#FF4500">Site admin mode active</p>
     `;
+    if (mobileBtn) mobileBtn.style.display = "none";
   } else {
     panel.innerHTML = `
       <h4 class="sidebar-section-title">🛡️ Moderation</h4>
       <button class="btn-ghost full-width" onclick="loginMod()">Login as Mod</button>
     `;
+    // Mobile button stays visible — already shown via CSS
   }
 }
 
 /* ── JOIN ── */
 window.toggleJoinSub = function() {
-  const joined = JSON.parse(localStorage.getItem("joinedSubs") || "[]");
+  const joined     = JSON.parse(localStorage.getItem("joinedSubs")     || "[]");
+  const joinedSlugs = JSON.parse(localStorage.getItem("joinedSubSlugs") || "[]");
   const btn = document.getElementById("joinBtn");
   const idx = joined.indexOf(subredditId);
   if (idx === -1) {
     joined.push(subredditId);
+    if (!joinedSlugs.includes(subSlug)) joinedSlugs.push(subSlug);
     btn.textContent = "Joined";
     btn.classList.add("joined");
     showToast(`Joined r/${subredditData.name}! ⭐`);
+    // Restore post creation UI
+    const createBar = document.querySelector(".create-post-bar");
+    const fab = document.getElementById("fabBtn");
+    if (createBar) { createBar.style.opacity = ""; createBar.style.pointerEvents = ""; createBar.title = ""; }
+    if (fab) { fab.style.display = ""; }
+    const label = document.getElementById("postingAsLabel");
+    if (label) label.textContent = `Posting as ${getMyNickname()}`;
+    const ph = document.getElementById("createPlaceholder");
+    if (ph) ph.placeholder = `Create a post in r/${subredditData.name}…`;
   } else {
     joined.splice(idx, 1);
+    const si = joinedSlugs.indexOf(subSlug);
+    if (si !== -1) joinedSlugs.splice(si, 1);
     btn.textContent = "Join";
     btn.classList.remove("joined");
+    // Disable post creation UI
+    const createBar = document.querySelector(".create-post-bar");
+    const fab = document.getElementById("fabBtn");
+    if (createBar) { createBar.style.opacity = "0.45"; createBar.style.pointerEvents = "none"; createBar.title = "Join this community to post"; }
+    if (fab) { fab.style.display = "none"; }
+    const label = document.getElementById("postingAsLabel");
+    if (label) label.textContent = "Join to post";
   }
-  localStorage.setItem("joinedSubs", JSON.stringify(joined));
+  localStorage.setItem("joinedSubs",     JSON.stringify(joined));
+  localStorage.setItem("joinedSubSlugs", JSON.stringify(joinedSlugs));
 };
 
 /* ── MOD LOGIN ── */
@@ -209,6 +256,7 @@ window.editDescription = async function() {
   const newDesc = prompt("New description:", subredditData.description);
   if (!newDesc || newDesc.trim() === subredditData.description) return;
   const trimmed = newDesc.trim().slice(0, 500);
+  if (containsNSFW(trimmed)) { showToast("⚠️ Description contains inappropriate language.", "error"); return; }
   await updateDoc(doc(db, "subreddits", subredditId), { description: trimmed });
   subredditData.description = trimmed;
   document.getElementById("subredditDesc").textContent = trimmed;
@@ -221,6 +269,9 @@ window.editRules = async function() {
   const input = prompt("Enter rules (one per line, max 5):", current);
   if (input === null) return;
   const newRules = input.split("\n").map(r => r.trim()).filter(Boolean).slice(0, 5);
+  for (const r of newRules) {
+    if (containsNSFW(r)) { showToast("⚠️ A rule contains inappropriate language.", "error"); return; }
+  }
   await updateDoc(doc(db, "subreddits", subredditId), { rules: newRules });
   subredditData.rules = newRules;
   document.getElementById("sidebarRules").innerHTML = `
@@ -233,7 +284,7 @@ window.editRules = async function() {
 /* ── POSTS LISTENER ── */
 function startPostListener() {
   onSnapshot(
-    collection(db, "subreddits", subredditId, "posts"),
+    query(collection(db, "subreddits", subredditId, "posts"), limit(50)),
     snap => {
       const incoming = [];
       snap.forEach(d => incoming.push({ ...d.data(), id: d.id }));
@@ -294,6 +345,12 @@ window.updateCharCount = function(textarea) {
   counter.className = "char-counter" + (len >= 400 ? " danger" : len >= 350 ? " warn" : "");
 };
 
+/* ── JOIN CHECK ── */
+function isJoined() {
+  const joined = JSON.parse(localStorage.getItem("joinedSubs") || "[]");
+  return joined.includes(subredditId);
+}
+
 /* ── RATE LIMIT HELPERS ── */
 const COOLDOWNS = { post: 8000, comment: 3000, vote: 1000, award: 2000 };
 function checkCooldown(action) {
@@ -312,6 +369,7 @@ function checkCooldown(action) {
 /* ── ADD POST ── */
 window.addPost = async function() {
   if (isBlocked) { showToast("You are restricted from posting.", "error"); return; }
+  if (!isJoined()) { showToast("Join this community first to post.", "error"); return; }
   if (!checkCooldown("post")) return;
 
   const flair = document.getElementById("flairInput").value.trim();
@@ -356,6 +414,7 @@ window.addPost = async function() {
     document.getElementById("charCounter").className = "char-counter";
     document.getElementById("postForm").style.display = "none";
     showToast("Posted! 🎉");
+    trackEvent("posts").catch(() => {});
   } catch (_) {
     showToast("Post failed. Please try again.", "error");
   } finally {
@@ -414,6 +473,142 @@ window.giveAward = async function(postId, awardKey) {
   showToast(`${award?.emoji} ${award?.label} reaction given!`);
 };
 
+/* ── BOOKMARKS ── */
+window.toggleBookmark = function(postId, btn) {
+  const bookmarks = JSON.parse(localStorage.getItem("bookmarks") || "[]");
+  const idx = bookmarks.indexOf(postId);
+  if (idx === -1) {
+    bookmarks.push(postId);
+    btn.textContent = "🔖 Saved";
+    btn.classList.add("bookmarked");
+    showToast("Post saved! 🔖");
+  } else {
+    bookmarks.splice(idx, 1);
+    btn.textContent = "🔖 Save";
+    btn.classList.remove("bookmarked");
+    showToast("Removed from saved.");
+  }
+  localStorage.setItem("bookmarks", JSON.stringify(bookmarks));
+};
+
+/* ── POLL MODAL ── */
+function createPollModalDOM() {
+  if (document.getElementById("pollModal")) return;
+  const el = document.createElement("div");
+  el.className = "modal-overlay";
+  el.id = "pollModal";
+  el.style.display = "none";
+  el.innerHTML = `
+    <div class="modal" style="max-width:460px" onclick="event.stopPropagation()">
+      <div class="modal-header">
+        <h2>📊 Create a Poll</h2>
+        <span class="modal-close" onclick="closePollModal()">✕</span>
+      </div>
+      <div class="modal-body" style="gap:10px">
+        <input id="pollQuestion" class="form-input" maxlength="200" placeholder="Ask a question… (e.g. Which mess is better?)">
+        <input id="pollOpt0" class="form-input" maxlength="80" placeholder="Option 1 *">
+        <input id="pollOpt1" class="form-input" maxlength="80" placeholder="Option 2 *">
+        <input id="pollOpt2" class="form-input" maxlength="80" placeholder="Option 3 (optional)">
+        <input id="pollOpt3" class="form-input" maxlength="80" placeholder="Option 4 (optional)">
+        <p style="font-size:12px;color:var(--text2)">* Required. Each person can vote once. Mods can remove polls.</p>
+      </div>
+      <div class="modal-footer">
+        <button class="btn-ghost" onclick="closePollModal()">Cancel</button>
+        <button class="btn-primary" id="pollSubmitBtn" onclick="createPoll()">Launch Poll</button>
+      </div>
+    </div>`;
+  el.onclick = (e) => { if (e.target === el) closePollModal(); };
+  document.body.appendChild(el);
+}
+
+window.openPollModal = function() {
+  createPollModalDOM();
+  document.getElementById("pollModal").style.display = "flex";
+  document.getElementById("pollQuestion").focus();
+};
+
+window.closePollModal = function() {
+  const m = document.getElementById("pollModal");
+  if (m) m.style.display = "none";
+};
+
+window.createPoll = async function() {
+  if (isBlocked) { showToast("You are restricted from posting.", "error"); return; }
+  if (!isJoined()) { showToast("Join this community first to create a poll.", "error"); return; }
+  if (!checkCooldown("post")) return;
+
+  const question = document.getElementById("pollQuestion").value.trim();
+  const opts = [
+    document.getElementById("pollOpt0").value.trim(),
+    document.getElementById("pollOpt1").value.trim(),
+    document.getElementById("pollOpt2").value.trim(),
+    document.getElementById("pollOpt3").value.trim(),
+  ].filter(Boolean);
+
+  if (!question) { showToast("Please enter a question.", "error"); return; }
+  if (opts.length < 2) { showToast("Add at least 2 options.", "error"); return; }
+
+  if (containsNSFW(question)) { showToast("⚠️ Question contains inappropriate language.", "error"); return; }
+  for (const o of opts) {
+    if (containsNSFW(o)) { showToast("⚠️ An option contains inappropriate language.", "error"); return; }
+  }
+
+  const btn = document.getElementById("pollSubmitBtn");
+  btn.disabled = true; btn.textContent = "Launching…";
+
+  const votesObj = {};
+  opts.forEach((_, i) => { votesObj[i] = 0; });
+
+  try {
+    await addDoc(collection(db, "subreddits", subredditId, "posts"), {
+      type: "poll",
+      question,
+      options: opts,
+      votes: votesObj,
+      voterIds: [],
+      message: question,          // required by Firestore rules (hasAll check)
+      flair: "📊 Poll",
+      from: getMyNickname(),
+      authorId: deviceId,
+      likes: 0, likedBy: [], dislikedBy: [],
+      awards: {}, awardedBy: [],
+      pinned: false,
+      subredditSlug: subSlug,
+      subredditName: subredditData.name,
+      createdAt: serverTimestamp(),
+    });
+    closePollModal();
+    // Clear inputs
+    ["pollQuestion","pollOpt0","pollOpt1","pollOpt2","pollOpt3"].forEach(id => {
+      const el = document.getElementById(id); if (el) el.value = "";
+    });
+    showToast("Poll launched! 📊");
+  } catch (_) {
+    showToast("Failed to create poll. Please try again.", "error");
+  } finally {
+    btn.disabled = false; btn.textContent = "Launch Poll";
+  }
+};
+
+window.votePoll = async function(postId, optionIndex) {
+  if (isBlocked) { showToast("You are restricted from posting.", "error"); return; }
+  if (!checkCooldown("vote")) return;
+  const post = allPosts.find(p => p.id === postId);
+  if (!post) return;
+  const alreadyVoted = (post.voterIds || []).some(id => id.startsWith(deviceId + "_"));
+  if (alreadyVoted) { showToast("You've already voted in this poll!", "error"); return; }
+  const ref = doc(db, "subreddits", subredditId, "posts", postId);
+  try {
+    await updateDoc(ref, {
+      [`votes.${optionIndex}`]: increment(1),
+      voterIds: arrayUnion(`${deviceId}_${optionIndex}`),
+    });
+    showToast("✅ Vote recorded!");
+  } catch (_) {
+    showToast("Vote failed. Please try again.", "error");
+  }
+};
+
 /* ── SHARE ── */
 window.sharePost = function() {
   const url = window.location.href;
@@ -435,10 +630,12 @@ window.deletePost = async function(id) {
   if (!isMod && !isAdmin) return;
   if (!confirm("Remove this post? It will be marked as [Removed by moderator].")) return;
   try {
+    const postData = allPosts.find(p => p.id === id);
     await updateDoc(doc(db, "subreddits", subredditId, "posts", id), {
       message: "[Removed by moderator]",
       flair: ""
     });
+    logAdminAction("delete_post", id, postData?.from || "").catch(() => {});
     showToast("Post removed.");
   } catch (_) {
     showToast("Remove failed. Please try again.", "error");
@@ -482,9 +679,47 @@ window.blockUser = async function(authorId, authorName) {
       nickname: authorName,
       adminToken
     });
+    logAdminAction("block_user", authorId, authorName).catch(() => {});
     showToast(`🚫 ${authorName} has been blocked.`);
   } catch (_) {
     showToast("Block failed. Please try again.", "error");
+  }
+};
+
+/* ── REPORT POST ── */
+window.reportPost = async function(postId, subredditId, subredditSlug, postMessage, postFrom) {
+  const key = "reported_" + postId;
+  if (localStorage.getItem(key)) {
+    showToast("You've already reported this post.", "error");
+    return;
+  }
+
+  // Simple reason picker
+  const reason = prompt(
+    "Why are you reporting this post?\n\n" +
+    "1 = Spam\n2 = NSFW / Inappropriate\n3 = Harassment\n4 = Misinformation\n\nEnter number (1-4):"
+  );
+  if (!reason) return;
+  const reasonMap = { "1": "spam", "2": "nsfw", "3": "harassment", "4": "misinformation" };
+  const reasonKey = reasonMap[reason.trim()] || "other";
+
+  try {
+    const reportRef = doc(db, "reports", postId);
+    await setDoc(reportRef, {
+      postId,
+      subredditId,
+      subredditSlug,
+      postMessage: (postMessage || "").slice(0, 150),
+      postFrom: postFrom || "unknown",
+      reportCount: increment(1),
+      reporterIds: arrayUnion(deviceId),
+      reasons: { [reasonKey]: increment(1) },
+      lastReportedAt: serverTimestamp()
+    }, { merge: true });
+    localStorage.setItem(key, "1");
+    showToast("🚩 Report submitted. Moderators will review it.");
+  } catch (_) {
+    showToast("Report failed. Please try again.", "error");
   }
 };
 
@@ -558,6 +793,72 @@ function render() {
     const card = document.createElement("div");
     card.className = "post-card" + (p.pinned ? " pinned" : "");
 
+    // ── POLL CARD ─────────────────────────────────────────────────────────────
+    if (p.type === "poll" && p.message !== "[Removed by moderator]") {
+      const totalVotes = Object.values(p.votes || {}).reduce((s, n) => s + n, 0);
+      const myVoteEntry = (p.voterIds || []).find(v => v.startsWith(deviceId + "_"));
+      const myVotedIndex = myVoteEntry != null ? parseInt(myVoteEntry.split("_")[1]) : -1;
+      const canModerate = isMod || isAdmin;
+
+      const optionsHtml = (p.options || []).map((opt, i) => {
+        const count = p.votes?.[i] || 0;
+        const pct = totalVotes > 0 ? Math.round((count / totalVotes) * 100) : 0;
+        const isMyVote = myVotedIndex === i;
+        const hasVoted = myVotedIndex !== -1;
+        return `<div class="poll-option${isMyVote ? " my-vote" : ""}${hasVoted ? " voted" : ""}">
+          <button class="poll-opt-btn" onclick="votePoll('${p.id}', ${i}); event.stopPropagation()" ${hasVoted ? "disabled" : ""}>
+            ${isMyVote ? "✅ " : ""}${escapeHtml(opt)}
+          </button>
+          <div class="poll-bar-wrap">
+            <div class="poll-bar-fill" style="width:${pct}%"></div>
+          </div>
+          <span class="poll-pct">${hasVoted ? `${pct}% · ${count}` : ""}</span>
+        </div>`;
+      }).join("");
+
+      const profileUrl = p.authorId
+        ? `profile.html?id=${encodeURIComponent(p.authorId)}&nick=${encodeURIComponent(p.from || "")}`
+        : `profile.html?nick=${encodeURIComponent(p.from || "")}`;
+
+      card.innerHTML = `
+        <div class="poll-card-inner">
+          ${p.pinned ? `<div class="pin-badge">📌 Pinned by moderator</div>` : ""}
+          <div class="post-meta">
+            <span class="post-flair" style="background:var(--accent)">📊 Poll</span>
+            Posted by <a class="post-author" href="${profileUrl}" onclick="event.stopPropagation()">${escapeHtml(p.from || "Anonymous")}</a>
+            <span>•</span><span>${timeAgo(p.createdAt)}</span>
+          </div>
+          <div class="poll-question">${escapeHtml(p.question || p.message)}</div>
+          <div class="poll-options">${optionsHtml}</div>
+          <div class="poll-footer">
+            ${totalVotes} vote${totalVotes !== 1 ? "s" : ""}
+            ${myVotedIndex !== -1 ? " · you voted" : " · tap an option to vote"}
+          </div>
+          <div class="post-actions">
+            <span class="action-btn" onclick="toggleReplies('${p.id}'); event.stopPropagation()">
+              💬 <span id="replyCount-${p.id}">${commentCounts.get(p.id) ?? 0}</span> Comments
+            </span>
+            <span class="action-btn" onclick="sharePost(); event.stopPropagation()">🔗 Share</span>
+            ${canModerate ? `<span class="action-btn delete" onclick="deletePost('${p.id}'); event.stopPropagation()">🗑 Remove</span>` : ""}
+          </div>
+          <div id="replySection-${p.id}" style="display:none" class="reply-section">
+            <div class="replies" id="replies-${p.id}"></div>
+            ${!isBlocked ? `<div class="reply-input-row">
+              <input id="replyInput-${p.id}" placeholder="Add a comment…">
+              <button class="btn-primary" onclick="addReply('${p.id}'); event.stopPropagation()">Reply</button>
+            </div>` : ""}
+          </div>
+        </div>`;
+      list.appendChild(card);
+      const cachedCount = commentCounts.get(p.id);
+      if (cachedCount !== undefined) {
+        const el = document.getElementById("replyCount-" + p.id);
+        if (el) el.textContent = cachedCount;
+      }
+      return; // Skip regular post rendering
+    }
+    // ── END POLL CARD ─────────────────────────────────────────────────────────
+
     const awardsHtml = AWARDS.map(a => {
       const count = p.awards?.[a.key] || 0;
       const given = (p.awardedBy || []).includes(`${deviceId}_${a.key}`);
@@ -605,9 +906,11 @@ function render() {
         ${!isRemoved ? `<div class="award-row">${awardsHtml}</div>` : ""}
         <div class="post-actions">
           <span class="action-btn" onclick="toggleReplies('${p.id}'); event.stopPropagation()">
-            💬 <span id="replyCount-${p.id}">0</span> Comments
+            💬 <span id="replyCount-${p.id}">${commentCounts.get(p.id) ?? 0}</span> Comments
           </span>
           ${!isRemoved ? `<span class="action-btn" onclick="sharePost(); event.stopPropagation()">🔗 Share</span>` : ""}
+          ${!isRemoved ? `<span class="action-btn${(JSON.parse(localStorage.getItem('bookmarks')||'[]').includes(p.id))?' bookmarked':''}" onclick="toggleBookmark('${p.id}', this); event.stopPropagation()">${(JSON.parse(localStorage.getItem('bookmarks')||'[]').includes(p.id))?'🔖 Saved':'🔖 Save'}</span>` : ""}
+          ${!isRemoved && p.authorId !== deviceId ? `<span class="action-btn js-report-btn" data-post-id="${escapeHtml(p.id)}" data-sub-id="${escapeHtml(subredditId)}" data-sub-slug="${escapeHtml(subSlug)}" data-msg="${escapeHtml((p.message||'').slice(0,150))}" data-from="${escapeHtml(p.from||'')}">🚩 Report</span>` : ""}
           ${modActions}${blockAction}
         </div>
         <div id="replySection-${p.id}" style="display:none" class="reply-section">
@@ -627,19 +930,52 @@ function render() {
         blockUser(blockBtn.dataset.authorId, blockBtn.dataset.authorName);
       });
     }
+    // Attach report button listener safely
+    const reportBtn = card.querySelector(".js-report-btn");
+    if (reportBtn) {
+      reportBtn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        reportPost(
+          reportBtn.dataset.postId,
+          reportBtn.dataset.subId,
+          reportBtn.dataset.subSlug,
+          reportBtn.dataset.msg,
+          reportBtn.dataset.from
+        );
+      });
+    }
     list.appendChild(card);
-    loadReplies(p.id);
+    // Update count display from cache (if listener already ran for this post)
+    const cachedCount = commentCounts.get(p.id);
+    if (cachedCount !== undefined) {
+      const el = document.getElementById("replyCount-" + p.id);
+      if (el) el.textContent = cachedCount;
+    }
   });
 }
 
 /* ── REPLIES ── */
 window.toggleReplies = function(id) {
   const s = document.getElementById("replySection-" + id);
-  s.style.display = s.style.display === "none" ? "block" : "none";
+  if (s.style.display === "none") {
+    s.style.display = "block";
+    // Start listener if not already running
+    if (!loadedReplies.has(id)) {
+      loadedReplies.add(id);
+      loadReplies(id);
+    }
+  } else {
+    s.style.display = "none";
+    // Unsubscribe listener to stop burning Firebase reads while hidden
+    const unsub = replyUnsubs.get(id);
+    if (unsub) { unsub(); replyUnsubs.delete(id); }
+    loadedReplies.delete(id);
+  }
 };
 
 window.addReply = async function(postId) {
   if (isBlocked) { showToast("You are restricted from posting.", "error"); return; }
+  if (!isJoined()) { showToast("Join this community first to comment.", "error"); return; }
   if (!checkCooldown("comment")) return;
   const input = document.getElementById("replyInput-" + postId);
   const text = input.value.trim();
@@ -656,10 +992,11 @@ window.addReply = async function(postId) {
     createdAt: serverTimestamp()
   });
   input.value = "";
+  trackEvent("comments").catch(() => {});
 };
 
 function loadReplies(postId) {
-  onSnapshot(
+  const unsub = onSnapshot(
     collection(db, "subreddits", subredditId, "posts", postId, "comments"),
     snap => {
       const container = document.getElementById("replies-" + postId);
@@ -700,10 +1037,12 @@ function loadReplies(postId) {
         }
         container.appendChild(div);
       });
+      commentCounts.set(postId, count);
       const el = document.getElementById("replyCount-" + postId);
-      if (el) el.innerText = count;
+      if (el) el.textContent = count;
     }
   );
+  replyUnsubs.set(postId, unsub);
 }
 
 loadSubreddit();

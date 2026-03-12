@@ -1,8 +1,8 @@
-import { db, getDeviceId, escapeHtml, timeAgo, showToast } from "./firebase-config.js";
+import { db, getDeviceId, escapeHtml, timeAgo, showToast, trackEvent } from "./firebase-config.js";
 import { containsNSFW } from "./filter.js";
 import {
   collection, addDoc, query, where, onSnapshot,
-  serverTimestamp, orderBy, getDocs, writeBatch, doc
+  serverTimestamp, orderBy, getDocs, writeBatch, doc, limit
 } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js";
 
 const myId  = getDeviceId();
@@ -40,6 +40,10 @@ function initChat() {
     setTimeout(() => { window.location.href = "chat.html"; }, 1800);
     return;
   }
+
+  // Clear the badge when actively chatting (inbox visit will recalculate)
+  // We only zero it out here so the badge doesn't persist after reading messages
+  localStorage.setItem("unreadMsgCount", "0");
 
   const chatView = document.getElementById("chatView");
   chatView.style.display = "flex";
@@ -173,6 +177,7 @@ window.sendMsg = async function() {
       createdAt:      serverTimestamp(),
       read:           false
     });
+    trackEvent("messages").catch(() => {});
   } catch (_) {
     showToast("Failed to send. Please try again.", "error");
     input.value = text;
@@ -191,8 +196,8 @@ async function initInbox() {
 
   try {
     const [received, sent] = await Promise.all([
-      getDocs(query(collection(db, "messages"), where("receiverId", "==", myId))),
-      getDocs(query(collection(db, "messages"), where("senderId",   "==", myId)))
+      getDocs(query(collection(db, "messages"), where("receiverId", "==", myId), limit(100))),
+      getDocs(query(collection(db, "messages"), where("senderId",   "==", myId), limit(100)))
     ]);
 
     // Group by chatId, keep latest message per conversation
@@ -225,7 +230,14 @@ async function initInbox() {
 
     document.getElementById("inboxLoading").style.display = "none";
 
+    // Persist unread count for badge display on other pages
+    let totalUnread = 0;
+    convos.forEach(c => { totalUnread += c.unread; });
+    localStorage.setItem("unreadMsgCount", totalUnread.toString());
+
     if (convos.size === 0) {
+      // Clear badge when inbox is empty
+      localStorage.setItem("unreadMsgCount", "0");
       document.getElementById("inboxEmpty").style.display = "block";
       return;
     }

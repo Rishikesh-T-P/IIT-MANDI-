@@ -1,8 +1,8 @@
-import { db, getDeviceId, getMyNickname, hashPassword, showToast, timeAgo, escapeHtml, initAdminHashDirect, setAdminSession, verifyAdminSession, trackEvent, logAdminAction } from "./firebase-config.js";
-import { containsNSFW, isForbiddenUsername } from "./filter.js";
+import { db, getDeviceId, getMyNickname, hashPassword, showToast, timeAgo, escapeHtml, setAdminSession, verifyAdminSession, trackEvent, logAdminAction } from "./firebase-config.js";
+import { containsNSFW, isForbiddenUsername, isForbiddenCommunityName } from "./filter.js";
 import {
   collection, addDoc, getDocs, query, limit, orderBy,
-  serverTimestamp,
+  serverTimestamp, where,
   doc, updateDoc
 } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js";
 
@@ -30,7 +30,12 @@ async function seedDefaults() {
   const snap = await getDocs(collection(db, "subreddits"));
   if (!snap.empty) { localStorage.setItem("iitmandi_seeded", "1"); return; }
   localStorage.setItem("iitmandi_seeded", "1");
-  const hash = await hashPassword("MODIITM2026");
+  // ⚠️  DB is already seeded — this block never runs on a live deployment.
+  // If you ever need to re-seed: replace the hash below with SHA-256 of your
+  // chosen password (do NOT put the plaintext password here).
+  // Old default communities in Firestore already have their own modPasswordHash;
+  // change each one through the mod panel if the old password was exposed.
+  const hash = await hashPassword(Date.now().toString() + Math.random());
   for (const s of DEFAULTS) {
     await addDoc(collection(db, "subreddits"), {
       name: s.name, slug: s.slug, description: s.desc,
@@ -52,12 +57,6 @@ let isAdmin = false;
 
 /* ── INIT ── */
 async function init() {
-  // Register the real admin password so verifyAdminSession() can compare correctly.
-  // The password is still in source — full fix requires Firebase Auth.
-  // This at minimum prevents the "sessionStorage.setItem('siteAdmin','true')" bypass.
-  // Pre-computed SHA-256 of the admin password + salt — raw password never appears in source
-  initAdminHashDirect("fe4d0c4765d9ed991e70bf3c091f57b546b609da5da04310057249b9bc66650d");
-
   await seedDefaults();
   startLiveCounter();
   if (await verifyAdminSession()) {
@@ -292,16 +291,26 @@ function showAdminBadge() {
 window.adminLogin = async function() {
   const pass = prompt("Enter admin password:");
   if (!pass) return;
-  // Store the hash in session; then verify it against the expected hash registered in init()
-  await setAdminSession(pass);
-  if (await verifyAdminSession()) {
-    isAdmin = true;
-    showToast("👑 Admin mode activated!");
-    showAdminBadge();
-    renderGrid(allSubs);
-  } else {
-    sessionStorage.removeItem("adminToken"); // discard wrong attempt
-    showToast("Wrong password.", "error");
+  try {
+    const ok = await setAdminSession(pass);
+    if (ok) {
+      isAdmin = true;
+      showToast("👑 Admin mode activated!");
+      showAdminBadge();
+      renderGrid(allSubs);
+    } else {
+      sessionStorage.removeItem("adminToken");
+      showToast("Wrong password.", "error");
+    }
+  } catch (err) {
+    if (err.message === "function_not_found") {
+      showToast("CF function not deployed — see console.", "error");
+      console.error("Admin auth: /api/admin-auth returned 404. Make sure the functions/ directory is deployed to Cloudflare Pages.");
+    } else if (err.message === "env_not_configured") {
+      showToast("ADMIN_HASH not set in CF Pages env variables.", "error");
+    } else {
+      showToast("Login failed — check your connection.", "error");
+    }
   }
 };
 
@@ -434,13 +443,20 @@ window.createCommunity = async function() {
     showToast("Name must be alphanumeric only (underscores allowed).", "error");
     return;
   }
+  if (name.length < 3) { showToast("Name must be at least 3 characters.", "error"); return; }
   if (name.length > 21) { showToast("Max 21 characters.", "error"); return; }
+  if (pass.length < 6) {
+    showToast("Mod password must be at least 6 characters.", "error");
+    return;
+  }
   if (containsNSFW(name) || containsNSFW(desc)) {
     showToast("⚠️ Community name or description contains inappropriate language.", "error");
     return;
   }
-  if (isForbiddenUsername(name)) {
-    showToast("⚠️ That community name is reserved or not allowed.", "error");
+  // isForbiddenCommunityName normalizes leet-speak / homoglyphs before checking
+  // reserved slugs, so "Genera1" and "G3neral" are also blocked.
+  if (isForbiddenCommunityName(name)) {
+    showToast("⚠️ That community name is reserved or already taken.", "error");
     return;
   }
   for (const r of [r1, r2, r3].filter(Boolean)) {
@@ -452,16 +468,23 @@ window.createCommunity = async function() {
 
   const slug = name.toLowerCase();
 
-  if (allSubs.some(s => s.slug === slug)) {
-    showToast("A community with that name already exists!", "error");
-    return;
-  }
-
   const createBtn = document.getElementById("createSubmitBtn");
-  createBtn.textContent = "Creating…";
+  createBtn.textContent = "Checking…";
   createBtn.disabled = true;
 
   try {
+    // Live Firestore check — not cache — so stale data can't be exploited
+    const existing = await getDocs(
+      query(collection(db, "subreddits"), where("slug", "==", slug), limit(1))
+    );
+    if (!existing.empty) {
+      showToast("A community with that name already exists!", "error");
+      createBtn.textContent = "Create Community";
+      createBtn.disabled = false;
+      return;
+    }
+
+    createBtn.textContent = "Creating…";
     const hash = await hashPassword(pass);
     const rules = [r1, r2, r3].filter(Boolean);
 
@@ -476,7 +499,6 @@ window.createCommunity = async function() {
     });
 
     trackEvent("communities").catch(() => {});
-    sessionStorage.setItem(`mod_${slug}`, "true");
     sessionStorage.removeItem(SUBS_CACHE_KEY);
     sessionStorage.removeItem(HOT_CACHE_KEY);
     closeCreateModal();

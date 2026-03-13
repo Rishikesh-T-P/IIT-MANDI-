@@ -1,4 +1,4 @@
-import { db, getDeviceId, getMyNickname, setMyNickname, nicknames, timeAgo, hashPassword, showToast, escapeHtml, initAdminHashDirect, verifyAdminSession, setModSession, verifyModSession, trackEvent, logAdminAction } from "./firebase-config.js";
+import { db, getDeviceId, getMyNickname, setMyNickname, nicknames, timeAgo, hashPassword, showToast, escapeHtml, verifyAdminSession, setModSession, verifyModSession, trackEvent, logAdminAction } from "./firebase-config.js";
 import { containsNSFW, isForbiddenUsername } from "./filter.js";
 import {
   collection, addDoc, getDocs, query, onSnapshot, limit,
@@ -39,9 +39,6 @@ const commentCounts = new Map();
 async function loadSubreddit() {
   if (!subSlug) { window.location.href = "/"; return; }
 
-  // Register expected admin hash before verifying session
-  // Pre-computed SHA-256 of the admin password + salt — raw password never appears in source
-  initAdminHashDirect("fe4d0c4765d9ed991e70bf3c091f57b546b609da5da04310057249b9bc66650d");
   isAdmin = await verifyAdminSession();
 
   const snap = await getDocs(query(collection(db, "subreddits"), where("slug", "==", subSlug)));

@@ -20,7 +20,6 @@ const db = getFirestore(app);
 let allConfessions = [];
 let currentFilter = "hot";
 let isAdmin = false;
-const ADMIN_CODE = "@ADMIN@2029";
 
 /* DEVICE ID */
 function getDeviceId() {
@@ -81,15 +80,8 @@ window.setFilter = function (type) {
   render();
 };
 
-/* ADMIN */
-window.adminLogin = function () {
-  const code = prompt("Enter admin code:");
-  if (code === ADMIN_CODE) {
-    isAdmin = true;
-    alert("Admin mode ON 👑");
-    render();
-  }
-};
+/* ADMIN — legacy file, admin login disabled */
+window.adminLogin = function () {};
 
 /* ADD POST */
 window.addConfession = async function () {

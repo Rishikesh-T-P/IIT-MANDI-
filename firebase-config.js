@@ -119,42 +119,60 @@ export async function hashPassword(password) {
    "true" or any random string no longer grants access.
 ─────────────────────────────────────────────────────────────────────── */
 
-// Expected admin hash — lazily computed from the real admin password at runtime.
-// Callers pass the expectedHash so this module never needs to know the raw password.
-// Pattern: hash the entered password → compare against hashPassword(realPassword).
-let _adminExpectedHash = null;
-
-/** Register the real admin password hash at startup (call from home.js). */
-export async function initAdminHash(realPassword) {
-  _adminExpectedHash = await hashPassword(realPassword);
-}
+/**
+ * Admin auth — password hash never stored in source code.
+ * Verification is delegated to /api/admin-auth (Cloudflare Pages Function)
+ * which reads the expected hash from an environment variable set in the
+ * Cloudflare Pages dashboard (Settings → Environment Variables → ADMIN_HASH).
+ */
 
 /**
- * Register using a pre-computed hash directly — preferred over initAdminHash
- * because it keeps the raw password out of source code entirely.
- * Pass the result of: SHA256(password + "_iitmandi_salt") as a 64-char hex string.
+ * Attempt admin login.
+ * Hashes the entered password, sends it to the CF function for verification.
+ * On success the returned token is stored in sessionStorage.
+ * Throws on network error; returns false on wrong password.
  */
-export function initAdminHashDirect(precomputedHash) {
-  _adminExpectedHash = precomputedHash;
-}
-
-/** Call on successful admin login — stores the hash in sessionStorage. */
 export async function setAdminSession(password) {
   const h = await hashPassword(password);
-  sessionStorage.setItem("adminToken", h);
+  let resp;
+  try {
+    resp = await fetch("/api/admin-auth", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ passwordHash: h }),
+    });
+  } catch {
+    throw new Error("network_error");
+  }
+  if (resp.status === 404) throw new Error("function_not_found");
+  if (resp.status === 503) throw new Error("env_not_configured");
+  if (!resp.ok) return false;
+  const { token } = await resp.json();
+  sessionStorage.setItem("adminToken", token);
+  return true;
 }
 
 /**
- * Verify admin session.
- * Returns true only when the sessionStorage token equals the expected admin hash.
- * Requires initAdminHash() to have been called first.
+ * Verify admin session by asking the CF function whether the stored token is valid.
+ * Returns false immediately if no token is present (avoids network call).
  */
 export async function verifyAdminSession() {
   const token = sessionStorage.getItem("adminToken");
   if (!token || token.length !== 64) return false;
-  if (!_adminExpectedHash) return false; // initAdminHash not called yet
-  return token === _adminExpectedHash;
+  try {
+    const resp = await fetch("/api/admin-auth", {
+      headers: { "Authorization": `Bearer ${token}` },
+    });
+    return resp.ok;
+  } catch {
+    // Network unavailable — fall back to false (don't grant access offline)
+    return false;
+  }
 }
+
+/** No-ops kept for any remaining call sites — safe to remove later. */
+export function initAdminHashDirect() {}
+export async function initAdminHash() {}
 
 /** Set mod session token for a community (hash of modPasswordHash + slug). */
 export async function setModSession(subSlug, modPasswordHash) {
@@ -241,7 +259,7 @@ export function showToast(message, type = "success") {
   }
   const toast = document.createElement("div");
   toast.className = `toast toast-${type}`;
-  toast.innerHTML = message;
+  toast.textContent = message;
   container.appendChild(toast);
   requestAnimationFrame(() => setTimeout(() => toast.classList.add("show"), 10));
   setTimeout(() => {

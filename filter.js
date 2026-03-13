@@ -558,3 +558,38 @@ export function isForbiddenUsername(name) {
   if (containsNSFW(n)) return true;
   return false;
 }
+
+/* ── RESERVED COMMUNITY SLUGS ────────────────────────────────────────────────
+   Default communities + system paths that must never be re-created.
+   Normalized before comparison so leet-speak / homoglyphs are caught too.
+   Keep in sync with DEFAULTS in home.js and the reserved list in firestore.rules.
+── */
+const RESERVED_COMMUNITY_SLUGS = new Set([
+  // Default communities
+  "general","academics","sports","arts","gaming","food",
+  "events","memes","confessions","rants","lostandfound","placements",
+  // System / infrastructure paths
+  "admin","api","www","app","cdn","static","assets","images","media",
+  "mod","moderator","official","support","help","root","dev","bot",
+  "login","logout","register","signup","settings","profile","chat",
+  "marketplace","notifications","search","explore","home","index",
+  "about","contact","terms","privacy","rules","faq","tos",
+]);
+
+/**
+ * Returns true if a proposed community name is reserved or an obfuscated
+ * variant of a reserved name.
+ * Uses the same normalize() pipeline as the NSFW filter so leet-speak /
+ * homoglyphs / spaced letters are collapsed before comparison.
+ */
+export function isForbiddenCommunityName(name) {
+  if (!name) return false;
+  const normalized = normalize(name.trim().toLowerCase());
+  if (RESERVED_COMMUNITY_SLUGS.has(normalized)) return true;
+  // Check patterns that must not appear in community names at all
+  for (const pat of FORBIDDEN_USERNAME_PATTERNS) {
+    if (pat.test(name.trim())) return true;
+  }
+  if (containsNSFW(name)) return true;
+  return false;
+}

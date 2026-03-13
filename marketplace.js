@@ -5,15 +5,12 @@
  * Writes: 1 per listing, 1 per mark-as-sold.
  */
 
-import { db, getDeviceId, getMyNickname, escapeHtml, showToast, timeAgo, initAdminHashDirect, verifyAdminSession } from "./firebase-config.js";
+import { db, getDeviceId, getMyNickname, escapeHtml, showToast, timeAgo, verifyAdminSession } from "./firebase-config.js";
 import { containsNSFW, containsProhibitedListing } from "./filter.js";
 import {
   collection, addDoc, getDocs, query,
   orderBy, limit, updateDoc, doc, serverTimestamp
 } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js";
-
-const ADMIN_HASH = "fe4d0c4765d9ed991e70bf3c091f57b546b609da5da04310057249b9bc66650d";
-initAdminHashDirect(ADMIN_HASH);
 
 const myId   = getDeviceId();
 const myNick = getMyNickname();

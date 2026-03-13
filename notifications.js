@@ -388,6 +388,10 @@ async function checkBroadcast() {
 
     if (ts <= lastSeen) return; // already seen this broadcast
 
+    const BROADCAST_TTL = 12 * 60 * 60; // 12 hours in seconds
+    const nowSecs = Math.floor(Date.now() / 1000);
+    if (nowSecs - ts > BROADCAST_TTL) return; // broadcast has expired — don't show to new users
+
     localStorage.setItem("lastBroadcastTs", String(ts));
 
     const { emoji, color } = BROADCAST_TYPES[data.type] || BROADCAST_TYPES.info;

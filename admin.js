@@ -5,7 +5,7 @@
  */
 
 import {
-  db, verifyAdminSession, initAdminHashDirect, timeAgo
+  db, verifyAdminSession, timeAgo
 } from "./firebase-config.js";
 import { containsNSFW } from "./filter.js";
 import {
@@ -15,13 +15,9 @@ import {
 } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js";
 
 /* ── CONSTANTS ── */
-const ADMIN_HASH = "fe4d0c4765d9ed991e70bf3c091f57b546b609da5da04310057249b9bc66650d"; // same as home.js
 const CACHE_KEY  = "admin_dash_v1";
 const CACHE_TTL  = 10 * 60 * 1000; // 10 min
 const SUBS_CACHE_KEY = "iitmandi_subs_v1"; // shared with home.js
-
-/* ── ENTRY POINT ── */
-initAdminHashDirect(ADMIN_HASH);
 
 async function initAdminDash() {
   // Verify admin session

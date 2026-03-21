@@ -5,8 +5,11 @@
  * Writes: 1 per listing, 1 per mark-as-sold.
  */
 
-import { db, getDeviceId, getMyNickname, escapeHtml, showToast, timeAgo, verifyAdminSession } from "./firebase-config.js";
-import { containsNSFW, containsProhibitedListing } from "./filter.js";
+import { db, getDeviceId, getMyNickname, escapeHtml, showToast, timeAgo, verifyAdminSession, loadFilterSetting, loadFeatureToggle, checkDailyLimit } from "./firebase-config.js";
+import { containsNSFWStrict, containsProhibitedListing, setFilterEnabled } from "./filter.js";
+import { compressAndUpload } from "./upload.js";
+
+loadFilterSetting(setFilterEnabled).catch(() => {});
 import {
   collection, addDoc, getDocs, query,
   orderBy, limit, updateDoc, doc, serverTimestamp
@@ -39,6 +42,19 @@ let currentCat = "all";
 
 /* ── INIT ── */
 async function init() {
+  // Check if marketplace is enabled by admin
+  const enabled = await loadFeatureToggle("marketplaceEnabled", true);
+  if (!enabled) {
+    document.querySelector(".market-page").innerHTML = `
+      <div style="text-align:center;padding:80px 20px">
+        <div style="font-size:48px;margin-bottom:16px">🛒</div>
+        <h2 style="color:var(--text);margin-bottom:8px">Marketplace is currently disabled</h2>
+        <p style="color:var(--text3);font-size:14px">The admin has temporarily turned off the marketplace. Check back later!</p>
+        <a href="/" class="btn-primary" style="display:inline-block;margin-top:16px;text-decoration:none">← Back to Home</a>
+      </div>`;
+    return;
+  }
+
   isAdmin = await verifyAdminSession();
 
   const cached = getCache();
@@ -127,6 +143,7 @@ function renderGrid(items) {
         <span class="item-cat-icon">${icon}</span>
         <span class="item-price ${isFree ? "free" : ""}">${isFree ? "Free" : "₹" + Number(item.price).toLocaleString()}</span>
       </div>
+      ${item.imageUrl ? `<img class="item-photo" src="${escapeHtml(item.imageUrl)}" loading="lazy" alt="${escapeHtml(item.title)}">` : ""}
       <div class="item-card-body">
         <div class="item-title">${escapeHtml(item.title)}</div>
         <div class="item-desc">${escapeHtml(item.description || "")}</div>
@@ -166,7 +183,7 @@ window.markSold = async function(itemId, btn) {
   if (!confirm("Mark this item as sold? It will be hidden from the listing.")) return;
   btn.disabled = true;
   try {
-    await updateDoc(doc(db, "marketplace", itemId), { status: "sold" });
+    await updateDoc(doc(db, "marketplace", itemId), { status: "sold", _sellerAuth: myId });
     // Update local cache
     const idx = allItems.findIndex(i => i.id === itemId);
     if (idx !== -1) allItems[idx].status = "sold";
@@ -202,11 +219,38 @@ window.openListingModal = function() {
 
 window.closeListingModal = function() {
   document.getElementById("listingModal").classList.remove("open");
+  removeMarketImage();
+};
+
+let _marketImgFile = null;
+
+window.previewMarketImage = function(input) {
+  const file = input.files?.[0];
+  if (!file) return;
+  _marketImgFile = file;
+  const wrap = document.getElementById("marketImgPreviewWrap");
+  const img  = document.getElementById("marketImgPreview");
+  if (img.src.startsWith("blob:")) URL.revokeObjectURL(img.src);
+  img.src = URL.createObjectURL(file);
+  wrap.style.display = "flex";
+};
+
+window.removeMarketImage = function() {
+  const input = document.getElementById("marketImgPicker");
+  const wrap  = document.getElementById("marketImgPreviewWrap");
+  const img   = document.getElementById("marketImgPreview");
+  if (input) input.value = "";
+  if (img?.src.startsWith("blob:")) URL.revokeObjectURL(img.src);
+  if (img) img.src = "";
+  if (wrap) wrap.style.display = "none";
+  _marketImgFile = null;
 };
 
 const LISTING_COOLDOWN = 60_000; // 60 seconds between new listings
 
 window.submitListing = async function() {
+  // Daily limit check
+  if (!checkDailyLimit("listing")) return;
   // Rate limit: 1 listing per 60 seconds
   const lastListing = parseInt(localStorage.getItem("lastListingTime") || "0");
   const sinceLastMs = Date.now() - lastListing;
@@ -233,7 +277,8 @@ window.submitListing = async function() {
     return;
   }
 
-  if (containsNSFW(title) || containsNSFW(desc)) {
+  // Marketplace always enforces NSFW filter regardless of global toggle
+  if (containsNSFWStrict(title) || containsNSFWStrict(desc)) {
     showToast("⚠️ Listing contains inappropriate language.", "error");
     return;
   }
@@ -253,7 +298,14 @@ window.submitListing = async function() {
   btn.textContent = "Listing…";
 
   try {
-    const docRef = await addDoc(collection(db, "marketplace"), {
+    let imageUrl = null;
+    if (_marketImgFile) {
+      btn.textContent = "Uploading photo…";
+      const tempId = crypto.randomUUID();
+      imageUrl = await compressAndUpload(_marketImgFile, "marketplace", tempId);
+    }
+
+    const listingData = {
       title,
       description: desc,
       price,
@@ -263,7 +315,10 @@ window.submitListing = async function() {
       sellerNick: myNick,
       status:     "available",
       createdAt:  serverTimestamp()
-    });
+    };
+    if (imageUrl) listingData.imageUrl = imageUrl;
+
+    const docRef = await addDoc(collection(db, "marketplace"), listingData);
 
     // Add to local list and re-render
     const newItem = {

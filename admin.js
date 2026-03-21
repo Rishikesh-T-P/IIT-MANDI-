@@ -7,12 +7,187 @@
 import {
   db, verifyAdminSession, timeAgo
 } from "./firebase-config.js";
-import { containsNSFW } from "./filter.js";
+import { containsNSFWStrict } from "./filter.js";
 import {
-  doc, getDoc, getDocs, collection,
+  doc, getDoc, getDocs, collection, collectionGroup,
   query, orderBy, limit, deleteDoc,
   setDoc, increment, serverTimestamp, updateDoc
 } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js";
+
+/* ── FILTER TOGGLE ── */
+window.toggleFilter = async function() {
+  const btn = document.getElementById("filterToggleBtn");
+  if (!btn) return;
+  btn.disabled = true;
+
+  try {
+    const snap = await getDoc(doc(db, "settings", "global"));
+    const current = snap.exists() ? (snap.data().filterEnabled ?? true) : true;
+    const next = !current;
+
+    await setDoc(doc(db, "settings", "global"), {
+      filterEnabled: next,
+      updatedAt: serverTimestamp(),
+      updatedBy: "admin",
+      adminToken: sessionStorage.getItem("adminToken") || ""
+    }, { merge: true });
+
+    // Bust the client-side cache so next page load picks up the change immediately
+    localStorage.removeItem("iitmandi_filter_v1");
+
+    btn.textContent = next ? "🟢 Filter ON" : "🔴 Filter OFF";
+    btn.className   = "btn-primary filter-toggle-btn " + (next ? "filter-on" : "filter-off");
+    btn.title = next ? "Click to disable NSFW filter" : "Click to enable NSFW filter";
+  } catch (_) {
+    alert("Failed to update filter setting. Check your admin session.");
+  } finally {
+    btn.disabled = false;
+  }
+};
+
+/* ── CLEANSE ALL NSFW ── */
+window.cleanseNSFW = async function() {
+  const btn = document.getElementById("cleanseBtn");
+  const statusEl = document.getElementById("cleanseStatus");
+
+  if (!confirm(
+    "⚠️ This will permanently soft-delete ALL NSFW posts, comments, and messages across the entire site.\n\n" +
+    "Posts and comments will be replaced with \"[Removed by moderator]\".\n" +
+    "NSFW direct messages will be hidden from all users.\n\n" +
+    "This cannot be undone. Proceed?"
+  )) return;
+
+  btn.disabled = true;
+  btn.textContent = "🧹 Scanning…";
+  statusEl.textContent = "Scanning all content — this may take a moment…";
+  statusEl.style.display = "block";
+
+  let postsRemoved = 0, commentsRemoved = 0, messagesRemoved = 0, errors = 0;
+
+  try {
+    // ── 1. Posts ──
+    statusEl.textContent = "Scanning posts…";
+    const subsSnap = await getDocs(collection(db, "subreddits"));
+    for (const subDoc of subsSnap.docs) {
+      try {
+        const postsSnap = await getDocs(query(
+          collection(db, "subreddits", subDoc.id, "posts"),
+          limit(200)
+        ));
+        for (const postDoc of postsSnap.docs) {
+          const msg = postDoc.data().message || "";
+          if (msg !== "[Removed by moderator]" && containsNSFWStrict(msg)) {
+            try {
+              await updateDoc(doc(db, "subreddits", subDoc.id, "posts", postDoc.id), {
+                message: "[Removed by moderator]"
+              });
+              postsRemoved++;
+            } catch (_) { errors++; }
+          }
+        }
+      } catch (_) { errors++; }
+    }
+
+    // ── 2. Comments (collectionGroup — reads all comments in one query) ──
+    statusEl.textContent = `Posts done (${postsRemoved} removed). Scanning comments…`;
+    try {
+      const commentsSnap = await getDocs(query(collectionGroup(db, "comments"), limit(1000)));
+      for (const commentDoc of commentsSnap.docs) {
+        const text = commentDoc.data().text || "";
+        if (text !== "[Removed by moderator]" && containsNSFWStrict(text)) {
+          try {
+            await updateDoc(commentDoc.ref, { text: "[Removed by moderator]" });
+            commentsRemoved++;
+          } catch (_) { errors++; }
+        }
+      }
+    } catch (_) { errors++; }
+
+    // ── 3. Messages ──
+    statusEl.textContent = `Comments done (${commentsRemoved} removed). Scanning messages…`;
+    try {
+      const msgsSnap = await getDocs(query(collection(db, "messages"), limit(500)));
+      for (const msgDoc of msgsSnap.docs) {
+        const d = msgDoc.data();
+        if (!d.deleted && containsNSFWStrict(d.message || "")) {
+          try {
+            await updateDoc(doc(db, "messages", msgDoc.id), { deleted: true });
+            messagesRemoved++;
+          } catch (_) { errors++; }
+        }
+      }
+    } catch (_) { errors++; }
+
+    const summary = `✅ Cleanse complete: ${postsRemoved} post${postsRemoved !== 1 ? "s" : ""}, ` +
+      `${commentsRemoved} comment${commentsRemoved !== 1 ? "s" : ""}, ` +
+      `${messagesRemoved} message${messagesRemoved !== 1 ? "s" : ""} removed.` +
+      (errors ? ` (${errors} errors skipped)` : "");
+    statusEl.textContent = summary;
+    btn.textContent = "🧹 Cleanse All NSFW";
+
+  } catch (err) {
+    statusEl.textContent = "❌ Cleanse failed: " + (err.message || "unknown error");
+    btn.textContent = "🧹 Cleanse All NSFW";
+  } finally {
+    btn.disabled = false;
+  }
+};
+
+async function loadFilterStatus() {
+  try {
+    const snap = await getDoc(doc(db, "settings", "global"));
+    const data = snap.exists() ? snap.data() : {};
+
+    // NSFW filter
+    const filterOn = data.filterEnabled ?? true;
+    const btn = document.getElementById("filterToggleBtn");
+    if (btn) {
+      btn.textContent = filterOn ? "🟢 Filter ON" : "🔴 Filter OFF";
+      btn.className   = "btn-primary filter-toggle-btn " + (filterOn ? "filter-on" : "filter-off");
+      btn.title = filterOn ? "Click to disable NSFW filter" : "Click to enable NSFW filter";
+    }
+
+    // Feature toggles
+    setFeatureBtnState("marketplaceToggleBtn", "Marketplace", data.marketplaceEnabled ?? true);
+    setFeatureBtnState("reviewsToggleBtn", "Course Reviews", data.reviewsEnabled ?? true);
+  } catch (_) {}
+}
+
+function setFeatureBtnState(btnId, label, enabled) {
+  const btn = document.getElementById(btnId);
+  if (!btn) return;
+  btn.textContent = enabled ? `🟢 ${label} ON` : `🔴 ${label} OFF`;
+  btn.className   = "btn-primary filter-toggle-btn " + (enabled ? "filter-on" : "filter-off");
+}
+
+/* ── FEATURE TOGGLE (marketplace / reviews) ── */
+window.toggleFeature = async function(field, btnId, label) {
+  const btn = document.getElementById(btnId);
+  if (!btn) return;
+  btn.disabled = true;
+
+  try {
+    const snap = await getDoc(doc(db, "settings", "global"));
+    const current = snap.exists() ? (snap.data()[field] ?? true) : true;
+    const next = !current;
+
+    await setDoc(doc(db, "settings", "global"), {
+      [field]: next,
+      updatedAt: serverTimestamp(),
+      updatedBy: "admin",
+      adminToken: sessionStorage.getItem("adminToken") || ""
+    }, { merge: true });
+
+    // Bust client-side cache
+    localStorage.removeItem(`iitmandi_${field}_v1`);
+
+    setFeatureBtnState(btnId, label, next);
+  } catch (_) {
+    alert(`Failed to toggle ${label}. Check your admin session.`);
+  } finally {
+    btn.disabled = false;
+  }
+};
 
 /* ── CONSTANTS ── */
 const CACHE_KEY  = "admin_dash_v1";
@@ -27,6 +202,7 @@ async function initAdminDash() {
     return;
   }
   document.getElementById("adminPage").style.display = "block";
+  loadFilterStatus(); // non-blocking
 
   // Try serving from cache first
   const cached = getCache();
@@ -120,8 +296,8 @@ function getCommunities() {
   try {
     const raw = sessionStorage.getItem(SUBS_CACHE_KEY);
     if (!raw) return null;
-    const { subs } = JSON.parse(raw);
-    return subs || null;
+    const { data } = JSON.parse(raw);
+    return data || null;
   } catch { return null; }
 }
 
@@ -365,13 +541,14 @@ window.removeAndDismiss = async function(reportId, subredditId, postFrom) {
 
 /* ── BROADCAST ── */
 window.sendBroadcast = async function() {
-  const title = document.getElementById("broadcastTitle").value.trim();
-  const msg   = document.getElementById("broadcastMsg").value.trim();
-  const type  = document.querySelector('input[name="broadcastType"]:checked')?.value || "info";
+  const title    = document.getElementById("broadcastTitle").value.trim();
+  const msg      = document.getElementById("broadcastMsg").value.trim();
+  const type     = document.querySelector('input[name="broadcastType"]:checked')?.value || "info";
+  const duration = parseInt(document.getElementById("broadcastDuration")?.value || "43200", 10);
 
   if (!title) { alert("Please enter a title."); return; }
   if (!msg)   { alert("Please enter a message."); return; }
-  if (containsNSFW(title) || containsNSFW(msg)) {
+  if (containsNSFWStrict(title) || containsNSFWStrict(msg)) {
     alert("⚠️ Broadcast contains inappropriate language. Please revise.");
     return;
   }
@@ -380,16 +557,21 @@ window.sendBroadcast = async function() {
   btn.disabled = true;
   btn.textContent = "Sending…";
 
+  // expiresAt is a Unix timestamp (seconds) so notifications.js can compare cheaply
+  const expiresAt = Math.floor(Date.now() / 1000) + duration;
+
   try {
     await setDoc(doc(db, "broadcasts", "latest"), {
       title, message: msg, type,
       sentBy: "admin",
       adminToken: sessionStorage.getItem("adminToken") || "",
-      createdAt: serverTimestamp()
+      createdAt: serverTimestamp(),
+      expiresAt
     });
     document.getElementById("broadcastTitle").value = "";
     document.getElementById("broadcastMsg").value = "";
-    alert(`✅ Broadcast sent! All students will see it on their next page load.`);
+    const hours = Math.round(duration / 3600);
+    alert(`✅ Broadcast sent! Students will see it for ${hours < 24 ? hours + "h" : Math.round(hours/24) + " day(s)"}.`);
   } catch (e) {
     alert("Failed to send broadcast. Check your admin session.");
   } finally {

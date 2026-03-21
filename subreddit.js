@@ -1,13 +1,79 @@
-import { db, getDeviceId, getMyNickname, setMyNickname, nicknames, timeAgo, hashPassword, showToast, escapeHtml, verifyAdminSession, setModSession, verifyModSession, trackEvent, logAdminAction } from "./firebase-config.js";
-import { containsNSFW, isForbiddenUsername } from "./filter.js";
+import { db, getDeviceId, getMyNickname, setMyNickname, nicknames, timeAgo, hashPassword, showToast, escapeHtml, verifyAdminSession, setModSession, verifyModSession, trackEvent, logAdminAction, loadFilterSetting, checkDailyLimit } from "./firebase-config.js";
+import { containsNSFW, isForbiddenUsername, setFilterEnabled } from "./filter.js";
+
+loadFilterSetting(setFilterEnabled).catch(() => {});
+import { compressAndUpload } from "./upload.js";
+import { openPicker } from "./picker.js";
 import {
   collection, addDoc, getDocs, query, onSnapshot, limit,
-  serverTimestamp, updateDoc, doc, increment,
+  serverTimestamp, updateDoc, doc, increment, orderBy, startAfter,
   arrayUnion, arrayRemove, where, deleteDoc, getDoc, setDoc
 } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js";
 
 const deviceId = getDeviceId();
-const subSlug = new URLSearchParams(window.location.search).get("sub");
+const _params  = new URLSearchParams(window.location.search);
+const subSlug  = _params.get("sub");
+const deepPostId = _params.get("post") || null; // set when arriving from hot feed
+
+/** Convert URLs in text to clickable links (safe — all non-URL parts are escapeHtml'd) */
+function linkifyText(text) {
+  if (!text) return "";
+  const urlRegex = /https?:\/\/[^\s<>"'`\u200B]+/g;
+  let result = "", lastIndex = 0, match;
+  while ((match = urlRegex.exec(text)) !== null) {
+    result += escapeHtml(text.slice(lastIndex, match.index));
+    let url = match[0].replace(/[.,!?;:)}\]]+$/, ""); // trim trailing punctuation
+    const safeHref = escapeHtml(url);
+    const display  = url.length > 50 ? escapeHtml(url.slice(0, 50)) + "…" : escapeHtml(url);
+    result += `<a href="${safeHref}" target="_blank" rel="noopener noreferrer" class="post-link">${display}</a>`;
+    lastIndex = match.index + url.length;
+    urlRegex.lastIndex = lastIndex;
+  }
+  result += escapeHtml(text.slice(lastIndex));
+  return result;
+}
+
+/** Render comment/reply text: GIF prefix → <img>, plain text → escaped */
+/** Markdown-lite: **bold**, *italic*, `code` — applied AFTER escapeHtml for XSS safety */
+function formatMarkdownLite(html) {
+  return html
+    .replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
+    .replace(/\*(.+?)\*/g, '<em>$1</em>')
+    .replace(/`(.+?)`/g, '<code style="background:var(--surface3);padding:1px 4px;border-radius:3px;font-size:0.9em">$1</code>');
+}
+
+/** Convert Giphy .gif URLs to .webp on render — 50-80% smaller, loads faster */
+function gifToWebp(url) {
+  if (url.includes("giphy.com") && url.endsWith(".gif")) return url.slice(0, -4) + ".webp";
+  return url;
+}
+
+function renderCommentContent(text) {
+  if (typeof text === "string") {
+    if (text.startsWith("[GIF]")) {
+      const url = gifToWebp(escapeHtml(text.slice(5)));
+      return `<img class="msg-gif" src="${url}" loading="lazy" alt="GIF">`;
+    }
+    if (text.startsWith("[STICKER]")) {
+      const emoji = escapeHtml(text.slice(9));
+      return `<span class="msg-sticker">${emoji}</span>`;
+    }
+  }
+  return formatMarkdownLite(escapeHtml(text || ""));
+}
+
+function renderPostMessage(message) {
+  if (!message) return "";
+  if (message.startsWith("[GIF]")) {
+    const url = gifToWebp(escapeHtml(message.slice(5)));
+    return `<img class="msg-gif" src="${url}" loading="lazy" alt="GIF">`;
+  }
+  if (message.startsWith("[STICKER]")) {
+    const emoji = escapeHtml(message.slice(9));
+    return `<span class="msg-sticker" style="font-size:64px;line-height:1">${emoji}</span>`;
+  }
+  return formatMarkdownLite(linkifyText(message));
+}
 
 let subredditId = null;
 let subredditData = null;
@@ -19,6 +85,7 @@ let isBlocked = false;
 let lastKnownCount = 0;
 let pendingPosts = null;
 let searchQuery = "";
+let activeFlairFilter = "";
 
 const AWARDS = [
   { key: "fire",      emoji: "🔥", label: "Fire" },
@@ -62,9 +129,35 @@ async function loadSubreddit() {
   document.getElementById("loadingState").style.display = "none";
   document.getElementById("mainContent").style.display = "block";
 
+  // Mark this community as visited so the home page new-posts dot is cleared
+  localStorage.setItem(`lastVisit_${subSlug}`, Date.now().toString());
+
   applyBranding();
   renderSidebar();
+  populateFlairChips();
+  showSkeletonLoading();  // show placeholder while Firestore loads
   startPostListener();
+}
+
+const DEFAULT_FLAIRS = ["Discussion", "Question", "Meme", "Rant", "Resource"];
+const SLUG_FLAIRS = {
+  memes: ["Meme", "Shitpost", "OC", "Template", "Meta"],
+  academics: ["Question", "Resource", "Notes", "Discussion", "Help"],
+  placements: ["Internship", "FTE", "Resource", "Experience", "Question"],
+  sports: ["Cricket", "Football", "Badminton", "Fitness", "Discussion"],
+  gaming: ["PC", "Mobile", "Console", "Discussion", "LFG"],
+  lostandfound: ["Lost", "Found", "Searching"],
+  lumiere: ["Landscape", "Portrait", "Night", "Street", "Abstract"],
+  confessions: ["Confession", "Rant", "Wholesome", "Question"],
+};
+
+function populateFlairChips() {
+  const container = document.getElementById("flairChips");
+  if (!container) return;
+  const flairs = SLUG_FLAIRS[subSlug] || DEFAULT_FLAIRS;
+  container.innerHTML = flairs.map(f =>
+    `<button type="button" class="flair-chip" onclick="document.getElementById('flairInput').value='${f}'">${f}</button>`
+  ).join("");
 }
 
 /* ── BLOCKED CHECK ── */
@@ -147,12 +240,20 @@ function updateNicknameDisplay() {
 function renderSidebar() {
   const s = subredditData;
 
+  const weekAgo = Date.now() / 1000 - 7 * 86400;
+  const postsThisWeek = allPosts.filter(p => (p.createdAt?.seconds || 0) > weekAgo).length;
+  const ageMs = s.createdAt ? Date.now() - s.createdAt.seconds * 1000 : 0;
+  const ageDays = Math.floor(ageMs / 86400000);
+  const ageLabel = ageDays < 1 ? "Created today" : ageDays < 30 ? `${ageDays}d old` : `${Math.floor(ageDays / 30)}mo old`;
+
   document.getElementById("sidebarAbout").innerHTML = `
     <h3 class="sidebar-title">About r/${escapeHtml(s.name)}</h3>
     <p class="sidebar-desc">${escapeHtml(s.description)}</p>
     <div class="sidebar-meta">
       ${s.isDefault ? "⚡ Default community" : "🌱 Student-created community"}
+      ${s.createdAt ? ` · 📅 ${ageLabel}` : ""}
     </div>
+    ${postsThisWeek > 0 ? `<div class="sidebar-meta" style="margin-top:4px">📊 ${postsThisWeek} post${postsThisWeek !== 1 ? "s" : ""} this week</div>` : ""}
   `;
 
   if (s.rules && s.rules.length) {
@@ -174,7 +275,7 @@ function renderModPanel() {
   if (isMod) {
     panel.innerHTML = `
       <h4 class="sidebar-section-title">👑 Mod Panel</h4>
-      <p style="margin-bottom:10px;font-size:12px;color:#878a8c">You are the moderator of r/${escapeHtml(subredditData.name)}</p>
+      <p style="margin-bottom:10px;font-size:12px;color:var(--text3)">You are the moderator of r/${escapeHtml(subredditData.name)}</p>
       <button class="btn-ghost full-width" onclick="editDescription()" style="margin-bottom:6px">✏️ Edit Description</button>
       <button class="btn-ghost full-width" onclick="editRules()">📋 Edit Rules</button>
     `;
@@ -206,6 +307,15 @@ window.toggleJoinSub = function() {
     btn.textContent = "Joined";
     btn.classList.add("joined");
     showToast(`Joined r/${subredditData.name}! ⭐`);
+    // Increment memberCount in Firestore
+    updateDoc(doc(db, "subreddits", subredditId), { memberCount: increment(1) })
+      .then(() => {
+        const el = document.getElementById("memberCount");
+        const el2 = document.getElementById("memberCountSidebar");
+        const cur = parseInt(el?.textContent?.replace(/,/g, "") || "0");
+        if (el)  el.textContent  = (cur + 1).toLocaleString();
+        if (el2) el2.textContent = (cur + 1).toLocaleString();
+      }).catch(() => {});
     // Restore post creation UI
     const createBar = document.querySelector(".create-post-bar");
     const fab = document.getElementById("fabBtn");
@@ -221,6 +331,15 @@ window.toggleJoinSub = function() {
     if (si !== -1) joinedSlugs.splice(si, 1);
     btn.textContent = "Join";
     btn.classList.remove("joined");
+    // Decrement memberCount in Firestore
+    updateDoc(doc(db, "subreddits", subredditId), { memberCount: increment(-1) })
+      .then(() => {
+        const el = document.getElementById("memberCount");
+        const el2 = document.getElementById("memberCountSidebar");
+        const cur = parseInt(el?.textContent?.replace(/,/g, "") || "1");
+        if (el)  el.textContent  = Math.max(0, cur - 1).toLocaleString();
+        if (el2) el2.textContent = Math.max(0, cur - 1).toLocaleString();
+      }).catch(() => {});
     // Disable post creation UI
     const createBar = document.querySelector(".create-post-bar");
     const fab = document.getElementById("fabBtn");
@@ -231,6 +350,8 @@ window.toggleJoinSub = function() {
   }
   localStorage.setItem("joinedSubs",     JSON.stringify(joined));
   localStorage.setItem("joinedSubSlugs", JSON.stringify(joinedSlugs));
+  // Bust subs cache so home page shows updated count
+  sessionStorage.removeItem("iitmandi_subs_v1");
 };
 
 /* ── MOD LOGIN ── */
@@ -280,29 +401,38 @@ window.editRules = async function() {
 
 /* ── POSTS LISTENER ── */
 function startPostListener() {
-  onSnapshot(
-    query(collection(db, "subreddits", subredditId, "posts"), limit(50)),
-    snap => {
-      const incoming = [];
-      snap.forEach(d => incoming.push({ ...d.data(), id: d.id }));
+  let retried = false;
+  function listen(q) {
+    onSnapshot(q,
+      snap => {
+        const incoming = [];
+        snap.forEach(d => incoming.push({ ...d.data(), id: d.id }));
 
-      if (lastKnownCount > 0 && incoming.length > lastKnownCount && window.scrollY > 300) {
-        pendingPosts = incoming;
-        const diff = incoming.length - lastKnownCount;
-        const banner = document.getElementById("newPostsBanner");
-        if (banner) {
-          banner.textContent = `↑ ${diff} new post${diff > 1 ? "s" : ""} — click to see`;
-          banner.style.display = "block";
+        if (lastKnownCount > 0 && incoming.length > lastKnownCount && window.scrollY > 300) {
+          pendingPosts = incoming;
+          const diff = incoming.length - lastKnownCount;
+          const banner = document.getElementById("newPostsBanner");
+          if (banner) {
+            banner.textContent = `↑ ${diff} new post${diff > 1 ? "s" : ""} — click to see`;
+            banner.style.display = "block";
+          }
+        } else {
+          allPosts = incoming;
+          lastKnownCount = allPosts.length;
+          pendingPosts = null;
+          render();
         }
-      } else {
-        allPosts = incoming;
-        lastKnownCount = allPosts.length;
-        pendingPosts = null;
-        render();
+      },
+      err => {
+        console.error("Posts listener error:", err);
+        if (!retried) {
+          retried = true;
+          listen(query(collection(db, "subreddits", subredditId, "posts"), limit(200)));
+        }
       }
-    },
-    err => console.error("Posts listener error:", err)
-  );
+    );
+  }
+  listen(query(collection(db, "subreddits", subredditId, "posts"), orderBy("createdAt", "desc"), limit(100)));
 }
 
 window.dismissNewPostsBanner = function() {
@@ -330,6 +460,25 @@ window.setFilter = function(type) {
   currentFilter = type;
   document.querySelectorAll(".filter-btn").forEach(b => b.classList.remove("active"));
   document.getElementById("filter-" + type)?.classList.add("active");
+  render();
+};
+
+/* ── FLAIR FILTER ── */
+window.filterByFlair = function(flair) {
+  activeFlairFilter = flair;
+  const bar = document.getElementById("flairFilterBar");
+  const label = document.getElementById("flairFilterLabel");
+  if (bar && label) {
+    label.textContent = flair;
+    bar.style.display = "flex";
+  }
+  render();
+};
+
+window.clearFlairFilter = function() {
+  activeFlairFilter = "";
+  const bar = document.getElementById("flairFilterBar");
+  if (bar) bar.style.display = "none";
   render();
 };
 
@@ -368,12 +517,18 @@ window.addPost = async function() {
   if (isBlocked) { showToast("You are restricted from posting.", "error"); return; }
   if (!isJoined()) { showToast("Join this community first to post.", "error"); return; }
   if (!checkCooldown("post")) return;
+  if (!checkDailyLimit("post")) return;
 
-  const flair = document.getElementById("flairInput").value.trim();
+  const flair   = document.getElementById("flairInput").value.trim();
   const message = document.getElementById("messageInput").value.trim();
-  if (!message) return;
+  const imgFile = _croppedBlob ?? (document.getElementById("imgPicker")?.files?.[0] ?? null);
 
-  if (containsNSFW(message)) {
+  if (!message && !imgFile) {
+    showToast("Write something or add a photo.", "error");
+    return;
+  }
+
+  if (message && containsNSFW(message)) {
     showToast("⚠️ Your post contains inappropriate language. Please keep it clean!", "error");
     return;
   }
@@ -389,9 +544,17 @@ window.addPost = async function() {
   const myNick = getMyNickname();
 
   try {
-    await addDoc(collection(db, "subreddits", subredditId, "posts"), {
+    // Upload image first if present; generate a temporary ID to use as storage path
+    let imageUrl = null;
+    if (imgFile) {
+      btn.textContent = "Uploading image…";
+      const tempId = crypto.randomUUID();
+      imageUrl = await compressAndUpload(imgFile, subredditId, tempId, subSlug === "lumiere");
+    }
+
+    const postData = {
       flair: flair || subredditData.name,
-      message,
+      message: message || "",
       from: myNick,
       authorId: deviceId,
       likes: 0,
@@ -399,25 +562,344 @@ window.addPost = async function() {
       dislikedBy: [],
       awards: {},
       awardedBy: [],
+      commentCount: 0,
       createdAt: serverTimestamp(),
       pinned: false,
       subredditSlug: subSlug,
       subredditName: subredditData.name
-    });
+    };
+    if (imageUrl) postData.imageUrl = imageUrl;
+
+    await addDoc(collection(db, "subreddits", subredditId, "posts"), postData);
+    // Update lastPostAt on the subreddit so home page can show new-posts dot
+    updateDoc(doc(db, "subreddits", subredditId), { lastPostAt: serverTimestamp() }).catch(() => {});
 
     document.getElementById("flairInput").value = "";
     document.getElementById("messageInput").value = "";
     document.getElementById("charCounter").textContent = "0 / 400";
     document.getElementById("charCounter").className = "char-counter";
+    removePostImage();
     document.getElementById("postForm").style.display = "none";
     showToast("Posted! 🎉");
     trackEvent("posts").catch(() => {});
-  } catch (_) {
-    showToast("Post failed. Please try again.", "error");
+  } catch (err) {
+    showToast(err.message || "Post failed. Please try again.", "error");
   } finally {
     btn.disabled = false;
     btn.textContent = "Post";
   }
+};
+
+/* ── IMAGE CROP MODAL ─────────────────────────────────────────────────── */
+let _cropImg  = null;   // HTMLImageElement being cropped
+let _cropBox  = null;   // { x, y, w, h } in canvas display pixels
+let _cropDrag = null;   // drag state
+let _croppedBlob = null; // final cropped Blob passed to upload
+
+const _HANDLE_R = 9;   // corner handle hit radius in px
+const _MIN_CROP = 30;  // minimum crop side length in px
+
+window.previewPostImage = function(input) {
+  const file = input.files?.[0];
+  if (!file) return;
+  if (!["image/jpeg","image/png","image/gif","image/webp"].includes(file.type)) {
+    showToast("Only JPEG, PNG, GIF or WebP allowed.", "error"); return;
+  }
+  if (file.size > 5 * 1024 * 1024) {
+    showToast("Max file size is 5 MB.", "error"); return;
+  }
+  if (file.type === "image/gif") {
+    // GIFs can't be cropped (animation); use as-is
+    _croppedBlob = file;
+    const wrap = document.getElementById("imgPreviewWrap");
+    const img  = document.getElementById("imgPreview");
+    if (img.src.startsWith("blob:")) URL.revokeObjectURL(img.src);
+    img.src = URL.createObjectURL(file);
+    wrap.style.display = "flex";
+    return;
+  }
+  _openCropModal(file);
+};
+
+function _openCropModal(file) {
+  _croppedBlob = null;
+  const canvas = document.getElementById("cropCanvas");
+  const ctx    = canvas.getContext("2d");
+  const imgEl  = new Image();
+  _cropImg = imgEl;
+
+  const blobUrl = URL.createObjectURL(file);
+  imgEl.onload = () => {
+    URL.revokeObjectURL(blobUrl);
+    const maxW = Math.min(520, window.innerWidth - 64);
+    const maxH = 420;
+    let dw = imgEl.naturalWidth, dh = imgEl.naturalHeight;
+    const r = Math.min(maxW / dw, maxH / dh, 1);
+    dw = Math.floor(dw * r); dh = Math.floor(dh * r);
+    canvas.width = dw; canvas.height = dh;
+    canvas.style.width = dw + "px"; canvas.style.height = dh + "px";
+    _cropBox = { x: 0, y: 0, w: dw, h: dh };
+    _drawCrop(canvas, ctx);
+    document.getElementById("cropModal").style.display = "flex";
+  };
+  imgEl.src = blobUrl;
+
+  // Mouse
+  canvas.onmousedown  = e => _cropDown(e.offsetX, e.offsetY, canvas, ctx);
+  canvas.onmousemove  = e => _cropMove(e.offsetX, e.offsetY, canvas, ctx);
+  canvas.onmouseup    = () => { _cropDrag = null; };
+  canvas.onmouseleave = () => { _cropDrag = null; };
+  // Touch
+  const rect = () => canvas.getBoundingClientRect();
+  canvas.ontouchstart = e => { e.preventDefault(); const t = e.touches[0], rc = rect(); _cropDown(t.clientX - rc.left, t.clientY - rc.top, canvas, ctx); };
+  canvas.ontouchmove  = e => { e.preventDefault(); const t = e.touches[0], rc = rect(); _cropMove(t.clientX - rc.left, t.clientY - rc.top, canvas, ctx); };
+  canvas.ontouchend   = () => { _cropDrag = null; };
+}
+
+function _drawCrop(canvas, ctx) {
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  ctx.drawImage(_cropImg, 0, 0, canvas.width, canvas.height);
+  const { x, y, w, h } = _cropBox;
+  // Dim outside
+  ctx.fillStyle = "rgba(0,0,0,0.55)";
+  ctx.fillRect(0, 0, canvas.width, y);
+  ctx.fillRect(0, y + h, canvas.width, canvas.height - y - h);
+  ctx.fillRect(0, y, x, h);
+  ctx.fillRect(x + w, y, canvas.width - x - w, h);
+  // Border
+  ctx.strokeStyle = "#fff"; ctx.lineWidth = 2;
+  ctx.strokeRect(x + 1, y + 1, w - 2, h - 2);
+  // Rule-of-thirds
+  ctx.strokeStyle = "rgba(255,255,255,0.3)"; ctx.lineWidth = 1;
+  for (let i = 1; i < 3; i++) {
+    ctx.beginPath(); ctx.moveTo(x + w*i/3, y); ctx.lineTo(x + w*i/3, y+h); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(x, y+h*i/3);   ctx.lineTo(x+w, y+h*i/3); ctx.stroke();
+  }
+  // Corner handles
+  ctx.fillStyle = "#fff";
+  [[x,y],[x+w,y],[x,y+h],[x+w,y+h]].forEach(([cx,cy]) => {
+    ctx.fillRect(cx - _HANDLE_R, cy - _HANDLE_R, _HANDLE_R*2, _HANDLE_R*2);
+  });
+}
+
+function _getHandle(px, py) {
+  const { x, y, w, h } = _cropBox;
+  const corners = [["tl",x,y],["tr",x+w,y],["bl",x,y+h],["br",x+w,y+h]];
+  for (const [name,cx,cy] of corners) {
+    if (Math.abs(px-cx) <= _HANDLE_R+4 && Math.abs(py-cy) <= _HANDLE_R+4) return name;
+  }
+  return null;
+}
+
+function _clamp(v, lo, hi) { return Math.max(lo, Math.min(hi, v)); }
+
+function _cropDown(px, py, canvas, ctx) {
+  const handle = _getHandle(px, py);
+  const { x, y, w, h } = _cropBox;
+  const inBox = px >= x && px <= x+w && py >= y && py <= y+h;
+  if (handle) {
+    _cropDrag = { type: handle, startX: px, startY: py, startBox: { ..._cropBox } };
+  } else if (inBox) {
+    _cropDrag = { type: "move", startX: px, startY: py, startBox: { ..._cropBox } };
+  } else {
+    _cropDrag = { type: "new", startX: px, startY: py };
+    _cropBox = { x: px, y: py, w: 0, h: 0 };
+  }
+}
+
+function _cropMove(px, py, canvas, ctx) {
+  if (!_cropDrag) return;
+  px = _clamp(px, 0, canvas.width); py = _clamp(py, 0, canvas.height);
+  const dx = px - _cropDrag.startX, dy = py - _cropDrag.startY;
+  const sb = _cropDrag.startBox;
+  const cw = canvas.width, ch = canvas.height;
+
+  if (_cropDrag.type === "new") {
+    _cropBox = { x: Math.min(_cropDrag.startX, px), y: Math.min(_cropDrag.startY, py),
+                 w: Math.abs(px - _cropDrag.startX), h: Math.abs(py - _cropDrag.startY) };
+  } else if (_cropDrag.type === "move") {
+    _cropBox.x = _clamp(sb.x + dx, 0, cw - sb.w);
+    _cropBox.y = _clamp(sb.y + dy, 0, ch - sb.h);
+  } else if (_cropDrag.type === "tl") {
+    const nx = _clamp(sb.x + dx, 0, sb.x + sb.w - _MIN_CROP);
+    const ny = _clamp(sb.y + dy, 0, sb.y + sb.h - _MIN_CROP);
+    _cropBox = { x: nx, y: ny, w: sb.x + sb.w - nx, h: sb.y + sb.h - ny };
+  } else if (_cropDrag.type === "tr") {
+    const ny = _clamp(sb.y + dy, 0, sb.y + sb.h - _MIN_CROP);
+    _cropBox = { x: sb.x, y: ny, w: _clamp(sb.w + dx, _MIN_CROP, cw - sb.x), h: sb.y + sb.h - ny };
+  } else if (_cropDrag.type === "bl") {
+    const nx = _clamp(sb.x + dx, 0, sb.x + sb.w - _MIN_CROP);
+    _cropBox = { x: nx, y: sb.y, w: sb.x + sb.w - nx, h: _clamp(sb.h + dy, _MIN_CROP, ch - sb.y) };
+  } else if (_cropDrag.type === "br") {
+    _cropBox = { x: sb.x, y: sb.y, w: _clamp(sb.w + dx, _MIN_CROP, cw - sb.x), h: _clamp(sb.h + dy, _MIN_CROP, ch - sb.y) };
+  }
+  _drawCrop(canvas, ctx);
+}
+
+window.closeCropModal = function() {
+  document.getElementById("cropModal").style.display = "none";
+  const input = document.getElementById("imgPicker");
+  if (input) input.value = "";
+  _cropImg = null; _cropBox = null; _cropDrag = null; _croppedBlob = null;
+};
+
+window.resetCrop = function() {
+  const canvas = document.getElementById("cropCanvas");
+  _cropBox = { x: 0, y: 0, w: canvas.width, h: canvas.height };
+  _drawCrop(canvas, canvas.getContext("2d"));
+};
+
+window.confirmCrop = function() {
+  if (!_cropImg || !_cropBox || _cropBox.w < _MIN_CROP || _cropBox.h < _MIN_CROP) {
+    showToast("Drag to select a crop area first.", "error"); return;
+  }
+  const canvas = document.getElementById("cropCanvas");
+  const scale = _cropImg.naturalWidth / canvas.width; // natural-to-display ratio
+  const srcX = _cropBox.x * scale, srcY = _cropBox.y * scale;
+  const srcW = _cropBox.w * scale, srcH = _cropBox.h * scale;
+  const out = document.createElement("canvas");
+  out.width = srcW; out.height = srcH;
+  out.getContext("2d").drawImage(_cropImg, srcX, srcY, srcW, srcH, 0, 0, srcW, srcH);
+  out.toBlob(blob => {
+    if (!blob) { showToast("Crop failed — try again.", "error"); return; }
+    _croppedBlob = blob;
+    const wrap = document.getElementById("imgPreviewWrap");
+    const img  = document.getElementById("imgPreview");
+    if (img.src.startsWith("blob:")) URL.revokeObjectURL(img.src);
+    img.src = URL.createObjectURL(blob);
+    wrap.style.display = "flex";
+    document.getElementById("cropModal").style.display = "none";
+  }, "image/jpeg", 0.92);
+};
+
+window.removePostImage = function() {
+  const input = document.getElementById("imgPicker");
+  const wrap  = document.getElementById("imgPreviewWrap");
+  const img   = document.getElementById("imgPreview");
+  if (input) input.value = "";
+  if (img && img.src.startsWith("blob:")) URL.revokeObjectURL(img.src);
+  if (img) img.src = "";
+  if (wrap) wrap.style.display = "none";
+  _croppedBlob = null;
+};
+
+/* ── CLIPBOARD PASTE IMAGE ── */
+document.addEventListener("paste", (e) => {
+  const postForm = document.getElementById("postForm");
+  if (!postForm || postForm.style.display === "none") return;
+  const items = e.clipboardData?.items;
+  if (!items) return;
+  for (const item of items) {
+    if (item.type.startsWith("image/")) {
+      e.preventDefault();
+      const file = item.getAsFile();
+      if (!file) return;
+      if (file.size > 10 * 1024 * 1024) { showToast("Pasted image is too large (max 10 MB).", "error"); return; }
+      if (file.type === "image/gif") {
+        _croppedBlob = file;
+        const wrap = document.getElementById("imgPreviewWrap");
+        const img  = document.getElementById("imgPreview");
+        if (img.src.startsWith("blob:")) URL.revokeObjectURL(img.src);
+        img.src = URL.createObjectURL(file);
+        wrap.style.display = "flex";
+      } else {
+        _openCropModal(file);
+      }
+      showToast("Image pasted! Crop or post it.");
+      return;
+    }
+  }
+});
+
+/* ── POST FORM EMOJI/GIF PICKER ── */
+document.addEventListener("DOMContentLoaded", () => {
+  const btn = document.getElementById("postFormPickerBtn");
+  if (!btn) return;
+  const input = document.getElementById("messageInput");
+
+  /* Auto-grow textarea as user types */
+  input.addEventListener("input", () => {
+    input.style.height = "auto";
+    input.style.height = Math.min(input.scrollHeight, 200) + "px";
+  });
+
+  btn.addEventListener("click", (e) => {
+    e.stopPropagation();
+    openPicker(input, (val) => {
+      if (val.startsWith("[GIF]") || val.startsWith("[STICKER]")) {
+        input.value = val;
+      } else {
+        input.value += val;
+      }
+      input.focus();
+      const counter = document.getElementById("charCounter");
+      if (counter) counter.textContent = `${input.value.length} / 400`;
+    });
+  });
+});
+
+/* ── ENTER TO SUBMIT COMMENT ── */
+document.addEventListener("keydown", (e) => {
+  if (e.key !== "Enter" || e.shiftKey) return;
+  const el = e.target;
+  if (el.id && el.id.startsWith("replyInput-")) {
+    e.preventDefault();
+    const postId = el.id.replace("replyInput-", "");
+    window.addReply(postId);
+  }
+});
+
+/* ── IMAGE LIGHTBOX ── */
+window.openLightbox = function(src) {
+  const lb  = document.getElementById("imgLightbox");
+  const img = document.getElementById("imgLightboxImg");
+  if (!lb || !img) return;
+  img.src = src;
+  lb.style.display = "flex";
+};
+
+/* ── COMMENT LIKE ── */
+window.likeComment = async function(postId, commentId, btn) {
+  const ref = doc(db, "subreddits", subredditId, "posts", postId, "comments", commentId);
+  const key = `liked_c_${commentId}`;
+  const liked = !!localStorage.getItem(key);
+  try {
+    if (liked) {
+      await updateDoc(ref, { likes: increment(-1), likedBy: arrayRemove(deviceId) });
+      localStorage.removeItem(key);
+      btn.classList.remove("c-liked");
+      btn.textContent = `👍 ${Math.max(0, parseInt(btn.dataset.likes || "0") - 1)}`;
+      btn.dataset.likes = Math.max(0, parseInt(btn.dataset.likes || "0") - 1);
+    } else {
+      await updateDoc(ref, { likes: increment(1), likedBy: arrayUnion(deviceId) });
+      localStorage.setItem(key, "1");
+      btn.classList.add("c-liked");
+      btn.textContent = `👍 ${parseInt(btn.dataset.likes || "0") + 1}`;
+      btn.dataset.likes = parseInt(btn.dataset.likes || "0") + 1;
+    }
+  } catch (_) {}
+};
+
+window.toggleReaction = async function(postId, commentId, emoji, btn) {
+  const ref = doc(db, "subreddits", subredditId, "posts", postId, "comments", commentId);
+  const key = `reaction_${commentId}_${emoji}`;
+  const reacted = !!localStorage.getItem(key);
+  try {
+    const field = `reactions.${emoji}`;
+    if (reacted) {
+      await updateDoc(ref, { [field]: arrayRemove(deviceId) });
+      localStorage.removeItem(key);
+      btn.classList.remove("reacted");
+    } else {
+      await updateDoc(ref, { [field]: arrayUnion(deviceId) });
+      localStorage.setItem(key, "1");
+      btn.classList.add("reacted");
+    }
+    const countMatch = btn.textContent.match(/\d+/);
+    const oldCount = countMatch ? parseInt(countMatch[0]) : 0;
+    const newCount = reacted ? Math.max(0, oldCount - 1) : oldCount + 1;
+    btn.textContent = emoji + (newCount > 0 ? " " + newCount : "");
+  } catch (_) {}
 };
 
 /* ── VOTE ── */
@@ -473,14 +955,29 @@ window.giveAward = async function(postId, awardKey) {
 /* ── BOOKMARKS ── */
 window.toggleBookmark = function(postId, btn) {
   const bookmarks = JSON.parse(localStorage.getItem("bookmarks") || "[]");
+  const savedPosts = JSON.parse(localStorage.getItem("savedPosts") || "[]");
   const idx = bookmarks.indexOf(postId);
   if (idx === -1) {
     bookmarks.push(postId);
+    // Enrich saved data for profile page
+    const post = allPosts.find(p => p.id === postId);
+    if (post) {
+      savedPosts.push({
+        postId, subId: subredditId, subSlug: subSlug,
+        from: post.from, message: (post.message || "").slice(0, 150),
+        flair: post.flair, likes: post.likes || 0,
+        savedAt: Date.now()
+      });
+      localStorage.setItem("savedPosts", JSON.stringify(savedPosts));
+    }
     btn.textContent = "🔖 Saved";
     btn.classList.add("bookmarked");
     showToast("Post saved! 🔖");
   } else {
     bookmarks.splice(idx, 1);
+    const sIdx = savedPosts.findIndex(s => s.postId === postId);
+    if (sIdx !== -1) savedPosts.splice(sIdx, 1);
+    localStorage.setItem("savedPosts", JSON.stringify(savedPosts));
     btn.textContent = "🔖 Save";
     btn.classList.remove("bookmarked");
     showToast("Removed from saved.");
@@ -574,6 +1071,7 @@ window.createPoll = async function() {
       subredditName: subredditData.name,
       createdAt: serverTimestamp(),
     });
+    updateDoc(doc(db, "subreddits", subredditId), { lastPostAt: serverTimestamp() }).catch(() => {});
     closePollModal();
     // Clear inputs
     ["pollQuestion","pollOpt0","pollOpt1","pollOpt2","pollOpt3"].forEach(id => {
@@ -607,9 +1105,12 @@ window.votePoll = async function(postId, optionIndex) {
 };
 
 /* ── SHARE ── */
-window.sharePost = function() {
-  const url = window.location.href;
-  if (navigator.clipboard) {
+window.sharePost = function(postId) {
+  const base = window.location.origin + window.location.pathname + "?sub=" + encodeURIComponent(subSlug);
+  const url = postId ? base + "&post=" + encodeURIComponent(postId) : base;
+  if (navigator.share) {
+    navigator.share({ title: "Post on r/" + subSlug, url }).catch(() => {});
+  } else if (navigator.clipboard) {
     navigator.clipboard.writeText(url).then(() => showToast("📋 Link copied to clipboard!"));
   } else {
     const ta = document.createElement("textarea");
@@ -633,6 +1134,7 @@ window.deletePost = async function(id) {
       flair: ""
     });
     logAdminAction("delete_post", id, postData?.from || "").catch(() => {});
+    sessionStorage.removeItem("iitmandi_hot_v1"); // invalidate cross-community hot feed cache
     showToast("Post removed.");
   } catch (_) {
     showToast("Remove failed. Please try again.", "error");
@@ -649,6 +1151,78 @@ window.deleteComment = async function(postId, commentId) {
     showToast("Comment removed.");
   } catch (_) {
     showToast("Remove failed. Please try again.", "error");
+  }
+};
+
+/* ── SELF-EDIT (author, within 5 min) ── */
+window.editPost = function(id) {
+  const post = allPosts.find(p => p.id === id);
+  if (!post || post.authorId !== deviceId) return;
+  const textEl = document.getElementById("postText-" + id);
+  if (!textEl || textEl.querySelector(".edit-inline")) return; // already editing
+
+  const currentText = post.message || "";
+  textEl.innerHTML = `
+    <div class="edit-inline">
+      <textarea class="form-textarea edit-textarea" maxlength="400">${escapeHtml(currentText)}</textarea>
+      <div class="edit-actions">
+        <span class="char-counter">${currentText.length} / 400</span>
+        <button class="btn-ghost" onclick="cancelEdit('${id}')">Cancel</button>
+        <button class="btn-primary" onclick="saveEdit('${id}')">Save</button>
+      </div>
+    </div>`;
+  const ta = textEl.querySelector("textarea");
+  ta.focus();
+  ta.addEventListener("input", () => {
+    textEl.querySelector(".char-counter").textContent = `${ta.value.length} / 400`;
+  });
+};
+
+window.cancelEdit = function(id) {
+  const post = allPosts.find(p => p.id === id);
+  const textEl = document.getElementById("postText-" + id);
+  if (textEl && post) textEl.innerHTML = renderPostMessage(post.message || "");
+};
+
+window.saveEdit = async function(id) {
+  const textEl = document.getElementById("postText-" + id);
+  const ta = textEl?.querySelector("textarea");
+  if (!ta) return;
+  const newText = ta.value.trim();
+  if (!newText || newText.length > 400) { showToast("Post must be 1-400 characters.", "error"); return; }
+  if (containsNSFW(newText)) { showToast("Post contains inappropriate language.", "error"); return; }
+  try {
+    await updateDoc(doc(db, "subreddits", subredditId, "posts", id), {
+      message: newText,
+      editedAt: serverTimestamp()
+    });
+    showToast("Post updated.");
+  } catch (_) {
+    showToast("Edit failed. Time window may have expired.", "error");
+  }
+};
+
+/* ── SELF-DELETE (author) ── */
+window.selfDeletePost = async function(id) {
+  if (!confirm("Delete your post? This cannot be undone.")) return;
+  try {
+    const postData = { message: "[Deleted by author]", flair: "", imageUrl: "" };
+    await updateDoc(doc(db, "subreddits", subredditId, "posts", id), postData);
+    showToast("Post deleted.");
+  } catch (_) {
+    showToast("Delete failed. Please try again.", "error");
+  }
+};
+
+window.selfDeleteComment = async function(postId, commentId) {
+  if (!confirm("Delete your comment?")) return;
+  try {
+    await updateDoc(doc(db, "subreddits", subredditId, "posts", postId, "comments", commentId), {
+      text: "[Deleted by author]"
+    });
+    showToast("Comment deleted.");
+  } catch (_) {
+    showToast("Delete failed. Please try again.", "error");
   }
 };
 
@@ -720,6 +1294,14 @@ window.reportPost = async function(postId, subredditId, subredditSlug, postMessa
   }
 };
 
+/* ── ESCAPE TO CLOSE MODALS ── */
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape") {
+    document.querySelectorAll(".modal-overlay").forEach(m => { m.style.display = "none"; });
+    document.getElementById("imgLightbox")?.style && (document.getElementById("imgLightbox").style.display = "none");
+  }
+});
+
 /* ── NICKNAME MODAL ── */
 window.openNicknameModal = function() {
   document.getElementById("nicknameModalInput").value = getMyNickname();
@@ -748,6 +1330,64 @@ window.randomizeNickname = function() {
   document.getElementById("nicknameModalInput").value =
     nicknames[Math.floor(Math.random() * nicknames.length)];
 };
+
+/* ── SCROLL-TO-TOP BUTTON ── */
+(function() {
+  const btn = document.createElement("button");
+  btn.className = "scroll-top-btn";
+  btn.innerHTML = "↑";
+  btn.title = "Scroll to top";
+  btn.addEventListener("click", () => window.scrollTo({ top: 0, behavior: "smooth" }));
+  document.body.appendChild(btn);
+  let _stTick = false;
+  window.addEventListener("scroll", () => {
+    if (_stTick) return;
+    _stTick = true;
+    requestAnimationFrame(() => {
+      btn.classList.toggle("visible", window.scrollY > 400);
+      _stTick = false;
+    });
+  }, { passive: true });
+})();
+
+/* ── SKELETON LOADING ── */
+function showSkeletonLoading() {
+  const list = document.getElementById("postList");
+  if (!list) return;
+  list.innerHTML = Array.from({ length: 4 }, () => `
+    <div class="skeleton-card">
+      <div style="display:flex;align-items:center;gap:8px;margin-bottom:12px">
+        <span class="skeleton-line avatar"></span>
+        <span class="skeleton-line short" style="margin:0;flex:1"></span>
+      </div>
+      <div class="skeleton-line long"></div>
+      <div class="skeleton-line medium"></div>
+      <div class="skeleton-line short"></div>
+    </div>
+  `).join("");
+}
+
+/* ── DOUBLE-TAP TO UPVOTE ── */
+const _tapTimers = new Map();
+function handleDoubleTap(postId, card) {
+  const now = Date.now();
+  const last = _tapTimers.get(postId) || 0;
+  _tapTimers.set(postId, now);
+  if (now - last < 350) {
+    // Double tap detected — upvote
+    _tapTimers.delete(postId);
+    upvote(postId);
+    // Show heart animation
+    const heart = document.createElement("span");
+    heart.className = "doubletap-heart";
+    heart.textContent = "❤️";
+    card.style.position = "relative";
+    card.appendChild(heart);
+    setTimeout(() => heart.remove(), 700);
+    // Haptic feedback
+    if (navigator.vibrate) navigator.vibrate(30);
+  }
+}
 
 /* ── HOT SCORE ── */
 function hotScore(p) {
@@ -779,8 +1419,16 @@ function render() {
     );
   }
 
+  if (activeFlairFilter) {
+    sorted = sorted.filter(p => (p.flair || "").toLowerCase() === activeFlairFilter.toLowerCase());
+  }
+
   if (sorted.length === 0) {
-    list.innerHTML = `<div class="empty-state">No posts yet — be the first to post in r/${escapeHtml(subredditData?.name)}!</div>`;
+    list.innerHTML = `<div class="empty-state">
+      <span class="empty-state-icon">✨</span>
+      <div class="empty-state-text">${activeFlairFilter ? `No posts with flair "${escapeHtml(activeFlairFilter)}"` : searchQuery ? "No posts match your search" : `No posts yet in r/${escapeHtml(subredditData?.name)}`}</div>
+      ${!activeFlairFilter && !searchQuery ? `<button class="btn-primary" onclick="document.getElementById('postForm').style.display='block'; document.getElementById('messageInput').focus()">Create the first post</button>` : activeFlairFilter ? `<button class="btn-ghost" onclick="clearFlairFilter()">Clear filter</button>` : ""}
+    </div>`;
     return;
   }
 
@@ -789,6 +1437,7 @@ function render() {
     const downvoted = (p.dislikedBy || []).includes(deviceId);
     const card = document.createElement("div");
     card.className = "post-card" + (p.pinned ? " pinned" : "");
+    card.id = "post-" + p.id;
 
     // ── POLL CARD ─────────────────────────────────────────────────────────────
     if (p.type === "poll" && p.message !== "[Removed by moderator]") {
@@ -833,9 +1482,9 @@ function render() {
           </div>
           <div class="post-actions">
             <span class="action-btn" onclick="toggleReplies('${p.id}'); event.stopPropagation()">
-              💬 <span id="replyCount-${p.id}">${commentCounts.get(p.id) ?? 0}</span> Comments
+              💬 <span id="replyCount-${p.id}">${commentCounts.get(p.id) ?? (p.commentCount || 0)}</span> Comments
             </span>
-            <span class="action-btn" onclick="sharePost(); event.stopPropagation()">🔗 Share</span>
+            <span class="action-btn" onclick="sharePost('${p.id}'); event.stopPropagation()">🔗 Share</span>
             ${canModerate ? `<span class="action-btn delete" onclick="deletePost('${p.id}'); event.stopPropagation()">🗑 Remove</span>` : ""}
           </div>
           <div id="replySection-${p.id}" style="display:none" class="reply-section">
@@ -888,31 +1537,36 @@ function render() {
     card.innerHTML = `
       <div class="vote-col">
         <button class="vote-btn up ${upvoted ? "voted" : ""}" onclick="upvote('${p.id}'); event.stopPropagation()">▲</button>
-        <span class="vote-score" style="color:${upvoted ? "#FF4500" : downvoted ? "#7193ff" : "#1c1c1c"}">${p.likes || 0}</span>
+        <span class="vote-score" style="color:${upvoted ? "#FF4500" : downvoted ? "#7193ff" : "var(--text)"}">${p.likes || 0}</span>
         <button class="vote-btn down ${downvoted ? "voted-down" : ""}" onclick="downvote('${p.id}'); event.stopPropagation()">▼</button>
       </div>
       <div class="post-content-col">
         ${p.pinned ? `<div class="pin-badge">📌 Pinned by moderator</div>` : ""}
         <div class="post-meta">
-          ${p.flair && !isRemoved ? `<span class="post-flair" style="background:${subredditData?.color || "#FF4500"}">${escapeHtml(p.flair)}</span>` : ""}
+          ${p.flair && !isRemoved ? `<span class="post-flair clickable-flair" style="background:${subredditData?.color || "#FF4500"}" onclick="filterByFlair('${escapeHtml(p.flair)}'); event.stopPropagation()">${escapeHtml(p.flair)}</span>` : ""}
           Posted by ${authorLink}
           <span>•</span>
           <span>${timeAgo(p.createdAt)}</span>
+          ${p.editedAt ? `<span class="edited-label">(edited)</span>` : ""}
         </div>
-        <div class="post-text${isRemoved ? " removed-post" : ""}">${escapeHtml(p.message || "")}</div>
+        <div class="post-text${isRemoved ? " removed-post" : ""}" id="postText-${p.id}">${isRemoved ? escapeHtml(p.message || "") : renderPostMessage(p.message || "")}</div>
+        ${!isRemoved && p.imageUrl ? `<img class="post-image" src="${escapeHtml(p.imageUrl)}" loading="lazy" alt="post image" onclick="openLightbox('${escapeHtml(p.imageUrl)}'); event.stopPropagation()">` : ""}
         ${!isRemoved ? `<div class="award-row">${awardsHtml}</div>` : ""}
         <div class="post-actions">
           <span class="action-btn" onclick="toggleReplies('${p.id}'); event.stopPropagation()">
-            💬 <span id="replyCount-${p.id}">${commentCounts.get(p.id) ?? 0}</span> Comments
+            💬 <span id="replyCount-${p.id}">${commentCounts.get(p.id) ?? (p.commentCount || 0)}</span> Comments
           </span>
-          ${!isRemoved ? `<span class="action-btn" onclick="sharePost(); event.stopPropagation()">🔗 Share</span>` : ""}
+          ${!isRemoved ? `<span class="action-btn" onclick="sharePost('${p.id}'); event.stopPropagation()">🔗 Share</span>` : ""}
           ${!isRemoved ? `<span class="action-btn${(JSON.parse(localStorage.getItem('bookmarks')||'[]').includes(p.id))?' bookmarked':''}" onclick="toggleBookmark('${p.id}', this); event.stopPropagation()">${(JSON.parse(localStorage.getItem('bookmarks')||'[]').includes(p.id))?'🔖 Saved':'🔖 Save'}</span>` : ""}
           ${!isRemoved && p.authorId !== deviceId ? `<span class="action-btn js-report-btn" data-post-id="${escapeHtml(p.id)}" data-sub-id="${escapeHtml(subredditId)}" data-sub-slug="${escapeHtml(subSlug)}" data-msg="${escapeHtml((p.message||'').slice(0,150))}" data-from="${escapeHtml(p.from||'')}">🚩 Report</span>` : ""}
+          ${!isRemoved && p.authorId === deviceId && p.createdAt && (Date.now()/1000 - p.createdAt.seconds) < 300 ? `<span class="action-btn" onclick="editPost('${p.id}'); event.stopPropagation()">✏️ Edit</span>` : ""}
+          ${!isRemoved && p.authorId === deviceId ? `<span class="action-btn delete" onclick="selfDeletePost('${p.id}'); event.stopPropagation()">🗑 Delete</span>` : ""}
           ${modActions}${blockAction}
         </div>
         <div id="replySection-${p.id}" style="display:none" class="reply-section">
           <div class="replies" id="replies-${p.id}"></div>
           ${!isBlocked ? `<div class="reply-input-row">
+            <button type="button" class="picker-toggle-btn js-comment-picker" data-post-id="${p.id}" title="Emoji / GIF">🎭</button>
             <input id="replyInput-${p.id}" placeholder="Add a comment…">
             <button class="btn-primary" onclick="addReply('${p.id}'); event.stopPropagation()">Reply</button>
           </div>` : ""}
@@ -941,6 +1595,30 @@ function render() {
         );
       });
     }
+    // Wire emoji/GIF picker to comment input on this card
+    const pickerBtn = card.querySelector(".js-comment-picker");
+    if (pickerBtn) {
+      pickerBtn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        const postId   = pickerBtn.dataset.postId;
+        const inputEl  = document.getElementById(`replyInput-${postId}`);
+        if (!inputEl) return;
+        openPicker(inputEl, (val) => {
+          if (val.startsWith("[GIF]") || val.startsWith("[STICKER]")) {
+            inputEl.value = val;
+            addReply(postId);
+          } else {
+            inputEl.value += val;
+            inputEl.focus();
+          }
+        });
+      });
+    }
+    // Double-tap to upvote (mobile-friendly, Instagram-like)
+    card.addEventListener("touchend", (e) => {
+      if (e.target.closest("button, a, input, .award-btn, .vote-btn, .action-btn")) return;
+      handleDoubleTap(p.id, card);
+    });
     list.appendChild(card);
     // Update count display from cache (if listener already ran for this post)
     const cachedCount = commentCounts.get(p.id);
@@ -949,6 +1627,50 @@ function render() {
       if (el) el.textContent = cachedCount;
     }
   });
+
+  // Deep-link: scroll to and highlight the post if ?post= is in the URL
+  if (deepPostId) {
+    const target = document.getElementById("post-" + deepPostId);
+    if (target) {
+      target.scrollIntoView({ behavior: "smooth", block: "center" });
+      target.classList.add("post-highlight");
+      setTimeout(() => target.classList.remove("post-highlight"), 2500);
+    }
+  }
+
+  // Show "Load More" button if we have exactly 50 posts (there may be more)
+  if (allPosts.length >= 50 && !_allLoaded) {
+    const btn = document.createElement("button");
+    btn.className = "btn-ghost full-width load-more-btn";
+    btn.textContent = "Load more posts…";
+    btn.onclick = loadMorePosts;
+    list.appendChild(btn);
+  }
+}
+
+let _allLoaded = false;
+
+async function loadMorePosts() {
+  const oldest = allPosts.reduce((min, p) => {
+    const s = p.createdAt?.seconds || Infinity;
+    return s < min.s ? { s, ts: p.createdAt } : min;
+  }, { s: Infinity, ts: null });
+  if (!oldest.ts) return;
+  try {
+    const snap = await getDocs(query(
+      collection(db, "subreddits", subredditId, "posts"),
+      orderBy("createdAt", "desc"),
+      startAfter(oldest.ts),
+      limit(25)
+    ));
+    if (snap.empty) { _allLoaded = true; render(); return; }
+    const older = [];
+    snap.forEach(d => { if (!allPosts.find(p => p.id === d.id)) older.push({ ...d.data(), id: d.id }); });
+    if (older.length === 0) { _allLoaded = true; } else { allPosts.push(...older); }
+    render();
+  } catch (_) {
+    showToast("Couldn't load more posts.", "error");
+  }
 }
 
 /* ── REPLIES ── */
@@ -974,10 +1696,12 @@ window.addReply = async function(postId) {
   if (isBlocked) { showToast("You are restricted from posting.", "error"); return; }
   if (!isJoined()) { showToast("Join this community first to comment.", "error"); return; }
   if (!checkCooldown("comment")) return;
+  if (!checkDailyLimit("comment")) return;
   const input = document.getElementById("replyInput-" + postId);
   const text = input.value.trim();
   if (!text) return;
-  if (containsNSFW(text)) {
+  // GIF comments are safe (URL only); only NSFW-check plain text
+  if (!text.startsWith("[GIF]") && containsNSFW(text)) {
     showToast("⚠️ Comment contains inappropriate language. Keep it respectful!", "error");
     return;
   }
@@ -988,6 +1712,24 @@ window.addReply = async function(postId) {
     authorId: deviceId,
     createdAt: serverTimestamp()
   });
+  // Keep commentCount in sync so it shows without needing to expand
+  updateDoc(doc(db, "subreddits", subredditId, "posts", postId), {
+    commentCount: increment(1)
+  }).catch(() => {});
+  // Notify post author (fire-and-forget — never blocks the UI)
+  getDoc(doc(db, "subreddits", subredditId, "posts", postId)).then(pSnap => {
+    if (!pSnap.exists()) return;
+    const authorId = pSnap.data().authorId;
+    if (!authorId || authorId === deviceId) return; // don't notify yourself
+    addDoc(collection(db, "notifications", authorId, "items"), {
+      type: "comment",
+      postId,
+      subredditSlug: subSlug,
+      commenterNick: myNick,
+      preview: text.startsWith("[GIF]") ? "🎭 sent a GIF" : text.startsWith("[STICKER]") ? "🎭 sent a sticker" : text.slice(0, 100),
+      createdAt: serverTimestamp(),
+    }).catch(() => {});
+  }).catch(() => {});
   input.value = "";
   trackEvent("comments").catch(() => {});
 };
@@ -1022,9 +1764,20 @@ function loadReplies(postId) {
           <div class="reply-meta">
             ${authorLink} • ${timeAgo(r.createdAt)}
             ${canModerate ? `<span class="action-btn delete reply-delete" onclick="deleteComment('${postId}','${d.id}')">🗑</span>` : ""}
+            ${!canModerate && r.authorId === deviceId && r.text !== "[Deleted by author]" ? `<span class="action-btn delete reply-delete" onclick="selfDeleteComment('${postId}','${d.id}')">🗑</span>` : ""}
             ${blockReplyAction}
           </div>
-          <div class="reply-text">${escapeHtml(r.text || "")}</div>`;
+          <div class="reply-text">${renderCommentContent(r.text)}</div>
+          <button class="comment-like-btn ${localStorage.getItem('liked_c_'+d.id) ? 'c-liked' : ''}"
+            data-likes="${r.likes||0}"
+            onclick="likeComment('${postId}','${d.id}',this); event.stopPropagation()">👍 ${r.likes||0}</button>
+          <span class="comment-reactions">
+            ${["❤️","😂","😮","👏"].map(em => {
+              const arr = (r.reactions && r.reactions[em]) || [];
+              const voted = arr.includes(deviceId);
+              return `<button class="reaction-btn${voted ? ' reacted' : ''}" onclick="toggleReaction('${postId}','${d.id}','${em}',this); event.stopPropagation()">${em}${arr.length ? ' ' + arr.length : ''}</button>`;
+            }).join("")}
+          </span>`;
         // Attach listener safely
         const cBlockBtn = div.querySelector(".js-block-comment");
         if (cBlockBtn) {
@@ -1037,6 +1790,14 @@ function loadReplies(postId) {
       commentCounts.set(postId, count);
       const el = document.getElementById("replyCount-" + postId);
       if (el) el.textContent = count;
+      // Backfill: if the displayed count was wrong (old post without commentCount field),
+      // write the real count back so next page load shows it without a click.
+      if (el && el.dataset.backfilled !== "1") {
+        el.dataset.backfilled = "1";
+        updateDoc(doc(db, "subreddits", subredditId, "posts", postId), {
+          commentCount: count
+        }).catch(() => {});
+      }
     }
   );
   replyUnsubs.set(postId, unsub);

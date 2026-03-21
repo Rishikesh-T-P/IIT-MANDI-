@@ -1,0 +1,263 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Course Reviews — IIT Mandi Campus</title>
+  <link rel="stylesheet" href="style.css">
+  <link rel="manifest" href="manifest.json">
+  <meta name="theme-color" content="#111318">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+<script>
+  (function(){var s=localStorage.getItem('theme')||'auto',t=s;if(s==='auto'){var h=new Date().getHours();t=(h>=22||h<6)?'dark':'light'}document.documentElement.setAttribute('data-theme',t);document.addEventListener('DOMContentLoaded',function(){var b=document.getElementById('themeToggle');if(b)b.textContent=s==='auto'?'🔄':t==='light'?'🌙':'☀️'})})();
+</script>
+  <style>
+    .reviews-page { max-width: 900px; margin: 0 auto; padding: 16px 12px 80px; }
+    .reviews-header { display: flex; align-items: center; gap: 12px; margin-bottom: 16px; flex-wrap: wrap; }
+    .reviews-header h1 { font-size: 20px; font-weight: 800; color: var(--text); flex: 1; min-width: 200px; }
+
+    /* Search */
+    .review-search { display: flex; gap: 8px; margin-bottom: 16px; }
+    .review-search input {
+      flex: 1; padding: 10px 14px; border-radius: 20px; border: 1px solid var(--border);
+      background: var(--surface2); color: var(--text); font-size: 14px; outline: none;
+    }
+    .review-search input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-bg); }
+
+    /* Department filter tabs */
+    .dept-tabs { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 4px; margin-bottom: 16px; scrollbar-width: none; }
+    .dept-tabs::-webkit-scrollbar { display: none; }
+    .dept-tab {
+      white-space: nowrap; padding: 6px 14px; border-radius: 20px; font-size: 13px;
+      font-weight: 600; cursor: pointer; border: 1px solid var(--border);
+      background: var(--surface2); color: var(--text2); transition: var(--transition);
+    }
+    .dept-tab.active { background: var(--accent); color: #fff; border-color: var(--accent); }
+    .dept-tab:hover:not(.active) { background: var(--surface3); color: var(--text); }
+
+    /* Course cards */
+    .course-card {
+      background: var(--surface2); border-radius: var(--radius-lg); border: 1px solid var(--border);
+      padding: 16px; margin-bottom: 12px; transition: border-color var(--transition);
+    }
+    .course-card:hover { border-color: var(--accent); }
+    .course-top { display: flex; align-items: flex-start; gap: 12px; margin-bottom: 10px; }
+    .course-code { font-size: 18px; font-weight: 800; color: var(--accent); min-width: 80px; }
+    .course-name { font-size: 15px; font-weight: 600; color: var(--text); flex: 1; }
+    .course-prof { font-size: 13px; color: var(--text2); margin-bottom: 8px; }
+
+    /* Star ratings row */
+    .ratings-row { display: flex; gap: 16px; flex-wrap: wrap; margin-bottom: 10px; }
+    .rating-item { display: flex; flex-direction: column; align-items: center; gap: 2px; }
+    .rating-label { font-size: 10px; font-weight: 700; color: var(--text3); text-transform: uppercase; letter-spacing: 0.5px; }
+    .rating-stars { font-size: 14px; color: #f0a030; letter-spacing: 1px; }
+    .rating-value { font-size: 12px; font-weight: 700; color: var(--text); }
+
+    /* Review text */
+    .review-text { font-size: 13px; color: var(--text2); line-height: 1.5; margin-bottom: 8px; }
+    .review-meta { font-size: 11px; color: var(--text3); display: flex; gap: 12px; align-items: center; }
+    .review-count-badge { font-size: 11px; font-weight: 700; background: var(--accent-bg); color: var(--accent); padding: 2px 8px; border-radius: 10px; }
+    .review-helpful { font-size: 12px; color: var(--text3); cursor: pointer; padding: 4px 8px; border-radius: 8px; transition: all .15s; border: none; background: none; }
+    .review-helpful:hover { background: var(--hover); color: var(--text); }
+    .review-helpful.voted { color: var(--accent); }
+
+    /* Aggregate course summary */
+    .course-summary {
+      background: var(--surface3); border-radius: 8px; padding: 12px 16px; margin-bottom: 12px;
+      display: flex; align-items: center; gap: 16px; flex-wrap: wrap;
+    }
+    .summary-avg { font-size: 32px; font-weight: 800; color: var(--accent); }
+    .summary-stars { font-size: 18px; color: #f0a030; }
+    .summary-count { font-size: 12px; color: var(--text3); }
+    .summary-bars { flex: 1; min-width: 150px; }
+    .bar-row { display: flex; align-items: center; gap: 6px; margin-bottom: 2px; }
+    .bar-label { font-size: 11px; color: var(--text3); width: 60px; }
+    .bar-track { flex: 1; height: 6px; background: var(--border); border-radius: 3px; overflow: hidden; }
+    .bar-fill { height: 100%; background: #f0a030; border-radius: 3px; transition: width .3s ease; }
+    .bar-val { font-size: 11px; color: var(--text2); width: 28px; text-align: right; }
+
+    /* Individual review in expanded view */
+    .review-item { border-top: 1px solid var(--border); padding-top: 12px; margin-top: 12px; }
+
+    /* Add review modal */
+    .review-modal-overlay {
+      display: none; position: fixed; inset: 0;
+      background: rgba(0,0,0,.7); z-index: 1000;
+      align-items: center; justify-content: center; padding: 16px;
+    }
+    .review-modal-overlay.open { display: flex; }
+    .review-modal {
+      background: var(--surface2); border-radius: 12px; padding: 20px;
+      width: 100%; max-width: 520px; max-height: 90vh; overflow-y: auto;
+      border: 1px solid var(--border);
+    }
+    .review-modal h2 { font-size: 18px; font-weight: 700; margin-bottom: 16px; color: var(--text); }
+    .review-field { display: flex; flex-direction: column; gap: 5px; margin-bottom: 12px; }
+    .review-field label { font-size: 12px; font-weight: 600; color: var(--text2); }
+    .review-field input, .review-field select, .review-field textarea {
+      padding: 9px 12px; border-radius: 7px; border: 1px solid var(--border);
+      background: var(--surface3); color: var(--text); font-size: 13px; width: 100%;
+      box-sizing: border-box; font-family: inherit;
+    }
+    .review-field textarea { resize: vertical; }
+
+    /* Star picker */
+    .star-picker { display: flex; gap: 4px; }
+    .star-picker span {
+      font-size: 24px; cursor: pointer; transition: transform .1s;
+      color: var(--border2); user-select: none;
+    }
+    .star-picker span.filled { color: #f0a030; }
+    .star-picker span:hover { transform: scale(1.2); }
+
+    .review-modal-actions { display: flex; gap: 8px; justify-content: flex-end; margin-top: 16px; }
+
+    /* Empty state */
+    .reviews-empty { text-align: center; padding: 60px 20px; color: var(--text2); font-size: 14px; }
+
+    @media (max-width: 600px) {
+      .ratings-row { gap: 10px; }
+      .course-top { flex-direction: column; gap: 4px; }
+      .course-summary { flex-direction: column; align-items: flex-start; }
+    }
+  </style>
+</head>
+<body>
+
+<header class="navbar">
+  <a href="/" class="nav-left nav-link">
+    <div class="nav-logo">🏔️</div>
+    <span class="nav-brand">IIT Mandi <strong>Campus</strong></span>
+  </a>
+  <div class="nav-right">
+    <button type="button" class="nav-theme-btn" id="themeToggle" onclick="(function(){var s=localStorage.getItem('theme')||'auto',n=s==='dark'?'light':s==='light'?'auto':'dark';localStorage.setItem('theme',n);var t=n;if(n==='auto'){var h=new Date().getHours();t=(h>=22||h<6)?'dark':'light'}document.documentElement.setAttribute('data-theme',t);document.getElementById('themeToggle').textContent=n==='auto'?'🔄':t==='light'?'🌙':'☀️'})()" aria-label="Toggle theme">🌙</button>
+    <a href="/" class="btn-ghost">← Back</a>
+  </div>
+</header>
+
+<div class="reviews-page">
+  <div class="reviews-header">
+    <h1>📚 Course Reviews</h1>
+    <button class="btn-primary" onclick="openReviewModal()">+ Write Review</button>
+  </div>
+
+  <div class="review-search">
+    <input type="text" id="reviewSearch" placeholder="Search by course code, name, or professor..." oninput="filterReviews()">
+  </div>
+
+  <div class="dept-tabs" id="deptTabs">
+    <div class="dept-tab active" data-dept="all" onclick="filterDept('all', this)">All</div>
+    <div class="dept-tab" data-dept="CS" onclick="filterDept('CS', this)">💻 CS</div>
+    <div class="dept-tab" data-dept="EE" onclick="filterDept('EE', this)">⚡ EE</div>
+    <div class="dept-tab" data-dept="ME" onclick="filterDept('ME', this)">⚙️ ME</div>
+    <div class="dept-tab" data-dept="CE" onclick="filterDept('CE', this)">🏗️ CE</div>
+    <div class="dept-tab" data-dept="MA" onclick="filterDept('MA', this)">📐 MA</div>
+    <div class="dept-tab" data-dept="PH" onclick="filterDept('PH', this)">🔬 PH</div>
+    <div class="dept-tab" data-dept="HS" onclick="filterDept('HS', this)">📖 HS</div>
+    <div class="dept-tab" data-dept="DS" onclick="filterDept('DS', this)">📊 DS</div>
+    <div class="dept-tab" data-dept="BIO" onclick="filterDept('BIO', this)">🧬 BIO</div>
+    <div class="dept-tab" data-dept="other" onclick="filterDept('other', this)">📦 Other</div>
+  </div>
+
+  <div id="reviewsList">
+    <div class="reviews-empty">Loading reviews...</div>
+  </div>
+</div>
+
+<!-- Write Review Modal -->
+<div class="review-modal-overlay" id="reviewModal">
+  <div class="review-modal">
+    <h2>✍️ Write a Course Review</h2>
+
+    <div class="review-field">
+      <label>Course Code *</label>
+      <input id="revCourseCode" type="text" placeholder="e.g. CS302, EE101, MA201" maxlength="10"
+        oninput="this.value=this.value.toUpperCase()">
+    </div>
+
+    <div class="review-field">
+      <label>Course Name *</label>
+      <input id="revCourseName" type="text" placeholder="e.g. Data Structures and Algorithms" maxlength="80">
+    </div>
+
+    <div class="review-field">
+      <label>Professor *</label>
+      <input id="revProfessor" type="text" placeholder="e.g. Dr. Sharma" maxlength="60">
+    </div>
+
+    <div class="review-field">
+      <label>Semester</label>
+      <select id="revSemester">
+        <option value="2025-26 Spring">2025-26 Spring</option>
+        <option value="2025-26 Monsoon" selected>2025-26 Monsoon</option>
+        <option value="2024-25 Spring">2024-25 Spring</option>
+        <option value="2024-25 Monsoon">2024-25 Monsoon</option>
+        <option value="2023-24 Spring">2023-24 Spring</option>
+        <option value="2023-24 Monsoon">2023-24 Monsoon</option>
+        <option value="Older">Older</option>
+      </select>
+    </div>
+
+    <div class="review-field">
+      <label>Difficulty</label>
+      <div class="star-picker" id="starDifficulty" data-rating="0">
+        <span onclick="setStars('starDifficulty',1)">★</span>
+        <span onclick="setStars('starDifficulty',2)">★</span>
+        <span onclick="setStars('starDifficulty',3)">★</span>
+        <span onclick="setStars('starDifficulty',4)">★</span>
+        <span onclick="setStars('starDifficulty',5)">★</span>
+      </div>
+    </div>
+
+    <div class="review-field">
+      <label>Workload</label>
+      <div class="star-picker" id="starWorkload" data-rating="0">
+        <span onclick="setStars('starWorkload',1)">★</span>
+        <span onclick="setStars('starWorkload',2)">★</span>
+        <span onclick="setStars('starWorkload',3)">★</span>
+        <span onclick="setStars('starWorkload',4)">★</span>
+        <span onclick="setStars('starWorkload',5)">★</span>
+      </div>
+    </div>
+
+    <div class="review-field">
+      <label>Teaching Quality</label>
+      <div class="star-picker" id="starTeaching" data-rating="0">
+        <span onclick="setStars('starTeaching',1)">★</span>
+        <span onclick="setStars('starTeaching',2)">★</span>
+        <span onclick="setStars('starTeaching',3)">★</span>
+        <span onclick="setStars('starTeaching',4)">★</span>
+        <span onclick="setStars('starTeaching',5)">★</span>
+      </div>
+    </div>
+
+    <div class="review-field">
+      <label>Overall Rating *</label>
+      <div class="star-picker" id="starOverall" data-rating="0">
+        <span onclick="setStars('starOverall',1)">★</span>
+        <span onclick="setStars('starOverall',2)">★</span>
+        <span onclick="setStars('starOverall',3)">★</span>
+        <span onclick="setStars('starOverall',4)">★</span>
+        <span onclick="setStars('starOverall',5)">★</span>
+      </div>
+    </div>
+
+    <div class="review-field">
+      <label>Your Review * <span style="font-weight:400;color:var(--text3)">(tips, pros, cons)</span></label>
+      <textarea id="revText" rows="4" maxlength="500" placeholder="What should future students know about this course?"></textarea>
+    </div>
+
+    <div class="review-modal-actions">
+      <button class="btn-ghost" onclick="closeReviewModal()">Cancel</button>
+      <button class="btn-primary" id="reviewSubmitBtn" onclick="submitReview()">Submit Review</button>
+    </div>
+  </div>
+</div>
+
+<div id="toastContainer" class="toast-container"></div>
+
+<script type="module" src="reviews.js"></script>
+<script type="module" src="notifications.js"></script>
+</body>
+</html>

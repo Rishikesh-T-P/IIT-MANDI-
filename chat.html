@@ -2,7 +2,6 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8">
-  <meta http-equiv="X-Frame-Options" content="DENY">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
   <title>Messages — IIT Mandi Campus</title>
   <link rel="stylesheet" href="style.css">
@@ -12,6 +11,9 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <link rel="apple-touch-icon" href="icon.svg">
+<script>
+  (function(){var s=localStorage.getItem('theme')||'auto',t=s;if(s==='auto'){var h=new Date().getHours();t=(h>=22||h<6)?'dark':'light'}document.documentElement.setAttribute('data-theme',t);document.addEventListener('DOMContentLoaded',function(){var b=document.getElementById('themeToggle');if(b)b.textContent=s==='auto'?'🔄':t==='light'?'🌙':'☀️'})})();
+</script>
 </head>
 <body class="chat-body">
 
@@ -23,6 +25,7 @@
       <span class="nav-brand">IIT Mandi <strong>Campus</strong></span>
     </a>
     <div class="nav-right">
+      <button type="button" class="nav-theme-btn" id="themeToggle" onclick="(function(){var s=localStorage.getItem('theme')||'auto',n=s==='dark'?'light':s==='light'?'auto':'dark';localStorage.setItem('theme',n);var t=n;if(n==='auto'){var h=new Date().getHours();t=(h>=22||h<6)?'dark':'light'}document.documentElement.setAttribute('data-theme',t);document.getElementById('themeToggle').textContent=n==='auto'?'🔄':t==='light'?'🌙':'☀️'})()" aria-label="Toggle theme">🌙</button>
       <button type="button" class="nav-notif-btn" id="notifToggleBtn" title="Toggle notifications" onclick="window.toggleNotifications && window.toggleNotifications()">🔔</button>
       <a href="/" class="btn-ghost">← Communities</a>
     </div>
@@ -63,6 +66,7 @@
   </div>
 
   <div class="chat-input-bar">
+    <button type="button" class="picker-toggle-btn" id="chatPickerBtn" title="Emoji / GIF">🎭</button>
     <input type="text" id="chatInput" class="chat-input"
       placeholder="Type a message…" maxlength="500"
       onkeydown="if(event.key==='Enter'&&!event.shiftKey){sendMsg();event.preventDefault()}">

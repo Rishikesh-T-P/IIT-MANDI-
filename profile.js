@@ -1,4 +1,4 @@
-import { db, getDeviceId, getMyNickname, setMyNickname, nicknames, showToast, timeAgo, escapeHtml } from "./firebase-config.js";
+import { db, getDeviceId, getMyNickname, setMyNickname, nicknames, showToast, timeAgo, escapeHtml, getStreak } from "./firebase-config.js";
 import { isForbiddenUsername } from "./filter.js";
 import {
   collectionGroup, query, where, getDocs, limit
@@ -6,6 +6,27 @@ import {
 
 const myId = getDeviceId();
 const params = new URLSearchParams(window.location.search);
+
+function computeBadges(posts, comments, karma, streak) {
+  const b = [];
+  if (posts.length >= 1)  b.push({ icon: "🏅", name: "First Post", desc: "Posted for the first time" });
+  if (posts.length >= 10) b.push({ icon: "✍️", name: "Prolific", desc: "10+ posts" });
+  if (posts.length >= 50) b.push({ icon: "📝", name: "Storyteller", desc: "50+ posts" });
+  if (comments.length >= 10) b.push({ icon: "💬", name: "Conversationalist", desc: "10+ comments" });
+  if (comments.length >= 50) b.push({ icon: "🗣️", name: "Debater", desc: "50+ comments" });
+  if (karma >= 50)  b.push({ icon: "⭐", name: "Rising Star", desc: "50+ karma" });
+  if (karma >= 200) b.push({ icon: "👑", name: "Karma King", desc: "200+ karma" });
+  if (streak >= 3)  b.push({ icon: "🔥", name: "On Fire", desc: "3-day streak" });
+  if (streak >= 7)  b.push({ icon: "💎", name: "Streak Master", desc: "7-day streak" });
+  // Night owl: check if any post was created between 12am-5am
+  const nightPosts = posts.filter(p => {
+    if (!p.createdAt) return false;
+    const h = new Date(p.createdAt.seconds * 1000).getHours();
+    return h >= 0 && h < 5;
+  });
+  if (nightPosts.length >= 3) b.push({ icon: "🦉", name: "Night Owl", desc: "3+ posts between midnight and 5am" });
+  return b;
+}
 
 // Support ?id=DEVICE_ID (primary) and ?nick=NICKNAME (legacy fallback)
 const profileId  = params.get("id")   || "";
@@ -64,7 +85,7 @@ async function loadProfile() {
   } catch (err) {
     console.error("Profile load error:", err);
     document.getElementById("profileLoading").innerHTML =
-      `<p style="color:#878a8c">Could not load profile.<br>
+      `<p style="color:var(--text3)">Could not load profile.<br>
        <small style="font-size:11px;opacity:.7">Please try refreshing the page.</small><br>
        <a href="/" class="btn-primary" style="display:inline-block;margin-top:12px">← Go Home</a></p>`;
   }
@@ -82,9 +103,26 @@ function renderProfile(posts, comments) {
   document.getElementById("profileAvatar").textContent = pickAvatar(displayNick);
 
   const totalLikes = visiblePosts.reduce((s, p) => s + (p.likes || 0), 0);
+  const karma = totalLikes + (comments.length * 2);
   document.getElementById("statPosts").textContent    = visiblePosts.length;
   document.getElementById("statComments").textContent = comments.length;
-  document.getElementById("statLikes").textContent    = totalLikes;
+  document.getElementById("statKarma").textContent    = karma;
+
+  if (isOwnProfile) {
+    const streak = getStreak();
+    if (streak > 0) {
+      document.getElementById("streakStat").style.display = "";
+      document.getElementById("statStreak").textContent = streak;
+    }
+  }
+
+  // Compute and display achievement badges
+  const badges = computeBadges(visiblePosts, comments, karma, isOwnProfile ? getStreak() : 0);
+  const badgesEl = document.getElementById("profileBadges");
+  if (badgesEl && badges.length > 0) {
+    badgesEl.style.display = "flex";
+    badgesEl.innerHTML = badges.map(b => `<span class="profile-badge" title="${b.desc}">${b.icon} ${b.name}</span>`).join("");
+  }
 
   if (isOwnProfile) {
     document.getElementById("youBadge").style.display = "inline-flex";
@@ -156,9 +194,41 @@ window.switchProfileTab = function(tab) {
   currentTab = tab;
   document.getElementById("profilePostsSection").style.display    = tab === "posts"    ? "block" : "none";
   document.getElementById("profileCommentsSection").style.display = tab === "comments" ? "block" : "none";
+  document.getElementById("profileSavedSection").style.display    = tab === "saved"    ? "block" : "none";
   document.getElementById("ptab-posts").classList.toggle("active",    tab === "posts");
   document.getElementById("ptab-comments").classList.toggle("active", tab === "comments");
+  document.getElementById("ptab-saved").classList.toggle("active",    tab === "saved");
+  if (tab === "saved") renderSavedPosts();
 };
+
+function renderSavedPosts() {
+  const list = document.getElementById("profileSavedList");
+  if (!list) return;
+  const saved = JSON.parse(localStorage.getItem("savedPosts") || "[]");
+  if (!saved.length) {
+    list.innerHTML = `<div class="empty-state"><span class="empty-state-icon">🔖</span><div class="empty-state-text">No saved posts yet</div></div>`;
+    return;
+  }
+  list.innerHTML = "";
+  saved.sort((a, b) => (b.savedAt || 0) - (a.savedAt || 0));
+  saved.forEach(s => {
+    const card = document.createElement("div");
+    card.className = "profile-post-card";
+    card.style.cursor = "pointer";
+    card.innerHTML = `
+      <div class="profile-post-meta">
+        ${s.flair ? `<span class="post-flair" style="background:var(--accent);font-size:11px;padding:1px 8px">${escapeHtml(s.flair)}</span>` : ""}
+        <span>r/${escapeHtml(s.subSlug || "")}</span>
+        <span>•</span>
+        <span>by ${escapeHtml(s.from || "Anonymous")}</span>
+      </div>
+      <div class="profile-post-text">${escapeHtml(s.message || "")}</div>
+      <div class="profile-post-stats">👍 ${s.likes || 0}</div>
+    `;
+    card.onclick = () => { window.location.href = `r.html?sub=${encodeURIComponent(s.subSlug || "")}&post=${encodeURIComponent(s.postId)}`; };
+    list.appendChild(card);
+  });
+}
 
 /* ── Nickname modal ── */
 window.openNicknameModal = function() {

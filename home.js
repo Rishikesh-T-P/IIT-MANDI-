@@ -1,12 +1,33 @@
-import { db, getDeviceId, getMyNickname, hashPassword, showToast, timeAgo, escapeHtml, setAdminSession, verifyAdminSession, trackEvent, logAdminAction } from "./firebase-config.js";
-import { containsNSFW, isForbiddenUsername, isForbiddenCommunityName } from "./filter.js";
+import { db, getDeviceId, getMyNickname, hashPassword, showToast, timeAgo, escapeHtml, setAdminSession, verifyAdminSession, trackEvent, logAdminAction, loadFilterSetting, loadFeatureToggle } from "./firebase-config.js";
+import { containsNSFWStrict, isForbiddenCommunityName, setFilterEnabled } from "./filter.js";
+
+loadFilterSetting(setFilterEnabled).catch(() => {});
 import {
-  collection, addDoc, getDocs, query, limit, orderBy,
+  collection, addDoc, getDocs, query, limit,
   serverTimestamp, where,
-  doc, updateDoc
+  doc, updateDoc, increment
 } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js";
 
 getDeviceId();
+
+/** Convert Giphy .gif URLs to .webp — 50-80% smaller */
+function gifToWebp(url) {
+  if (url.includes("giphy.com") && url.endsWith(".gif")) return url.slice(0, -4) + ".webp";
+  return url;
+}
+
+function renderPostMessage(message) {
+  if (!message) return "";
+  if (message.startsWith("[GIF]")) {
+    const url = gifToWebp(escapeHtml(message.slice(5)));
+    return `<img class="msg-gif" src="${url}" loading="lazy" alt="GIF" style="max-height:180px;border-radius:8px">`;
+  }
+  if (message.startsWith("[STICKER]")) {
+    const emoji = escapeHtml(message.slice(9));
+    return `<span style="font-size:56px;line-height:1">${emoji}</span>`;
+  }
+  return escapeHtml(message);
+}
 
 /* ── DEFAULT COMMUNITIES (seeded on first load) ── */
 const DEFAULTS = [
@@ -51,9 +72,12 @@ async function seedDefaults() {
 
 /* ── STATE ── */
 let allSubs = [];
+let allPosts = [];          // populated by hot feed or search
+let searchPostsLoaded = false;
 let currentTab = "communities";
 let hotFeedLoaded = false;
 let isAdmin = false;
+let searchDebounce = null;
 
 /* ── INIT ── */
 async function init() {
@@ -73,6 +97,18 @@ async function init() {
   if (profileNick) profileNick.textContent = myNick;
 
   await loadSubsFromCache();
+
+  // Hide feature strips/links if admin disabled them
+  loadFeatureToggle("marketplaceEnabled", true).then(on => {
+    if (!on) {
+      document.getElementById("marketplaceStrip")?.remove();
+    }
+  }).catch(() => {});
+  loadFeatureToggle("reviewsEnabled", true).then(on => {
+    if (!on) {
+      document.getElementById("reviewsStrip")?.remove();
+    }
+  }).catch(() => {});
 }
 
 /* ── LIVE COUNTER ── */
@@ -123,11 +159,138 @@ function applySubs() {
   document.getElementById("communityCount").textContent = `${allSubs.length} communities`;
   if (currentTab === "communities") renderGrid(allSubs);
   else if (currentTab === "joined") renderJoined();
+  else if (currentTab === "trending") renderTrending();
+  showWelcomeBanner();
+  renderDailyPrompt();
+}
+
+/* ── WELCOME BANNER (first visit only) ── */
+function showWelcomeBanner() {
+  if (localStorage.getItem("hasVisited")) return;
+  document.getElementById("welcomeOverlay").style.display = "flex";
+}
+
+window.dismissWelcome = function() {
+  localStorage.setItem("hasVisited", "1");
+  document.getElementById("welcomeOverlay").style.display = "none";
+};
+
+window.welcomeEnableNotifs = async function() {
+  localStorage.setItem("hasVisited", "1");
+  document.getElementById("welcomeOverlay").style.display = "none";
+  // Trigger notification permission via the existing notifications module
+  if ("Notification" in window && Notification.permission === "default") {
+    try {
+      const result = await Notification.requestPermission();
+      if (result === "granted") {
+        showToast("🔔 Notifications enabled! You'll know when someone DMs you.");
+        // Let notifications.js know it's now active
+        window.toggleNotifications?.();
+      }
+    } catch (_) {}
+  } else if (Notification.permission === "granted") {
+    window.toggleNotifications?.();
+    showToast("🔔 Notifications already enabled!");
+  }
+};
+
+/* ── DAILY CAMPUS PROMPT (zero Firebase reads — static rotation) ── */
+const DAILY_PROMPTS = [
+  { q: "What's the most overrated course at IIT Mandi? 🤔", tag: "📚 Academics" },
+  { q: "Best chai/snack spot near campus?", tag: "☕ Campus Life" },
+  { q: "Describe your current semester in one meme 😂", tag: "😂 Memes" },
+  { q: "Drop a shower thought you had today 💭", tag: "💭 Thoughts" },
+  { q: "What would you change about campus food first?", tag: "🍽️ Food" },
+  { q: "Best hidden study spot you've found on campus?", tag: "📖 Study" },
+  { q: "What's your go-to stress relief during exams?", tag: "😤 Exams" },
+  { q: "Rate your hostel WiFi out of 10 📡", tag: "📡 Campus" },
+  { q: "Unpopular opinion time — share yours 🔥", tag: "🔥 Hot Take" },
+  { q: "What skill do you wish IIT Mandi taught you?", tag: "🎓 Education" },
+  { q: "Best movie/show you watched this semester?", tag: "🎬 Entertainment" },
+  { q: "Most legendary procrastination tactic you've used?", tag: "😅 Real Talk" },
+  { q: "One facility you'd add to campus if you could?", tag: "🏗️ Campus" },
+  { q: "Most memorable thing a professor has said?", tag: "👨‍🏫 Professors" },
+  { q: "What's your weirdest lab experience?", tag: "🔬 Lab" },
+  { q: "Midnight snack of choice during assignment season?", tag: "🌙 Night Owl" },
+  { q: "Best thing about studying at IIT Mandi? ❤️", tag: "❤️ IIT Mandi" },
+  { q: "What song describes your academic life right now?", tag: "🎵 Music" },
+  { q: "Strangest thing you've ever seen happen on campus?", tag: "👀 Campus Stories" },
+  { q: "Advice you'd give your first-year self?", tag: "🎓 Advice" },
+  { q: "Current mood in exactly 3 emojis:", tag: "😊 Mood Check" },
+  { q: "That assignment you submitted at 11:59 PM — what was it?", tag: "😰 Deadlines" },
+  { q: "Something you miss from home?", tag: "🏠 Homesick" },
+  { q: "Drop a favourite memory from campus so far 💫", tag: "💫 Memories" },
+  { q: "Your biggest red flag as a student — confess 🚩", tag: "🚩 Confessions" },
+  { q: "Best shortcut or campus hack you've discovered?", tag: "🗺️ Hacks" },
+  { q: "Exam sleep plan vs reality — tell us 😴", tag: "😴 Sleep" },
+  { q: "If IIT Mandi had a mascot, what would it be?", tag: "🦁 Fun" },
+  { q: "One thing you wish you knew before joining IIT Mandi?", tag: "💡 Tips" },
+  { q: "Most unhinged thing you've done to pass a subject?", tag: "😂 Confessions" },
+];
+
+function renderDailyPrompt() {
+  const el = document.getElementById("dailyPromptCard");
+  if (!el || !allSubs.length) return;
+  const dayIndex = Math.floor(Date.now() / 86400000) % DAILY_PROMPTS.length;
+  // Show only once per day — skip if user already dismissed today
+  if (localStorage.getItem("prompt_dismissed") === String(dayIndex)) return;
+  const p = DAILY_PROMPTS[dayIndex];
+  // Always link to r/general; fall back to memes/confessions if general doesn't exist
+  const target = allSubs.find(s => s.slug === "general")
+              || allSubs.find(s => s.slug === "memes")
+              || allSubs.find(s => s.slug === "confessions")
+              || allSubs[0];
+  el.innerHTML = `
+    <button class="daily-prompt-dismiss" onclick="dismissDailyPrompt(${dayIndex})" title="Dismiss">✕</button>
+    <div class="daily-prompt-tag">${p.tag} · Today's Prompt</div>
+    <div class="daily-prompt-q">${escapeHtml(p.q)}</div>
+    <a class="daily-prompt-btn" href="r.html?sub=${encodeURIComponent(target.slug)}">✍️ Post Your Answer in r/${escapeHtml(target.name)} →</a>
+  `;
+  el.style.display = "block";
+}
+
+window.dismissDailyPrompt = function(dayIndex) {
+  localStorage.setItem("prompt_dismissed", String(dayIndex));
+  document.getElementById("dailyPromptCard").style.display = "none";
+};
+
+/* ── SURPRISE ME ── */
+window.surpriseMe = function() {
+  if (!allSubs.length) return;
+  const s = allSubs[Math.floor(Math.random() * allSubs.length)];
+  window.location.href = `r.html?sub=${encodeURIComponent(s.slug)}`;
+};
+
+/* ── TRENDING TAB ── */
+function renderTrending() {
+  const list = document.getElementById("trendingList");
+  if (!list) return;
+  const top5 = allSubs.slice(0, 5); // already sorted by memberCount desc
+  if (top5.length === 0) {
+    list.innerHTML = `<div class="empty-state"><span class="empty-state-icon">🌱</span><div class="empty-state-text">No communities yet</div><button class="btn-primary" onclick="document.getElementById('createModal')?.classList.add('open')">Create a community</button></div>`;
+    return;
+  }
+  list.innerHTML = "";
+  top5.forEach((s, i) => {
+    const item = document.createElement("a");
+    item.className = "trending-item";
+    item.href = `r.html?sub=${s.slug}`;
+    item.innerHTML = `
+      <span class="trending-rank ${i < 3 ? "top" : ""}">${i + 1}</span>
+      <span class="trending-icon">${s.icon}</span>
+      <span class="trending-info">
+        <div class="trending-name">r/${escapeHtml(s.name)}</div>
+        <div class="trending-members">${(s.memberCount || 0).toLocaleString()} members</div>
+      </span>
+      <span class="trending-arrow">›</span>
+    `;
+    list.appendChild(item);
+  });
 }
 
 /* ── HOT FEED CACHE ── */
 const HOT_CACHE_KEY = "iitmandi_hot_v1";
-const HOT_CACHE_TTL = 5 * 60 * 1000; // 5 minutes
+const HOT_CACHE_TTL = 2 * 60 * 1000; // 2 minutes
 
 /* ── TABS ── */
 window.switchTab = function(tab) {
@@ -136,11 +299,13 @@ window.switchTab = function(tab) {
   document.getElementById(`tab-${tab}`)?.classList.add("active");
 
   document.getElementById("communitiesSection").style.display = tab === "communities" ? "block" : "none";
-  document.getElementById("hotSection").style.display      = tab === "hot"          ? "block" : "none";
-  document.getElementById("joinedSection").style.display   = tab === "joined"       ? "block" : "none";
+  document.getElementById("hotSection").style.display         = tab === "hot"         ? "block" : "none";
+  document.getElementById("trendingSection").style.display    = tab === "trending"    ? "block" : "none";
+  document.getElementById("joinedSection").style.display      = tab === "joined"      ? "block" : "none";
 
   if (tab === "hot" && !hotFeedLoaded) loadHotFeed();
   if (tab === "joined") renderJoined();
+  if (tab === "trending") renderTrending();
 };
 
 /* ── HOT POSTS CROSS-COMMUNITY ── */
@@ -173,25 +338,44 @@ async function loadHotFeed() {
     const posts = [];
     await Promise.all(allSubs.map(async (sub) => {
       try {
-        const snap = await getDocs(query(
-          collection(db, "subreddits", sub.id, "posts"),
-          orderBy("createdAt", "desc"),
-          limit(8)
-        ));
+        const snap = await getDocs(collection(db, "subreddits", sub.id, "posts"));
         snap.forEach(d => {
           const data = d.data();
-          if (!data.message || data.message === "[Removed by moderator]") return;
+          if ((!data.message && !data.imageUrl) || data.message === "[Removed by moderator]") return;
           posts.push({ ...data, id: d.id, subName: sub.name, subSlug: sub.slug, subColor: sub.color, subIcon: sub.icon });
         });
       } catch (_) {}
     }));
 
+    // Store all posts for global search
+    allPosts = posts;
+    searchPostsLoaded = true;
+
+    /** Extract seconds from any createdAt format (Timestamp, Date string, number) */
+    function getSeconds(p) {
+      const c = p.createdAt;
+      if (!c) return 0;
+      if (c.seconds) return c.seconds;                       // Firestore Timestamp
+      if (c.toDate) return c.toDate().getTime() / 1000;      // Timestamp .toDate()
+      if (typeof c === "number") return c > 1e12 ? c / 1000 : c; // ms or seconds
+      if (typeof c === "string") { const d = new Date(c); return isNaN(d) ? 0 : d.getTime() / 1000; }
+      return 0;
+    }
+
     function hotScore(p) {
-      const age = (Date.now() / 1000) - (p.createdAt?.seconds || Date.now() / 1000);
+      const age = (Date.now() / 1000) - (getSeconds(p) || Date.now() / 1000);
       return (p.likes || 0) * 3 - age / 3600;
     }
+    // Per-community diversity cap: max 4 posts per community so no single
+    // community monopolises the feed (ensures confessions etc. always get slots)
     posts.sort((a, b) => hotScore(b) - hotScore(a));
-    const top = posts.slice(0, 30);
+    const seen = {};
+    const top = [];
+    for (const p of posts) {
+      seen[p.subSlug] = (seen[p.subSlug] || 0) + 1;
+      if (seen[p.subSlug] <= 4) top.push(p);
+      if (top.length >= 30) break;
+    }
 
     if (top.length === 0) {
       feed.innerHTML = `<div class="empty-state">No posts yet — be the first to post in any community!</div>`;
@@ -200,9 +384,11 @@ async function loadHotFeed() {
 
     feed.innerHTML = "";
     top.forEach(p => {
+      const url = `r.html?sub=${encodeURIComponent(p.subSlug)}&post=${encodeURIComponent(p.id)}`;
       const card = document.createElement("div");
       card.className = "post-card hot-post-card";
-      card.onclick = () => window.location.href = `r.html?sub=${p.subSlug}`;
+      // Use data-href so the URL survives innerHTML serialization to sessionStorage cache
+      card.dataset.href = url;
       card.innerHTML = `
         <div class="vote-col">
           <span class="vote-score-lg">${p.likes || 0}</span>
@@ -215,11 +401,15 @@ async function loadHotFeed() {
             <span class="post-author">${escapeHtml(p.from || 'Anonymous')}</span>
             <span>• ${timeAgo(p.createdAt)}</span>
           </div>
-          <div class="post-text hot-post-text">${escapeHtml(p.message || '')}</div>
+          <div class="post-text hot-post-text">${renderPostMessage(p.message || '')}</div>
+          ${p.imageUrl ? `<img class="hot-post-thumb" src="${escapeHtml(p.imageUrl)}" loading="lazy" alt="post image">` : ""}
         </div>
       `;
       feed.appendChild(card);
     });
+
+    // Trending keywords — extract from top posts
+    extractTrendingKeywords(top);
 
     // Cache rendered HTML for 5 minutes
     try {
@@ -232,6 +422,12 @@ async function loadHotFeed() {
     hotFeedLoaded = false;
   }
 }
+
+// Delegated click handler for hot feed — works after both fresh render and cache restore
+document.getElementById("hotFeed").addEventListener("click", e => {
+  const card = e.target.closest("[data-href]");
+  if (card) window.location.href = card.dataset.href;
+});
 
 /* ── JOINED TAB ── */
 function renderJoined() {
@@ -336,17 +532,24 @@ window.deleteCommunity = async function(e, subId, subName) {
 function renderGridInto(grid, subs) {
   grid.innerHTML = "";
   if (subs.length === 0) {
-    grid.innerHTML = `<div class="empty-state">No communities found.</div>`;
+    grid.innerHTML = `<div class="empty-state"><span class="empty-state-icon">🔍</span><div class="empty-state-text">No communities found</div></div>`;
     return;
   }
   const joined = JSON.parse(localStorage.getItem("joinedSubs") || "[]");
   subs.forEach(s => {
     const isJoined = joined.includes(s.id);
+    // New-posts indicator: show red dot if community has a post newer than last visit
+    const lastVisitKey = `lastVisit_${s.slug}`;
+    const lastVisit = parseInt(localStorage.getItem(lastVisitKey) || "0");
+    const lastPostMs = s.lastPostAt ? (s.lastPostAt.seconds || s.lastPostAt._seconds || 0) * 1000 : 0;
+    const hasNew = lastPostMs > lastVisit && lastVisit > 0;
+
     const card = document.createElement("div");
     card.className = "community-card";
     card.innerHTML = `
       <div class="community-card-banner" style="background:${s.color}">
         <span class="community-card-icon">${s.icon}</span>
+        ${hasNew ? `<span class="new-posts-dot" title="New posts!"></span>` : ""}
         ${isAdmin ? `<button class="admin-delete-btn" onclick="deleteCommunity(event,'${s.id}','${s.name}')" title="Delete community">🗑</button>` : ""}
       </div>
       <div class="community-card-body">
@@ -360,7 +563,8 @@ function renderGridInto(grid, subs) {
       </div>
     `;
     card.addEventListener("click", e => {
-      if (!e.target.classList.contains("join-btn")) {
+      if (!e.target.classList.contains("join-btn") && !e.target.classList.contains("admin-delete-btn")) {
+        localStorage.setItem(lastVisitKey, Date.now().toString());
         window.location.href = `r.html?sub=${s.slug}`;
       }
     });
@@ -377,20 +581,174 @@ window.toggleJoin = function(e, subId, btn) {
     btn.textContent = "Joined";
     btn.classList.add("joined");
     showToast("Community joined! ⭐");
+    updateDoc(doc(db, "subreddits", subId), { memberCount: increment(1) }).catch(() => {});
   } else {
     joined.splice(idx, 1);
     btn.textContent = "Join";
     btn.classList.remove("joined");
+    updateDoc(doc(db, "subreddits", subId), { memberCount: increment(-1) }).catch(() => {});
   }
   localStorage.setItem("joinedSubs", JSON.stringify(joined));
+  sessionStorage.removeItem("iitmandi_subs_v1");
 };
 
+function handleSearchInput(q) {
+  clearTimeout(searchDebounce);
+  if (!q) {
+    exitGlobalSearch();
+    return;
+  }
+  if (q.length < 3) {
+    exitGlobalSearch();
+    renderGrid(allSubs);
+    return;
+  }
+  searchDebounce = setTimeout(() => runGlobalSearch(q), 250);
+}
+
+// Sync desktop and mobile search inputs
+function syncSearchInputs(sourceId, value) {
+  const other = sourceId === "communitySearch" ? "mobileSearch" : "communitySearch";
+  const el = document.getElementById(other);
+  if (el) el.value = value;
+}
+
 document.addEventListener("input", e => {
-  if (e.target.id === "communitySearch") renderGrid(allSubs);
+  if (e.target.id !== "communitySearch" && e.target.id !== "mobileSearch") return;
+  const q = e.target.value.trim().toLowerCase();
+  syncSearchInputs(e.target.id, e.target.value);
+  handleSearchInput(q);
 });
 
+/* ── GLOBAL SEARCH ── */
+async function loadPostsForSearch() {
+  if (searchPostsLoaded) return;
+  // Fetch recent posts from all communities (same as hot feed)
+  const posts = [];
+  await Promise.all(allSubs.map(async (sub) => {
+    try {
+      const snap = await getDocs(collection(db, "subreddits", sub.id, "posts"));
+      snap.forEach(d => {
+        const data = d.data();
+        if ((!data.message && !data.imageUrl) || data.message === "[Removed by moderator]") return;
+        posts.push({ ...data, id: d.id, subName: sub.name, subSlug: sub.slug, subColor: sub.color, subIcon: sub.icon });
+      });
+    } catch (_) {}
+  }));
+  allPosts = posts;
+  searchPostsLoaded = true;
+}
+
+async function runGlobalSearch(q) {
+  // Show search results section, hide everything else
+  const sections = ["communitiesSection","hotSection","trendingSection","joinedSection"];
+  sections.forEach(id => { const el = document.getElementById(id); if (el) el.style.display = "none"; });
+  document.querySelector(".home-tabs")?.classList.add("search-active");
+  const searchSection = document.getElementById("searchResultsSection");
+  searchSection.style.display = "block";
+
+  // 1. Match communities
+  const matchedSubs = allSubs.filter(s =>
+    s.name.toLowerCase().includes(q) || s.description.toLowerCase().includes(q)
+  );
+
+  // 2. Match posts (load if needed)
+  const commsEl = document.getElementById("searchMatchedCommunities");
+  const postsEl = document.getElementById("searchMatchedPosts");
+  const titleEl = document.getElementById("searchResultsTitle");
+
+  // Render community matches immediately
+  if (matchedSubs.length > 0) {
+    commsEl.innerHTML = `<div class="search-sub-heading">Communities (${matchedSubs.length})</div>`;
+    const grid = document.createElement("div");
+    grid.className = "community-grid";
+    commsEl.appendChild(grid);
+    renderGridInto(grid, matchedSubs);
+  } else {
+    commsEl.innerHTML = "";
+  }
+
+  // Show loading for posts while we fetch
+  if (!searchPostsLoaded) {
+    postsEl.innerHTML = `<div class="search-sub-heading">Posts</div><div class="search-no-results">Searching posts…</div>`;
+  }
+
+  await loadPostsForSearch();
+
+  // Filter posts by query
+  const matchedPosts = allPosts.filter(p => {
+    const msg = (p.message || "").toLowerCase();
+    const from = (p.from || "").toLowerCase();
+    const flair = (p.flair || "").toLowerCase();
+    return msg.includes(q) || from.includes(q) || flair.includes(q);
+  }).slice(0, 20);
+
+  // Render post matches
+  if (matchedPosts.length > 0) {
+    postsEl.innerHTML = `<div class="search-sub-heading">Posts (${matchedPosts.length})</div>`;
+    matchedPosts.forEach(p => {
+      const card = document.createElement("div");
+      card.className = "search-post-card";
+      card.onclick = () => { window.location.href = `r.html?sub=${encodeURIComponent(p.subSlug)}&post=${encodeURIComponent(p.id)}`; };
+      card.innerHTML = `
+        <div class="search-post-score">⬆ ${p.likes || 0}</div>
+        <div>
+          <div class="search-post-meta">
+            <span class="post-sub-tag" style="background:${escapeHtml(p.subColor || '#555')};font-size:11px;padding:1px 8px">${escapeHtml(p.subIcon || '')} r/${escapeHtml(p.subName || '')}</span>
+            <span>${escapeHtml(p.from || 'Anonymous')}</span>
+            <span>· ${timeAgo(p.createdAt)}</span>
+          </div>
+          <div class="search-post-text">${escapeHtml(p.message || '')}</div>
+        </div>
+      `;
+      postsEl.appendChild(card);
+    });
+  } else {
+    postsEl.innerHTML = `<div class="search-sub-heading">Posts</div><div class="search-no-results">No posts matching "${escapeHtml(q)}"</div>`;
+  }
+
+  const total = matchedSubs.length + matchedPosts.length;
+  titleEl.textContent = `🔍 ${total} result${total !== 1 ? "s" : ""} for "${q}"`;
+}
+
+function exitGlobalSearch() {
+  const searchSection = document.getElementById("searchResultsSection");
+  if (searchSection) searchSection.style.display = "none";
+  document.querySelector(".home-tabs")?.classList.remove("search-active");
+  // Restore the active tab
+  const sections = { communities: "communitiesSection", hot: "hotSection", trending: "trendingSection", joined: "joinedSection" };
+  Object.entries(sections).forEach(([tab, id]) => {
+    const el = document.getElementById(id);
+    if (el) el.style.display = tab === currentTab ? "block" : "none";
+  });
+}
+
+window.clearGlobalSearch = function() {
+  ["communitySearch", "mobileSearch"].forEach(id => {
+    const el = document.getElementById(id);
+    if (el) el.value = "";
+  });
+  exitGlobalSearch();
+  renderGrid(allSubs);
+};
+
 /* ── CREATE COMMUNITY MODAL ── */
-const PRESET_ICONS = ["🏔️","📚","⚽","🎨","🎮","🍕","🎉","😂","💌","😤","🔍","💼","🎵","🏋️","🎭","🌿","🎬","🧪","🏠","💻","📷","🎲","🚀","🌟","🎓","♟️","🏊","🎯","🧠","🤝"];
+const PRESET_ICONS = [
+  // Campus & Academics
+  "🏔️","📚","🎓","🧪","💻","🔬","📐","📝","🏫","📖","🧮","🔭","📊","🗂️","✏️",
+  // Sports & Fitness
+  "⚽","🏀","🏏","🏸","🎾","🏋️","🏊","🚴","🧘","⛷️","🏓","🥋","🎯","🏃","🏐",
+  // Arts & Entertainment
+  "🎨","🎮","🎬","🎵","🎭","🎤","📷","🎸","🎹","🎻","🎪","🎧","📸","🖌️","🎼",
+  // Food & Social
+  "🍕","🍜","☕","🍔","🎂","🍿","🥘","🍦","🫖","🧁",
+  // Tech & Science
+  "🚀","🤖","⚡","🔧","🧬","💡","🖥️","📱","🌐","⚙️",
+  // Nature & Vibes
+  "🌿","🌸","🌊","🔥","🌙","☀️","🌈","🍂","❄️","🌻",
+  // Expression & Fun
+  "😂","💌","😤","🤝","💬","🎲","🎉","💡","🌟","👻","💪","🦋","🐾","💎","♟️"
+];
 const PRESET_COLORS = ["#7b0000","#0055cc","#006400","#7700bb","#003080","#b84800","#990077","#8a6000","#aa0044","#660000","#005555","#003388","#005500","#4d0099","#993300"];
 
 let selectedIcon = "🏔️";
@@ -449,7 +807,8 @@ window.createCommunity = async function() {
     showToast("Mod password must be at least 6 characters.", "error");
     return;
   }
-  if (containsNSFW(name) || containsNSFW(desc)) {
+  // Community name, description, and rules always enforce NSFW filter
+  if (containsNSFWStrict(name) || containsNSFWStrict(desc)) {
     showToast("⚠️ Community name or description contains inappropriate language.", "error");
     return;
   }
@@ -460,7 +819,7 @@ window.createCommunity = async function() {
     return;
   }
   for (const r of [r1, r2, r3].filter(Boolean)) {
-    if (containsNSFW(r)) {
+    if (containsNSFWStrict(r)) {
       showToast("⚠️ A community rule contains inappropriate language.", "error");
       return;
     }
@@ -526,5 +885,79 @@ window.copyModPassword = function() {
     document.getElementById("copyPwBtn").textContent = "✅ Copied";
   });
 };
+
+/* ── TRENDING KEYWORDS ── */
+const STOP_WORDS = new Set(["the","a","an","is","are","was","were","be","been","being","in","on","at","to","for","of","with","by","from","and","or","but","not","no","it","its","this","that","these","those","i","me","my","we","our","you","your","he","she","they","them","their","has","have","had","do","does","did","will","would","can","could","should","may","might","so","if","than","too","very","just","about","what","how","who","when","where","why","which","there","here","out","up","all","also","into","over","after","before","more","some","any","each","new","like","get","got","make","go","going","know","see","want","look","first","now","only","then","back","even","think","much","really","because","right","still","own","need","said","say","well","come","take","way","been","many","most","between","both","through","during","while","which"]);
+
+function extractTrendingKeywords(posts) {
+  const container = document.getElementById("trendingKeywords");
+  if (!container) return;
+  const freq = {};
+  posts.forEach(p => {
+    const words = (p.message || "").toLowerCase().replace(/[^a-z0-9\s]/g, "").split(/\s+/);
+    words.forEach(w => {
+      if (w.length >= 4 && !STOP_WORDS.has(w)) freq[w] = (freq[w] || 0) + 1;
+    });
+  });
+  const top = Object.entries(freq).sort((a, b) => b[1] - a[1]).slice(0, 5).filter(e => e[1] >= 2);
+  if (top.length === 0) return;
+  container.style.display = "flex";
+  container.innerHTML = `<span class="trending-label">Trending:</span> ` +
+    top.map(([w]) => `<button type="button" class="trending-tag" onclick="document.getElementById('communitySearch')&&(document.getElementById('communitySearch').value='${escapeHtml(w)}');document.getElementById('communitySearch')?.dispatchEvent(new Event('input'))">${escapeHtml(w)}</button>`).join("");
+}
+
+/* ── KEYBOARD SHORTCUTS (home page) ── */
+document.addEventListener("keydown", e => {
+  // Ignore when typing in an input/textarea or modal is open
+  const tag = document.activeElement?.tagName;
+  if (tag === "INPUT" || tag === "TEXTAREA") {
+    // Escape in search input clears search
+    if (e.key === "Escape" && (document.activeElement.id === "communitySearch" || document.activeElement.id === "mobileSearch")) {
+      e.preventDefault();
+      window.clearGlobalSearch();
+      document.activeElement.blur();
+    }
+    return;
+  }
+  if (document.querySelector(".modal-overlay[style*='flex']")) return;
+
+  switch (e.key) {
+    case "/":       // Focus search (pick visible input)
+      e.preventDefault();
+      (document.getElementById("mobileSearch")?.offsetParent
+        ? document.getElementById("mobileSearch")
+        : document.getElementById("communitySearch"))?.focus();
+      break;
+    case "n":       // New community
+      e.preventDefault();
+      window.openCreateModal();
+      break;
+    case "1":       // Switch tabs
+      e.preventDefault();
+      window.switchTab("communities");
+      break;
+    case "2":
+      e.preventDefault();
+      window.switchTab("hot");
+      break;
+    case "3":
+      e.preventDefault();
+      window.switchTab("trending");
+      break;
+    case "4":
+      e.preventDefault();
+      window.switchTab("joined");
+      break;
+    case "r":       // Surprise me (random)
+      e.preventDefault();
+      window.surpriseMe();
+      break;
+    case "Escape":  // Clear search if active
+      if (document.getElementById("searchResultsSection")?.style.display !== "none") {
+        window.clearGlobalSearch();
+      }
+      break;
+  }
+});
 
 init();

@@ -1,5 +1,29 @@
-import { db, getDeviceId, escapeHtml, timeAgo, showToast, trackEvent } from "./firebase-config.js";
-import { containsNSFW } from "./filter.js";
+import { db, getDeviceId, escapeHtml, timeAgo, showToast, trackEvent, loadFilterSetting, checkDailyLimit } from "./firebase-config.js";
+import { containsNSFW, setFilterEnabled } from "./filter.js";
+
+loadFilterSetting(setFilterEnabled).catch(() => {});
+import { openPicker } from "./picker.js";
+
+/** Convert Giphy .gif URLs to .webp — 50-80% smaller */
+function gifToWebp(url) {
+  if (url.includes("giphy.com") && url.endsWith(".gif")) return url.slice(0, -4) + ".webp";
+  return url;
+}
+
+/** Render message text: GIF/sticker prefix → rendered element, plain text → escaped */
+function renderMsgContent(text) {
+  if (typeof text === "string") {
+    if (text.startsWith("[GIF]")) {
+      const url = gifToWebp(escapeHtml(text.slice(5)));
+      return `<img class="msg-gif" src="${url}" loading="lazy" alt="GIF">`;
+    }
+    if (text.startsWith("[STICKER]")) {
+      const emoji = escapeHtml(text.slice(9));
+      return `<span class="msg-sticker">${emoji}</span>`;
+    }
+  }
+  return escapeHtml(text || "");
+}
 import {
   collection, addDoc, query, where, onSnapshot,
   serverTimestamp, orderBy, getDocs, writeBatch, doc, limit
@@ -57,6 +81,25 @@ function initChat() {
   document.getElementById("recipientProfileLink").href   =
     `profile.html?id=${encodeURIComponent(toId)}&nick=${encodeURIComponent(toNick)}`;
 
+  // Wire emoji/GIF picker to chat input
+  const chatInput = document.getElementById("chatInput");
+  const pickerBtn = document.getElementById("chatPickerBtn");
+  if (pickerBtn && chatInput) {
+    pickerBtn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      openPicker(chatInput, (val) => {
+        if (val.startsWith("[GIF]")) {
+          // Send GIF immediately
+          chatInput.value = val;
+          window.sendMsg();
+        } else {
+          chatInput.value += val;
+          chatInput.focus();
+        }
+      });
+    });
+  }
+
   const chatId = getChatId(myId, toId);
 
   // Try with orderBy first; fall back to client-side sort if no index
@@ -83,7 +126,14 @@ function initChat() {
     }
   );
 
-  document.getElementById("chatInput").focus();
+  const chatIn = document.getElementById("chatInput");
+  chatIn.focus();
+  chatIn.addEventListener("keydown", (e) => {
+    if (e.key === "Enter" && !e.shiftKey) {
+      e.preventDefault();
+      window.sendMsg();
+    }
+  });
 }
 
 let renderedIds = new Set();
@@ -110,13 +160,14 @@ function renderMessages(docs) {
     renderedIds.add(d.id);
 
     const msg   = d.data();
+    if (msg.deleted) { renderedIds.add(d.id); return; } // skip cleansed messages
     const isMine = msg.senderId === myId;
     const wrap  = document.createElement("div");
     wrap.className = `msg-bubble-wrap ${isMine ? "mine" : "theirs"}`;
     wrap.dataset.msgid = d.id;
     wrap.innerHTML = `
       <div class="msg-bubble ${isMine ? "mine" : "theirs"}">
-        <div class="msg-text">${escapeHtml(msg.message || "")}</div>
+        <div class="msg-text">${renderMsgContent(msg.message)}</div>
         <div class="msg-time">${timeAgo(msg.createdAt)}${isMine ? (msg.read ? " ✓✓" : " ✓") : ""}</div>
       </div>`;
     list.appendChild(wrap);
@@ -149,12 +200,14 @@ window.sendMsg = async function() {
     showToast("⏳ Slow down! Wait a moment before sending again.", "error");
     return;
   }
+  if (!checkDailyLimit("message")) return;
 
   const input = document.getElementById("chatInput");
   const text  = input.value.trim();
   if (!text) return;
 
-  if (containsNSFW(text)) {
+  // GIFs are safe (URL only); only check NSFW on plain text messages
+  if (!text.startsWith("[GIF]") && containsNSFW(text)) {
     showToast("⚠️ Message contains inappropriate language. Keep it respectful!", "error");
     return;
   }
@@ -287,7 +340,7 @@ async function initInbox() {
 
   } catch (err) {
     document.getElementById("inboxLoading").innerHTML =
-      `<p style="color:#878a8c">Could not load messages.<br>
+      `<p style="color:var(--text3)">Could not load messages.<br>
        <a href="/" class="btn-primary" style="display:inline-block;margin-top:12px">← Go Home</a></p>`;
   }
 }

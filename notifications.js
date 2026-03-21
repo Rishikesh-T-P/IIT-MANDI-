@@ -10,14 +10,15 @@
 import { db, getDeviceId } from "./firebase-config.js";
 import {
   collection, collectionGroup, query, where, onSnapshot, Timestamp,
-  doc, getDoc
+  doc, getDoc, orderBy
 } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js";
 
 const myId = getDeviceId();
 
 // Seen notification IDs — prevent re-notifying on reload
-const shownDmIds   = new Set(JSON.parse(localStorage.getItem("notif_shown")      || "[]"));
-const shownPostIds = new Set(JSON.parse(localStorage.getItem("notif_post_shown")  || "[]"));
+const shownDmIds      = new Set(JSON.parse(localStorage.getItem("notif_shown")         || "[]"));
+const shownPostIds    = new Set(JSON.parse(localStorage.getItem("notif_post_shown")    || "[]"));
+const shownCommentIds = new Set(JSON.parse(localStorage.getItem("notif_comment_shown") || "[]"));
 
 /* ── SWIGGY-STYLE COPY ─────────────────────────────────────────────── */
 
@@ -92,8 +93,9 @@ function updateBellUI() {
 /* ── NOTIFICATION TOGGLE (called from HTML onclick) ────────────────── */
 
 let listenersStarted = false;
-let _dmUnsub   = null;
-let _postUnsub = null;
+let _dmUnsub      = null;
+let _postUnsub    = null;
+let _commentUnsub = null;
 
 window.toggleNotifications = async function() {
   if (!("Notification" in window)) {
@@ -126,8 +128,8 @@ window.toggleNotifications = async function() {
     // Turn ON — permission already granted, just re-enable
     localStorage.setItem("notif_enabled", "1");
     updateBellUI();
-    if (!listenersStarted) { listenersStarted = true; _dmUnsub = setupMessageListener(); _postUnsub = setupPostListener(); }
-    showNotifToast("🔔 Notifications turned on! You'll get alerts for new messages and posts.", true);
+    if (!listenersStarted) { listenersStarted = true; _dmUnsub = setupMessageListener(); _postUnsub = setupPostListener(); _commentUnsub = setupCommentListener(); }
+    showNotifToast("🔔 Notifications turned on! You'll get alerts for new messages, posts and comments.", true);
     return;
   }
 
@@ -137,8 +139,8 @@ window.toggleNotifications = async function() {
     if (result === "granted") {
       localStorage.setItem("notif_enabled", "1");
       localStorage.removeItem("notif_asked"); // clear so future prompts can show again
-      if (!listenersStarted) { listenersStarted = true; _dmUnsub = setupMessageListener(); _postUnsub = setupPostListener(); }
-      showNotifToast("🔔 Done! You'll now get notified for new messages and community posts.", true);
+      if (!listenersStarted) { listenersStarted = true; _dmUnsub = setupMessageListener(); _postUnsub = setupPostListener(); _commentUnsub = setupCommentListener(); }
+      showNotifToast("🔔 Done! You'll now get notified for new messages, posts and comments.", true);
     } else if (result === "denied") {
       showNotifToast("🔕 Notifications blocked. You can enable them from browser settings → 🔒 lock icon.", false, 5000);
     } else {
@@ -184,7 +186,19 @@ function fireWithSW(title, opts) {
 
 /* ── DM NOTIFICATION ───────────────────────────────────────────────── */
 
+/** Suppress notification if user is actively reading this chat */
+function isActivelyChattingWith(senderId) {
+  if (!senderId) return false;
+  try {
+    const path = window.location.pathname;
+    if (!path.endsWith("/chat.html") && !path.endsWith("/chat")) return false;
+    const chatTo = new URLSearchParams(window.location.search).get("to");
+    return chatTo === senderId && !document.hidden;
+  } catch (_) { return false; }
+}
+
 function fireDmNotification(msg, docId) {
+  if (isActivelyChattingWith(msg.senderId)) return;
   const sender  = msg.senderNick || "Someone";
   const preview = (msg.message   || "").slice(0, 100);
   const url     = `/chat.html?to=${encodeURIComponent(msg.senderId || "")}&nick=${encodeURIComponent(sender)}`;
@@ -223,8 +237,63 @@ function firePostNotification(data, docId) {
 
 /* ── PERSIST SEEN IDS ──────────────────────────────────────────────── */
 
-function saveDmIds()   { try { localStorage.setItem("notif_shown",      JSON.stringify([...shownDmIds].slice(-100)));   } catch (_) {} }
-function savePostIds() { try { localStorage.setItem("notif_post_shown", JSON.stringify([...shownPostIds].slice(-50))); } catch (_) {} }
+function saveDmIds()      { try { localStorage.setItem("notif_shown",         JSON.stringify([...shownDmIds].slice(-100)));      } catch (_) {} }
+function savePostIds()    { try { localStorage.setItem("notif_post_shown",    JSON.stringify([...shownPostIds].slice(-50)));     } catch (_) {} }
+function saveCommentIds() { try { localStorage.setItem("notif_comment_shown", JSON.stringify([...shownCommentIds].slice(-100))); } catch (_) {} }
+
+/* ── COMMENT NOTIFICATION ──────────────────────────────────────────── */
+
+const COMMENT_TITLES = [
+  "💬 someone replied to your post!",
+  "🔔 your post just got a new comment",
+  "👀 someone responded in your thread",
+  "✉️ new reply on your post",
+  "🗣️ your post is getting traction!",
+];
+
+function fireCommentNotification(data) {
+  const nick    = data.commenterNick || "Someone";
+  const preview = data.preview || "tap to view";
+  const url     = `/r.html?sub=${encodeURIComponent(data.subredditSlug)}&post=${encodeURIComponent(data.postId)}`;
+  fireWithSW(`${nick} — ${pick(COMMENT_TITLES)}`, {
+    body:     preview,
+    icon:     "/icon.svg",
+    badge:    "/icon.svg",
+    tag:      "comment-" + data.postId,
+    renotify: true,
+    vibrate:  [100, 50, 100],
+    data:     { url },
+  });
+}
+
+function setupCommentListener() {
+  if (!myId) return null;
+  const startAt = Timestamp.fromDate(new Date());
+  let isFirst = true;
+
+  return onSnapshot(
+    query(
+      collection(db, "notifications", myId, "items"),
+      where("createdAt", ">", startAt)
+    ),
+    snap => {
+      if (isFirst) {
+        isFirst = false;
+        snap.forEach(d => shownCommentIds.add(d.id));
+        saveCommentIds();
+        return;
+      }
+      snap.docChanges().forEach(change => {
+        if (change.type !== "added") return;
+        if (shownCommentIds.has(change.doc.id)) return;
+        shownCommentIds.add(change.doc.id);
+        saveCommentIds();
+        fireCommentNotification(change.doc.data());
+      });
+    },
+    () => {}
+  );
+}
 
 /* ── DM LISTENER ───────────────────────────────────────────────────── */
 
@@ -338,33 +407,26 @@ async function initNotifications() {
       if (perm === "granted") {
         localStorage.setItem("notif_enabled", "1");
         listenersStarted = true;
-        _dmUnsub   = setupMessageListener();
-        _postUnsub = setupPostListener();
+        _dmUnsub      = setupMessageListener();
+        _postUnsub    = setupPostListener();
+        _commentUnsub = setupCommentListener();
       }
     } catch (_) {}
     updateBellUI();
   } else if (Notification.permission === "granted" && enabled) {
     listenersStarted = true;
-    _dmUnsub   = setupMessageListener();
-    _postUnsub = setupPostListener();
+    _dmUnsub      = setupMessageListener();
+    _postUnsub    = setupPostListener();
+    _commentUnsub = setupCommentListener();
   }
   // If granted but user turned off (notif_enabled="0") — don't start listeners
 
   // Always check for admin broadcasts (regardless of notif permission)
   checkBroadcast();
 
-  // Pause listeners when tab is hidden; resume when visible — saves Firebase reads
-  document.addEventListener("visibilitychange", () => {
-    if (!listenersStarted) return;
-    const notifEnabled = localStorage.getItem("notif_enabled") !== "0";
-    if (document.hidden) {
-      _dmUnsub?.();   _dmUnsub   = null;
-      _postUnsub?.(); _postUnsub = null;
-    } else if (notifEnabled) {
-      if (!_dmUnsub)   _dmUnsub   = setupMessageListener();
-      if (!_postUnsub) _postUnsub = setupPostListener();
-    }
-  });
+  // NOTE: listeners are kept alive when the tab is backgrounded so that
+  // notifications can fire while the user is in another app. Idle onSnapshot
+  // listeners consume zero Firestore reads (shared WebSocket, no polling).
 }
 
 /* ── ADMIN BROADCAST CHECK ─────────────────────────────────────────── */
@@ -388,9 +450,10 @@ async function checkBroadcast() {
 
     if (ts <= lastSeen) return; // already seen this broadcast
 
-    const BROADCAST_TTL = 12 * 60 * 60; // 12 hours in seconds
     const nowSecs = Math.floor(Date.now() / 1000);
-    if (nowSecs - ts > BROADCAST_TTL) return; // broadcast has expired — don't show to new users
+    // Use admin-set expiresAt if present; fall back to 12-hour default
+    const expiresAt = data.expiresAt || (ts + 12 * 60 * 60);
+    if (nowSecs > expiresAt) return; // broadcast has expired — don't show
 
     localStorage.setItem("lastBroadcastTs", String(ts));
 

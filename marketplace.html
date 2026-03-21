@@ -2,7 +2,6 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8">
-  <meta http-equiv="X-Frame-Options" content="DENY">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
   <title>Marketplace — IIT Mandi Campus</title>
   <link rel="stylesheet" href="style.css">
@@ -10,6 +9,9 @@
   <meta name="theme-color" content="#111318">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
+<script>
+  (function(){var s=localStorage.getItem('theme')||'auto',t=s;if(s==='auto'){var h=new Date().getHours();t=(h>=22||h<6)?'dark':'light'}document.documentElement.setAttribute('data-theme',t);document.addEventListener('DOMContentLoaded',function(){var b=document.getElementById('themeToggle');if(b)b.textContent=s==='auto'?'🔄':t==='light'?'🌙':'☀️'})})();
+</script>
   <style>
     /* ── MARKETPLACE STYLES ── */
     .market-page { max-width: 900px; margin: 0 auto; padding: 16px 12px 80px; }
@@ -117,6 +119,7 @@
     <span class="nav-brand">IIT Mandi <strong>Campus</strong></span>
   </a>
   <div class="nav-right">
+    <button type="button" class="nav-theme-btn" id="themeToggle" onclick="(function(){var s=localStorage.getItem('theme')||'auto',n=s==='dark'?'light':s==='light'?'auto':'dark';localStorage.setItem('theme',n);var t=n;if(n==='auto'){var h=new Date().getHours();t=(h>=22||h<6)?'dark':'light'}document.documentElement.setAttribute('data-theme',t);document.getElementById('themeToggle').textContent=n==='auto'?'🔄':t==='light'?'🌙':'☀️'})()" aria-label="Toggle theme">🌙</button>
     <a href="/" class="btn-ghost">← Back</a>
   </div>
 </header>
@@ -185,6 +188,16 @@
       <label>Description <span id="descCharHint" class="char-hint">0 / 300</span></label>
       <textarea id="itemDesc" rows="3" maxlength="300" placeholder="Describe the item, any wear, pickup location, etc."
         oninput="document.getElementById('descCharHint').textContent=this.value.length+' / 300'"></textarea>
+    </div>
+
+    <div class="market-field">
+      <label>Photo <span class="char-hint">(optional — helps items sell faster)</span></label>
+      <input type="file" id="marketImgPicker" accept="image/*" style="display:none" onchange="previewMarketImage(this)">
+      <div id="marketImgPreviewWrap" style="display:none;margin-bottom:8px;display:flex;align-items:center;gap:8px">
+        <img id="marketImgPreview" style="max-height:110px;border-radius:8px;max-width:180px;object-fit:contain">
+        <button type="button" onclick="removeMarketImage()" style="font-size:12px;background:none;border:1px solid var(--border);border-radius:6px;padding:4px 8px;cursor:pointer;color:var(--text2)">✕ Remove</button>
+      </div>
+      <button type="button" class="btn-ghost full-width" onclick="document.getElementById('marketImgPicker').click()">📷 Add Photo</button>
     </div>
 
     <div class="market-modal-actions">

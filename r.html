@@ -2,7 +2,6 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8">
-  <meta http-equiv="X-Frame-Options" content="DENY">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>r/ — IIT Mandi Campus</title>
   <link rel="stylesheet" href="style.css">
@@ -13,6 +12,9 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="IIT Mandi">
   <link rel="apple-touch-icon" href="icon.svg">
+<script>
+  (function(){var s=localStorage.getItem('theme')||'auto',t=s;if(s==='auto'){var h=new Date().getHours();t=(h>=22||h<6)?'dark':'light'}document.documentElement.setAttribute('data-theme',t);document.addEventListener('DOMContentLoaded',function(){var b=document.getElementById('themeToggle');if(b)b.textContent=s==='auto'?'🔄':t==='light'?'🌙':'☀️'})})();
+</script>
 </head>
 <body>
 
@@ -25,10 +27,11 @@
   <span class="nav-divider">›</span>
   <span class="nav-sub-label" id="navSubLabel">r/…</span>
   <div class="nav-right">
-    <button type="button" class="nav-msg-btn" id="navMsgBtn" onclick="window.location.href='chat.html'" title="Messages">
+    <button type="button" class="nav-theme-btn" id="themeToggle" onclick="(function(){var s=localStorage.getItem('theme')||'auto',n=s==='dark'?'light':s==='light'?'auto':'dark';localStorage.setItem('theme',n);var t=n;if(n==='auto'){var h=new Date().getHours();t=(h>=22||h<6)?'dark':'light'}document.documentElement.setAttribute('data-theme',t);document.getElementById('themeToggle').textContent=n==='auto'?'🔄':t==='light'?'🌙':'☀️'})()" aria-label="Toggle theme">🌙</button>
+    <button type="button" class="nav-msg-btn" id="navMsgBtn" onclick="window.location.href='chat.html'" title="Messages" aria-label="Messages">
       💬 <span class="msg-badge" id="msgBadge" style="display:none">0</span>
     </button>
-    <button type="button" class="nav-notif-btn" id="notifToggleBtn" title="Toggle notifications" onclick="window.toggleNotifications && window.toggleNotifications()">🔔</button>
+    <button type="button" class="nav-notif-btn" id="notifToggleBtn" title="Toggle notifications" aria-label="Toggle notifications" onclick="window.toggleNotifications && window.toggleNotifications()">🔔</button>
     <button class="nav-nickname" id="navNicknameBtn" onclick="openNicknameModal()" title="Edit nickname">
       👤 <span id="navNickname" class="nav-nick-text">…</span> <span class="nav-nick-edit">✏️</span>
     </button>
@@ -37,7 +40,7 @@
 </header>
 
 <!-- LOADING STATE -->
-<div id="loadingState" style="text-align:center;padding:60px 20px;font-size:16px;color:#878a8c">
+<div id="loadingState" style="text-align:center;padding:60px 20px;font-size:16px;color:var(--text3)">
   Loading community…
 </div>
 
@@ -104,6 +107,12 @@
           onclick="document.getElementById('postSearchInput').value=''; updateSearch(''); this.style.display='none'">✕</button>
       </div>
 
+      <!-- Flair filter bar -->
+      <div id="flairFilterBar" class="flair-filter-bar" style="display:none">
+        Filtering by: <span id="flairFilterLabel" class="flair-filter-tag"></span>
+        <button class="btn-ghost flair-filter-clear" onclick="clearFlairFilter()">✕ Clear</button>
+      </div>
+
       <!-- New posts banner -->
       <div id="newPostsBanner" class="new-posts-banner" style="display:none" onclick="dismissNewPostsBanner()"></div>
 
@@ -112,12 +121,21 @@
         <div class="post-form-header">Create a Post</div>
         <div class="post-form-body">
           <input type="text" id="flairInput" placeholder="Flair" class="form-input">
+          <div class="flair-chips" id="flairChips"></div>
           <textarea id="messageInput" maxlength="400" placeholder="Share something with the community… (be respectful)" class="form-textarea" oninput="updateCharCount(this)"></textarea>
+          <span class="paste-hint">Tip: Paste an image from clipboard (Ctrl+V)</span>
+          <input type="file" id="imgPicker" accept="image/*" style="display:none" onchange="previewPostImage(this)">
+          <div id="imgPreviewWrap" class="img-preview-wrap" style="display:none">
+            <img id="imgPreview" style="max-height:120px;border-radius:8px;max-width:200px;object-fit:contain">
+            <button type="button" class="btn-ghost" style="font-size:11px" onclick="removePostImage()">✕ Remove</button>
+          </div>
           <div class="form-footer">
             <span class="char-counter" id="charCounter">0 / 400</span>
-            <div style="display:flex;gap:8px;flex-wrap:wrap">
+            <div class="form-actions">
               <button class="btn-ghost" onclick="document.getElementById('postForm').style.display='none'">Cancel</button>
+              <button class="btn-ghost" type="button" id="postFormPickerBtn">🎭 GIF</button>
               <button class="btn-ghost" type="button" onclick="openPollModal()">📊 Poll</button>
+              <button class="btn-ghost" type="button" onclick="document.getElementById('imgPicker').click()">📷 Photo</button>
               <button class="btn-primary" onclick="addPost()">Post</button>
             </div>
           </div>
@@ -184,13 +202,38 @@
       <span class="modal-close" onclick="closeNicknameModal()">✕</span>
     </div>
     <div class="modal-body" style="gap:12px">
-      <p style="font-size:13px;color:#878a8c">Your nickname is anonymous and shared across all communities.</p>
+      <p style="font-size:13px;color:var(--text3)">Your nickname is anonymous and shared across all communities.</p>
       <input id="nicknameModalInput" class="form-input" maxlength="30" placeholder="Enter nickname…">
       <button class="btn-ghost full-width" onclick="randomizeNickname()">🎲 Random Nickname</button>
     </div>
     <div class="modal-footer">
       <button class="btn-ghost" onclick="closeNicknameModal()">Cancel</button>
       <button class="btn-primary" onclick="saveNickname()">Save</button>
+    </div>
+  </div>
+</div>
+
+<!-- IMAGE LIGHTBOX -->
+<div id="imgLightbox" class="img-lightbox" style="display:none" onclick="document.getElementById('imgLightbox').style.display='none'">
+  <img id="imgLightboxImg" class="img-lightbox-img" alt="full image">
+  <span class="img-lightbox-close">✕</span>
+</div>
+
+<!-- CROP PHOTO MODAL -->
+<div class="modal-overlay" id="cropModal" style="display:none">
+  <div class="modal" style="max-width:580px;padding:0" onclick="event.stopPropagation()">
+    <div class="modal-header" style="padding:12px 16px">
+      <h2>✂️ Crop Photo</h2>
+      <span class="modal-close" onclick="closeCropModal()">✕</span>
+    </div>
+    <div class="crop-canvas-wrap">
+      <canvas id="cropCanvas" class="crop-canvas"></canvas>
+    </div>
+    <p style="font-size:12px;color:var(--text3);text-align:center;padding:6px 16px 0;margin:0">Drag to crop • drag corners to resize</p>
+    <div class="modal-footer">
+      <button class="btn-ghost" onclick="closeCropModal()">Cancel</button>
+      <button class="btn-ghost" onclick="resetCrop()">↺ Reset</button>
+      <button class="btn-primary" onclick="confirmCrop()">✓ Use Photo</button>
     </div>
   </div>
 </div>

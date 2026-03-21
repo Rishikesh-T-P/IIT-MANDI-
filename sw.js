@@ -1,11 +1,26 @@
-const CACHE = "iitmandi-v5";
+const CACHE = "iitmandi-v16";
 const PRECACHE = [
   "/index.html",
   "/r.html",
   "/profile.html",
   "/chat.html",
+  "/marketplace.html",
+  "/admin.html",
+  "/reviews.html",
+  "/404.html",
   "/style.css",
-  "/filter.js"
+  "/filter.js",
+  "/home.js",
+  "/subreddit.js",
+  "/chat.js",
+  "/profile.js",
+  "/marketplace.js",
+  "/reviews.js",
+  "/admin.js",
+  "/notifications.js",
+  "/firebase-config.js",
+  "/upload.js",
+  "/picker.js"
 ];
 
 self.addEventListener("install", e => {

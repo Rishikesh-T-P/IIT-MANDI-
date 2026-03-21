@@ -514,7 +514,17 @@ export function containsProhibitedListing(text) {
  * Returns true if text contains NSFW/bad-word content.
  * Checks English, Hindi-Roman, and Hindi Devanagari.
  */
-export function containsNSFW(text) {
+/* ── GLOBAL FILTER TOGGLE ────────────────────────────────────────────────────
+   Admin can disable the filter site-wide via Firestore settings/global.
+   Each page calls loadFilterSetting() on init; result cached 5 min in localStorage.
+── */
+let _filterEnabled = true; // default on
+
+export function setFilterEnabled(val) {
+  _filterEnabled = Boolean(val);
+}
+
+function _containsNSFWCore(text) {
   if (!text) return false;
   const norm = normalize(text);
   if (BAD_PATTERN.test(norm)) { BAD_PATTERN.lastIndex = 0; return true; }
@@ -526,6 +536,19 @@ export function containsNSFW(text) {
     }
   }
   return false;
+}
+
+export function containsNSFW(text) {
+  if (!_filterEnabled) return false; // admin has disabled the filter globally
+  return _containsNSFWCore(text);
+}
+
+/**
+ * Always checks for NSFW regardless of the global admin filter toggle.
+ * Use for features that must always be clean: GIF search, marketplace listings.
+ */
+export function containsNSFWStrict(text) {
+  return _containsNSFWCore(text);
 }
 
 /**
@@ -554,8 +577,8 @@ export function isForbiddenUsername(name) {
   for (const pat of FORBIDDEN_USERNAME_PATTERNS) {
     if (pat.test(n)) return true;
   }
-  // Also check if it contains NSFW
-  if (containsNSFW(n)) return true;
+  // Always enforce NSFW check on usernames regardless of global filter toggle
+  if (_containsNSFWCore(n)) return true;
   return false;
 }
 
@@ -590,6 +613,7 @@ export function isForbiddenCommunityName(name) {
   for (const pat of FORBIDDEN_USERNAME_PATTERNS) {
     if (pat.test(name.trim())) return true;
   }
-  if (containsNSFW(name)) return true;
+  // Always enforce NSFW check on community names regardless of global filter toggle
+  if (_containsNSFWCore(name)) return true;
   return false;
 }

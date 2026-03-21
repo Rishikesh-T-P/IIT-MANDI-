@@ -1,5 +1,5 @@
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js";
-import { getFirestore, doc, setDoc, addDoc, collection, increment, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js";
+import { getFirestore, doc, setDoc, addDoc, collection, increment, serverTimestamp, getDoc } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js";
 
 const firebaseConfig = {
   apiKey: "AIzaSyDoo47VhkVWorwUD1v-7oNej2MgWOivMck",
@@ -10,7 +10,7 @@ const firebaseConfig = {
   appId: "1:523586914153:web:636cd435f9cb80aeae5ff8"
 };
 
-const app = initializeApp(firebaseConfig);
+export const app = initializeApp(firebaseConfig);
 export const db = getFirestore(app);
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -197,6 +197,50 @@ export function clearAuthSessions() {
   }
 }
 
+/* ── CLIENT-SIDE DAILY RATE LIMITS ─────────────────────────────────── */
+const DAILY_LIMITS = { post: 20, comment: 50, message: 100, listing: 5, review: 10 };
+
+/**
+ * Returns true if the action is allowed, false if the daily cap is hit.
+ * Uses localStorage counters keyed by {action}_{YYYY-MM-DD}.
+ */
+export function checkDailyLimit(action) {
+  const max = DAILY_LIMITS[action];
+  if (!max) return true; // unknown action → allow
+  const today = new Date().toISOString().slice(0, 10);
+  const key = `dlimit_${action}_${today}`;
+  const count = parseInt(localStorage.getItem(key) || "0", 10);
+  if (count >= max) {
+    showToast(`Daily limit reached (${max} ${action}s/day). Try again tomorrow.`, "error");
+    return false;
+  }
+  localStorage.setItem(key, (count + 1).toString());
+  return true;
+}
+
+/* ── VISIT STREAK ──────────────────────────────────────────────────── */
+export function updateStreak() {
+  const today = new Date().toISOString().slice(0, 10);
+  const lastDate = localStorage.getItem("streakLastDate") || "";
+  let count = parseInt(localStorage.getItem("streakCount") || "0", 10);
+
+  if (lastDate === today) return count; // already counted today
+
+  const yesterday = new Date(Date.now() - 86400000).toISOString().slice(0, 10);
+  if (lastDate === yesterday) {
+    count += 1;
+  } else {
+    count = 1; // streak broken or first visit
+  }
+  localStorage.setItem("streakLastDate", today);
+  localStorage.setItem("streakCount", count.toString());
+  return count;
+}
+
+export function getStreak() {
+  return parseInt(localStorage.getItem("streakCount") || "0", 10);
+}
+
 /* ── ANALYTICS (fire-and-forget — never blocks UI) ─────────────────── */
 
 function todayKey() {
@@ -234,20 +278,30 @@ export async function trackEvent(type) {
  * action: "block_user" | "delete_post" | "delete_comment" | "delete_community"
  */
 export async function logAdminAction(action, targetId, targetNickname) {
-  const token = sessionStorage.getItem("adminToken") || sessionStorage.getItem("modToken") || "";
+  let token = sessionStorage.getItem("adminToken") || "";
+  if (!token) {
+    // Try mod tokens (stored per-community as modToken_slug)
+    for (const key of Object.keys(sessionStorage)) {
+      if (key.startsWith("modToken_") && sessionStorage.getItem(key)?.length === 64) {
+        token = sessionStorage.getItem(key);
+        break;
+      }
+    }
+  }
   try {
     await addDoc(collection(db, "adminLogs"), {
       action,
       targetId: String(targetId || ""),
       targetNickname: String(targetNickname || ""),
-      adminToken: token.slice(0, 8), // first 8 chars only — enough for audit, not re-auth
+      adminToken: token,
       timestamp: serverTimestamp()
     });
   } catch (_) { /* silently ignored */ }
 }
 
-// Kick off daily visit tracking immediately (once per day, non-blocking)
+// Kick off daily visit tracking and streak update (once per day, non-blocking)
 trackVisit().catch(() => {});
+updateStreak();
 
 export function showToast(message, type = "success") {
   let container = document.getElementById("toastContainer");
@@ -266,4 +320,55 @@ export function showToast(message, type = "success") {
     toast.classList.remove("show");
     setTimeout(() => toast.remove(), 400);
   }, 3000);
+}
+
+/* ── GLOBAL FILTER SETTING ───────────────────────────────────────────────────
+   Reads settings/global from Firestore once per session (cached 5 min).
+   Call this at the top of each page that uses containsNSFW().
+── */
+const FILTER_SETTING_KEY = "iitmandi_filter_v1";
+const FILTER_SETTING_TTL = 5 * 60 * 1000; // 5 minutes
+
+export async function loadFilterSetting(setFilterEnabledFn) {
+  try {
+    const raw = localStorage.getItem(FILTER_SETTING_KEY);
+    if (raw) {
+      const { ts, enabled } = JSON.parse(raw);
+      if (Date.now() - ts < FILTER_SETTING_TTL) {
+        setFilterEnabledFn(enabled);
+        return;
+      }
+    }
+  } catch (_) {}
+
+  try {
+    const snap = await getDoc(doc(db, "settings", "global"));
+    const enabled = snap.exists() ? (snap.data().filterEnabled ?? true) : true;
+    localStorage.setItem(FILTER_SETTING_KEY, JSON.stringify({ ts: Date.now(), enabled }));
+    setFilterEnabledFn(enabled);
+  } catch (_) {
+    // On error default to filter ON (safe fallback)
+    setFilterEnabledFn(true);
+  }
+}
+
+/* ── FEATURE TOGGLE SETTINGS (marketplace, reviews) ── */
+export async function loadFeatureToggle(featureKey, defaultVal = true) {
+  const cacheKey = `iitmandi_${featureKey}_v1`;
+  try {
+    const raw = localStorage.getItem(cacheKey);
+    if (raw) {
+      const { ts, enabled } = JSON.parse(raw);
+      if (Date.now() - ts < FILTER_SETTING_TTL) return enabled;
+    }
+  } catch (_) {}
+
+  try {
+    const snap = await getDoc(doc(db, "settings", "global"));
+    const enabled = snap.exists() ? (snap.data()[featureKey] ?? defaultVal) : defaultVal;
+    localStorage.setItem(cacheKey, JSON.stringify({ ts: Date.now(), enabled }));
+    return enabled;
+  } catch (_) {
+    return defaultVal;
+  }
 }

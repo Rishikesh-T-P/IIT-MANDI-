@@ -405,16 +405,23 @@ const ALL_BAD_WORDS = [
 // We do Devanagari/script separately (exact substring match, no normalization needed)
 const HI_DEVA_SET = new Set(HI_DEVA_WORDS.map(w => w.trim()));
 
-// Short words (≤3 chars) that could cause false positives get word boundaries;
-// longer phrases and multi-word entries do not need them.
-const SHORT_WORDS = new Set(["mf","bc","mc","fag","cum","tit","ass","fap","kys","cp","nai","nai","pori","poda","podi","kundi","oth"]);
+// Words that need \b word boundaries to avoid false positives inside innocent
+// words (e.g. "rape" in "bootstrapped", "anal" in "analysis", "cum" in "document",
+// "ho" in "phoenix", "tit" in "title", "nude" in "denude", "fag" in "fagged-out").
+const BOUNDARY_WORDS = new Set([
+  "mf","bc","mc","fag","cum","tit","ass","fap","kys","cp",
+  "nai","pori","poda","podi","kundi","oth",
+  "rape","raped","raping","rapist",
+  "anal","nude","nudes","sex","ho","hoe",
+  "dick","cock","oral","boner","woody",
+]);
 
 const BAD_PATTERN = new RegExp(
   ALL_BAD_WORDS.map(w => {
     const n = escRe(normalize(w));
     // Multi-word phrases: no boundary needed (spaces already act as anchors after normalize strips them)
-    // Short single tokens: wrap in \b to avoid substring matches inside innocent words
-    return (SHORT_WORDS.has(w) ? `\\b${n}\\b` : n);
+    // Words prone to false-positive substring matches: wrap in \b
+    return (BOUNDARY_WORDS.has(w) ? `\\b${n}\\b` : n);
   }).join("|"),
   "gi"
 );

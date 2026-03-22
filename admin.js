@@ -548,10 +548,7 @@ window.sendBroadcast = async function() {
 
   if (!title) { alert("Please enter a title."); return; }
   if (!msg)   { alert("Please enter a message."); return; }
-  if (containsNSFWStrict(title) || containsNSFWStrict(msg)) {
-    alert("⚠️ Broadcast contains inappropriate language. Please revise.");
-    return;
-  }
+  // Admin broadcasts are not filtered — the admin is trusted
 
   const btn = document.getElementById("broadcastSendBtn");
   btn.disabled = true;

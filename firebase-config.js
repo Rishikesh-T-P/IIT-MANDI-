@@ -198,7 +198,7 @@ export function clearAuthSessions() {
 }
 
 /* ── CLIENT-SIDE DAILY RATE LIMITS ─────────────────────────────────── */
-const DAILY_LIMITS = { post: 20, comment: 50, message: 100, listing: 5, review: 10 };
+const DAILY_LIMITS = { post: 20, comment: 50, message: 100, listing: 5, review: 10, randomChat: 30, meetup: 5 };
 
 /**
  * Returns true if the action is allowed, false if the daily cap is hit.
@@ -311,9 +311,23 @@ export function showToast(message, type = "success") {
     container.className = "toast-container";
     document.body.appendChild(container);
   }
+  const icons = { success: "\u2705", error: "\u274C", info: "\u2139\uFE0F" };
   const toast = document.createElement("div");
   toast.className = `toast toast-${type}`;
-  toast.textContent = message;
+
+  const iconSpan = document.createElement("span");
+  iconSpan.className = "toast-icon";
+  iconSpan.textContent = icons[type] || icons.info;
+
+  const msgSpan = document.createElement("span");
+  msgSpan.textContent = message;
+
+  const progress = document.createElement("div");
+  progress.className = "toast-progress";
+
+  toast.appendChild(iconSpan);
+  toast.appendChild(msgSpan);
+  toast.appendChild(progress);
   container.appendChild(toast);
   requestAnimationFrame(() => setTimeout(() => toast.classList.add("show"), 10));
   setTimeout(() => {

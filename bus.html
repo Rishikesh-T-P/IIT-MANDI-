@@ -1,0 +1,353 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Bus Tracker — IIT Mandi Campus</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&display=swap">
+  <link rel="stylesheet" href="style.css">
+  <link rel="manifest" href="manifest.json">
+  <meta name="theme-color" content="#111318">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+<script>
+  (function(){var s=localStorage.getItem('theme')||'auto',t=s;if(s==='auto'){var h=new Date().getHours();t=(h>=22||h<6)?'dark':'light'}else if(s==='oled'){t='oled'}document.documentElement.setAttribute('data-theme',t);var ac=localStorage.getItem('iitmandi_accent');if(ac){var ds=document.documentElement.style;ds.setProperty('--accent',ac);var a2=localStorage.getItem('iitmandi_accent2');if(a2)ds.setProperty('--accent2',a2);var ab=localStorage.getItem('iitmandi_accent_bg');if(ab)ds.setProperty('--accent-bg',ab)};document.addEventListener('DOMContentLoaded',function(){var b=document.getElementById('themeToggle');if(b)b.textContent=s==='auto'?'🔄':s==='oled'?'⚫':t==='light'?'🌙':'☀️'})})();
+</script>
+  <style>
+    /* ── BUS TRACKER STYLES ── */
+    .bus-page { max-width: 760px; margin: 0 auto; padding: 16px 12px 80px; }
+    .bus-header { display: flex; align-items: center; gap: 12px; margin-bottom: 16px; }
+    .bus-header h1 { font-size: 20px; font-weight: 800; color: var(--text); flex: 1; }
+
+    /* Tabs */
+    .bus-tabs { display: flex; gap: 0; margin-bottom: 16px; border-radius: 12px; overflow: hidden; border: 1px solid var(--border); }
+    .bus-tab {
+      flex: 1; padding: 10px 8px; text-align: center; font-size: 13px; font-weight: 700;
+      cursor: pointer; background: var(--surface2); color: var(--text2);
+      border: none; transition: all .15s; white-space: nowrap;
+    }
+    .bus-tab.active { background: var(--accent); color: #fff; }
+    .bus-tab:not(.active):hover { background: var(--surface3); color: var(--text); }
+
+    /* Today label */
+    .bus-today {
+      font-size: 12px; color: var(--text2); text-align: center; margin-bottom: 14px;
+      padding: 6px 12px; background: var(--surface2); border-radius: 8px;
+      border: 1px solid var(--border);
+    }
+    .bus-today strong { color: var(--text); }
+
+    /* Location selector */
+    .bus-location {
+      display: flex; gap: 6px; margin-bottom: 16px; flex-wrap: wrap; justify-content: center;
+    }
+    .loc-btn {
+      padding: 7px 16px; border-radius: 20px; font-size: 13px; font-weight: 600;
+      cursor: pointer; border: 1px solid var(--border);
+      background: var(--surface2); color: var(--text2); transition: all .15s;
+    }
+    .loc-btn.active { background: var(--accent); color: #fff; border-color: var(--accent); }
+    .loc-btn:not(.active):hover { background: var(--surface3); color: var(--text); }
+
+    /* Next bus cards */
+    .next-bus-list { display: flex; flex-direction: column; gap: 10px; }
+    .bus-card {
+      background: var(--surface2); border-radius: var(--radius-lg); border: 1px solid var(--border);
+      padding: 14px 16px; transition: border-color .15s;
+    }
+    .bus-card:hover { border-color: var(--accent); }
+    .bus-card-top { display: flex; align-items: center; gap: 10px; margin-bottom: 6px; }
+    .bus-eta {
+      font-size: 14px; font-weight: 800; padding: 3px 10px; border-radius: 20px;
+      white-space: nowrap;
+    }
+    .bus-eta.soon { background: #46d16022; color: #46d160; }
+    .bus-eta.medium { background: #f0a03022; color: #f0a030; }
+    .bus-eta.far { background: #ff444422; color: #ff4444; }
+    .bus-eta.gone { background: var(--surface3); color: var(--text3); }
+    .bus-name { font-size: 15px; font-weight: 700; color: var(--text); }
+    .bus-time { font-size: 13px; color: var(--text2); margin-left: auto; font-weight: 600; }
+    .bus-route { font-size: 12px; color: var(--text3); }
+    .bus-arrives { font-size: 11px; color: var(--text3); margin-top: 2px; }
+    .bus-card-next {
+      border-color: var(--accent); background: var(--accent-bg);
+      box-shadow: 0 0 0 1px var(--accent), 0 4px 16px rgba(0,0,0,.08);
+    }
+    .bus-countdown {
+      font-size: 13px; font-weight: 800; color: var(--accent); margin-top: 6px;
+      font-variant-numeric: tabular-nums; letter-spacing: 0.5px;
+    }
+    .bus-countdown.departing { color: #46d160; animation: busPulse 1s infinite; }
+    .bus-card-empty {
+      text-align: center; padding: 40px 20px; color: var(--text2); font-size: 14px;
+      background: var(--surface2); border-radius: var(--radius-lg); border: 1px solid var(--border);
+    }
+
+    /* Schedule table */
+    .sched-filters { display: flex; gap: 6px; margin-bottom: 12px; flex-wrap: wrap; }
+    .sched-filter {
+      padding: 5px 12px; border-radius: 16px; font-size: 12px; font-weight: 600;
+      cursor: pointer; border: 1px solid var(--border);
+      background: var(--surface2); color: var(--text2); transition: all .15s;
+    }
+    .sched-filter.active { background: var(--accent); color: #fff; border-color: var(--accent); }
+
+    .sched-table { width: 100%; border-collapse: collapse; }
+    .sched-table th {
+      font-size: 11px; font-weight: 700; color: var(--text3); text-transform: uppercase;
+      letter-spacing: 0.5px; padding: 8px 10px; text-align: left;
+      border-bottom: 2px solid var(--border); position: sticky; top: 0;
+      background: var(--bg);
+    }
+    .sched-table td {
+      padding: 10px; font-size: 13px; color: var(--text);
+      border-bottom: 1px solid var(--border);
+    }
+    .sched-table tr.past td { opacity: 0.4; }
+    .sched-table tr.current td {
+      background: var(--accent-bg); font-weight: 700;
+    }
+    .sched-table tr.current td:first-child {
+      position: relative; padding-left: 20px;
+    }
+    .sched-table tr.current td:first-child::before {
+      content: ""; position: absolute; left: 6px; top: 50%; transform: translateY(-50%);
+      width: 8px; height: 8px; border-radius: 50%; background: var(--accent);
+      animation: busPulse 1.5s infinite;
+    }
+    @keyframes busPulse { 0%,100% { opacity: 1; } 50% { opacity: 0.3; } }
+
+    .sched-route-tag {
+      font-size: 10px; font-weight: 700; padding: 2px 7px; border-radius: 10px;
+      display: inline-block;
+    }
+    .sched-route-tag.s2n { background: #46d16022; color: #46d160; }
+    .sched-route-tag.n2s { background: #0079d322; color: #0079d3; }
+    .sched-route-tag.mandi { background: #f0a03022; color: #f0a030; }
+    .sched-route-tag.hrtc { background: #ff444422; color: #ff4444; }
+
+    .sched-scroll { max-height: 60vh; overflow-y: auto; border-radius: 10px; border: 1px solid var(--border); }
+    @media (max-width: 600px) { .sched-scroll { max-height: 65vh; } }
+
+    /* Live tracking */
+    .live-section { display: flex; flex-direction: column; gap: 14px; }
+    .live-header {
+      display: flex; align-items: center; gap: 10px; padding: 10px 14px;
+      background: var(--surface2); border-radius: 10px; border: 1px solid var(--border);
+    }
+    .live-dot {
+      width: 10px; height: 10px; border-radius: 50%; background: #ff4444;
+      animation: busPulse 1.5s infinite;
+    }
+    .live-label { font-size: 13px; font-weight: 700; color: #ff4444; }
+    .live-contributors { font-size: 12px; color: var(--text3); margin-left: auto; }
+
+    /* Route bar visualization */
+    .route-viz {
+      background: var(--surface2); border-radius: 12px; border: 1px solid var(--border);
+      padding: 16px; overflow: hidden;
+    }
+    .route-viz-title { font-size: 14px; font-weight: 700; color: var(--text); margin-bottom: 12px; }
+    .route-bar {
+      position: relative; height: 6px; background: var(--border);
+      border-radius: 3px; margin: 20px 8px 30px;
+    }
+    .route-stop {
+      position: absolute; top: -6px; width: 18px; height: 18px;
+      border-radius: 50%; border: 2px solid var(--border);
+      background: var(--surface2); transform: translateX(-50%);
+      z-index: 1;
+    }
+    .route-stop.endpoint { background: var(--accent); border-color: var(--accent); }
+    .route-stop-label {
+      position: absolute; top: 18px; left: 50%; transform: translateX(-50%);
+      font-size: 9px; color: var(--text3); white-space: nowrap; max-width: 60px;
+      overflow: hidden; text-overflow: ellipsis; text-align: center;
+    }
+    .route-bus-icon {
+      position: absolute; top: -14px; transform: translateX(-50%);
+      font-size: 22px; z-index: 2; transition: left 2s ease;
+      filter: drop-shadow(0 2px 4px rgba(0,0,0,.3));
+    }
+    .route-meta {
+      display: flex; gap: 16px; flex-wrap: wrap; margin-top: 8px;
+      font-size: 12px; color: var(--text2);
+    }
+    .route-meta strong { color: var(--text); }
+
+    /* GPS sharing */
+    .gps-share-btn {
+      display: flex; align-items: center; justify-content: center; gap: 8px;
+      width: 100%; padding: 12px; border-radius: 12px; font-size: 14px; font-weight: 700;
+      cursor: pointer; border: 2px dashed var(--border);
+      background: var(--surface2); color: var(--text2); transition: all .2s;
+    }
+    .gps-share-btn:hover { border-color: var(--accent); color: var(--accent); }
+    .gps-share-btn.sharing {
+      border-style: solid; border-color: #46d160; color: #46d160;
+      background: #46d16011;
+    }
+
+    /* Bus select for live tracking */
+    .bus-select-grid {
+      display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 8px;
+    }
+    .bus-select-card {
+      padding: 12px; border-radius: 10px; text-align: center; cursor: pointer;
+      background: var(--surface2); border: 1px solid var(--border); transition: all .15s;
+    }
+    .bus-select-card:hover { border-color: var(--accent); }
+    .bus-select-card.active { border-color: var(--accent); background: var(--accent-bg); }
+    .bus-select-name { font-size: 16px; font-weight: 800; color: var(--text); }
+    .bus-select-status { font-size: 11px; color: var(--text3); margin-top: 4px; }
+    .bus-select-status.moving { color: #46d160; }
+
+    .live-no-data {
+      text-align: center; padding: 30px 20px; color: var(--text3); font-size: 13px;
+      background: var(--surface2); border-radius: 10px; border: 1px solid var(--border);
+    }
+
+    /* HRTC section */
+    .hrtc-section {
+      margin-top: 16px; padding: 14px; border-radius: 12px;
+      background: var(--surface2); border: 1px solid var(--border);
+    }
+    .hrtc-title { font-size: 14px; font-weight: 700; color: var(--text); margin-bottom: 10px; }
+    .hrtc-row {
+      display: flex; justify-content: space-between; align-items: center;
+      padding: 6px 0; border-bottom: 1px solid var(--border); font-size: 13px;
+    }
+    .hrtc-row:last-child { border-bottom: none; }
+    .hrtc-time { font-weight: 700; color: var(--text); }
+    .hrtc-route { color: var(--text2); font-size: 12px; }
+
+    /* No more buses */
+    .no-more-buses {
+      text-align: center; padding: 50px 20px; color: var(--text2);
+    }
+    .no-more-buses .big-icon { font-size: 48px; margin-bottom: 12px; }
+    .no-more-buses p { font-size: 14px; line-height: 1.5; }
+
+    @media (max-width: 600px) {
+      .bus-page { padding: 12px 8px 80px; }
+      .bus-header h1 { font-size: 18px; }
+      .bus-tab { font-size: 12px; padding: 9px 6px; }
+      .route-stop-label { font-size: 8px; max-width: 45px; }
+    }
+  </style>
+</head>
+<body>
+
+<header class="navbar">
+  <a href="/" class="nav-left nav-link">
+    <div class="nav-logo">🏔️</div>
+    <span class="nav-brand">IIT Mandi <strong>Campus</strong></span>
+  </a>
+  <div class="nav-right">
+    <button type="button" class="nav-theme-btn" id="themeToggle" onclick="(function(){var s=localStorage.getItem('theme')||'auto',n=s==='auto'?'dark':s==='dark'?'oled':s==='oled'?'light':'auto';localStorage.setItem('theme',n);var t=n;if(n==='auto'){var h=new Date().getHours();t=(h>=22||h<6)?'dark':'light'}document.documentElement.setAttribute('data-theme',t);document.getElementById('themeToggle').textContent=n==='auto'?'🔄':n==='oled'?'⚫':t==='light'?'🌙':'☀️'})()" aria-label="Toggle theme">🌙</button>
+    <a href="/" class="btn-ghost">← Back</a>
+  </div>
+</header>
+
+<div class="bus-page">
+  <div class="bus-header">
+    <h1>🚌 Bus Tracker</h1>
+  </div>
+
+  <!-- Today info -->
+  <div class="bus-today" id="busToday">Loading schedule...</div>
+
+  <!-- Tabs -->
+  <div class="bus-tabs">
+    <button class="bus-tab active" data-tab="next" onclick="switchTab('next', this)">🕐 Next Bus</button>
+    <button class="bus-tab" data-tab="schedule" onclick="switchTab('schedule', this)">📋 Schedule</button>
+    <button class="bus-tab" data-tab="live" onclick="switchTab('live', this)">📍 Live</button>
+  </div>
+
+  <!-- TAB 1: Next Bus -->
+  <div class="bus-panel" id="panelNext">
+    <div class="bus-location" id="locationBtns">
+      <button class="loc-btn active" data-loc="south" onclick="setLocation('south', this)">📍 South Campus</button>
+      <button class="loc-btn" data-loc="north" onclick="setLocation('north', this)">📍 North Campus</button>
+      <button class="loc-btn" data-loc="mandi" onclick="setLocation('mandi', this)">🏙️ Mandi</button>
+    </div>
+    <div class="next-bus-list" id="nextBusList">
+      <div class="bus-card-empty">Loading...</div>
+    </div>
+  </div>
+
+  <!-- TAB 2: Full Schedule -->
+  <div class="bus-panel" id="panelSchedule" style="display:none">
+    <div class="sched-filters" id="schedFilters">
+      <button class="sched-filter active" data-f="all" onclick="setSchedFilter('all', this)">All</button>
+      <button class="sched-filter" data-f="s2n" onclick="setSchedFilter('s2n', this)">South → North</button>
+      <button class="sched-filter" data-f="n2s" onclick="setSchedFilter('n2s', this)">North → South</button>
+      <button class="sched-filter" data-f="mandi" onclick="setSchedFilter('mandi', this)">Mandi Routes</button>
+      <button class="sched-filter" data-f="hrtc" onclick="setSchedFilter('hrtc', this)">HRTC Public</button>
+    </div>
+    <div class="sched-scroll" id="schedScroll">
+      <table class="sched-table">
+        <thead>
+          <tr><th>Time</th><th>Bus</th><th>Route</th></tr>
+        </thead>
+        <tbody id="schedBody"></tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- TAB 3: Live Tracking -->
+  <div class="bus-panel" id="panelLive" style="display:none">
+    <div class="live-section" id="liveSection">
+      <div class="live-header">
+        <div class="live-dot"></div>
+        <span class="live-label">LIVE</span>
+        <span class="live-contributors" id="liveContributors">0 contributors</span>
+      </div>
+
+      <p style="font-size:13px;color:var(--text2);text-align:center;margin:0">
+        Select a bus to see live location from student GPS reports
+      </p>
+
+      <div class="bus-select-grid" id="busSelectGrid"></div>
+
+      <div id="liveRouteViz" style="display:none">
+        <div class="route-viz">
+          <div class="route-viz-title" id="vizTitle">Bus C — South → North</div>
+          <div class="route-bar" id="routeBar"></div>
+          <div class="route-meta" id="routeMeta"></div>
+        </div>
+      </div>
+
+      <div id="liveNoData" class="live-no-data" style="display:none">
+        No live data available for this bus. Be the first to share your location!
+      </div>
+
+      <button class="gps-share-btn" id="gpsShareBtn" onclick="toggleGpsSharing()">
+        📍 I'm on a bus — Share my GPS
+      </button>
+
+      <!-- GPS sharing panel (hidden until sharing) -->
+      <div id="gpsSharingPanel" style="display:none">
+        <div style="padding:12px;background:var(--surface2);border-radius:10px;border:1px solid var(--border)">
+          <label style="font-size:12px;font-weight:600;color:var(--text2);display:block;margin-bottom:8px">
+            Which bus are you on?
+          </label>
+          <div style="display:flex;gap:6px;flex-wrap:wrap" id="gpsBusSelect"></div>
+          <p style="font-size:11px;color:var(--text3);margin-top:8px">
+            Your location updates every 2 min. Other students will see approximate bus position.
+          </p>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div id="toastContainer" class="toast-container"></div>
+
+<script type="module" src="bus.js"></script>
+<script src="app-config.js"></script>
+<script type="module" src="notifications.js"></script>
+</body>
+</html>

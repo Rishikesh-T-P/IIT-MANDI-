@@ -1,0 +1,434 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Campus Meetups — IIT Mandi Campus</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&display=swap">
+  <link rel="stylesheet" href="style.css">
+  <link rel="manifest" href="manifest.json">
+  <meta name="theme-color" content="#111318">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+<script>
+  (function(){var s=localStorage.getItem('theme')||'auto',t=s;if(s==='auto'){var h=new Date().getHours();t=(h>=22||h<6)?'dark':'light'}else if(s==='oled'){t='oled'}document.documentElement.setAttribute('data-theme',t);var ac=localStorage.getItem('iitmandi_accent');if(ac){var ds=document.documentElement.style;ds.setProperty('--accent',ac);var a2=localStorage.getItem('iitmandi_accent2');if(a2)ds.setProperty('--accent2',a2);var ab=localStorage.getItem('iitmandi_accent_bg');if(ab)ds.setProperty('--accent-bg',ab)};document.addEventListener('DOMContentLoaded',function(){var b=document.getElementById('themeToggle');if(b)b.textContent=s==='auto'?'🔄':s==='oled'?'⚫':t==='light'?'🌙':'☀️'})})();
+</script>
+  <style>
+    /* ── MEETUP PAGE STYLES ── */
+    .meetup-page { max-width: 900px; margin: 0 auto; padding: 16px 12px 80px; }
+
+    /* Category tabs (reuse marketplace pattern) */
+    .cat-tabs { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 4px; margin-bottom: 16px; scrollbar-width: none; }
+    .cat-tabs::-webkit-scrollbar { display: none; }
+    .cat-tab {
+      white-space: nowrap; padding: 6px 14px; border-radius: 20px; font-size: 13px;
+      font-weight: 600; cursor: pointer; border: 1px solid var(--border);
+      background: var(--surface2); color: var(--text2); transition: var(--transition);
+    }
+    .cat-tab.active { background: var(--accent); color: #fff; border-color: var(--accent); }
+    .cat-tab:hover:not(.active) { background: var(--surface3); color: var(--text); }
+
+    /* Meetup grid */
+    .meetup-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 12px; }
+
+    /* Meetup card */
+    .meetup-card {
+      background: var(--surface2); border-radius: var(--radius);
+      border: 1px solid var(--border); overflow: hidden; cursor: pointer;
+      display: flex; flex-direction: column; transition: var(--transition);
+    }
+    .meetup-card:hover { border-color: var(--accent); transform: translateY(-2px); }
+    .meetup-card-header {
+      padding: 14px 16px 10px; display: flex; align-items: center; gap: 10px;
+    }
+    .meetup-cat-icon { font-size: 28px; line-height: 1; }
+    .meetup-cat-label {
+      font-size: 10px; font-weight: 700; padding: 2px 8px; border-radius: 20px;
+      background: var(--accent); color: #fff; text-transform: uppercase; letter-spacing: .04em;
+    }
+    .meetup-card-body { padding: 0 16px 12px; flex: 1; display: flex; flex-direction: column; gap: 6px; }
+    .meetup-title { font-size: 16px; font-weight: 700; color: var(--text); line-height: 1.3; }
+    .meetup-desc { font-size: 13px; color: var(--text2); line-height: 1.4; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+    .meetup-meta { display: flex; flex-wrap: wrap; gap: 8px; font-size: 12px; color: var(--text3); margin-top: 4px; }
+    .meetup-meta-item { display: flex; align-items: center; gap: 3px; }
+    .meetup-card-footer {
+      display: flex; align-items: center; gap: 8px; padding: 10px 16px;
+      border-top: 1px solid var(--border);
+    }
+    .meetup-participants { font-size: 12px; color: var(--text2); flex: 1; }
+    .meetup-join-btn {
+      font-size: 12px; padding: 5px 14px; border-radius: 20px; font-weight: 600;
+      cursor: pointer; border: none; background: var(--accent); color: #fff;
+    }
+    .meetup-join-btn:hover { opacity: .85; }
+    .meetup-join-btn.joined { background: var(--surface3); color: var(--text2); border: 1px solid var(--border); }
+    .meetup-status-badge {
+      font-size: 10px; font-weight: 700; padding: 2px 8px; border-radius: 20px;
+      background: var(--surface3); color: var(--text3);
+    }
+    .meetup-status-badge.finalized { background: color-mix(in srgb, var(--success) 13%, transparent); color: var(--success); }
+
+    /* Page header */
+    .meetup-header { display: flex; align-items: center; gap: 12px; margin-bottom: 16px; }
+    .meetup-header h1 { font-size: 20px; font-weight: 800; color: var(--text); flex: 1; }
+
+    /* Empty state */
+    .meetup-empty { text-align: center; padding: 60px 20px; color: var(--text2); font-size: 14px; }
+
+    /* ── DETAIL VIEW ── */
+    .meetup-detail { display: none; }
+    .meetup-detail.active { display: block; }
+    .meetup-detail-header {
+      background: var(--surface2); border-radius: var(--radius); border: 1px solid var(--border);
+      padding: 16px; margin-bottom: 12px;
+    }
+    .meetup-detail-title { font-size: 20px; font-weight: 800; color: var(--text); margin-bottom: 4px; }
+    .meetup-detail-desc { font-size: 14px; color: var(--text2); line-height: 1.5; margin-bottom: 10px; }
+    .meetup-detail-meta { display: flex; flex-wrap: wrap; gap: 12px; font-size: 13px; color: var(--text3); margin-bottom: 12px; }
+    .meetup-detail-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+    .meetup-detail-actions .btn-primary { font-size: 13px; padding: 7px 18px; border-radius: 20px; }
+    .meetup-detail-actions .btn-ghost { font-size: 13px; padding: 7px 18px; border-radius: 20px; }
+    .btn-danger { background: none; border: 1px solid var(--danger); color: var(--danger); cursor: pointer; font-weight: 600; }
+    .btn-danger:hover { background: color-mix(in srgb, var(--danger) 7%, transparent); }
+
+    /* Voting section */
+    .vote-section {
+      background: var(--surface2); border-radius: var(--radius); border: 1px solid var(--border);
+      padding: 16px; margin-bottom: 12px;
+    }
+    .vote-section-title { font-size: 14px; font-weight: 700; color: var(--text); margin-bottom: 10px; }
+    .vote-option {
+      display: flex; align-items: center; gap: 10px; padding: 8px 12px;
+      border-radius: 8px; margin-bottom: 6px; border: 1px solid var(--border);
+      background: var(--surface); position: relative; overflow: hidden; cursor: pointer;
+      transition: var(--transition);
+    }
+    .vote-option:hover { border-color: var(--accent); }
+    .vote-option.voted { border-color: var(--accent); background: var(--accent-bg, rgba(212,112,74,0.08)); }
+    .vote-option.finalized { border-color: var(--success); background: color-mix(in srgb, var(--success) 7%, transparent); }
+    .vote-option.greyed { opacity: 0.5; pointer-events: none; }
+    .vote-bar {
+      position: absolute; left: 0; top: 0; bottom: 0;
+      background: var(--accent); opacity: 0.1; transition: width 0.3s;
+    }
+    .vote-option.finalized .vote-bar { background: var(--success); opacity: 0.15; }
+    .vote-label { font-size: 13px; font-weight: 600; color: var(--text); flex: 1; z-index: 1; }
+    .vote-count { font-size: 12px; color: var(--text2); font-weight: 600; z-index: 1; min-width: 40px; text-align: right; }
+    .vote-check { font-size: 14px; z-index: 1; }
+    .btn-finalize {
+      font-size: 11px; padding: 3px 10px; border-radius: 12px; background: none;
+      border: 1px solid var(--success); color: var(--success); cursor: pointer; font-weight: 600;
+      z-index: 1; white-space: nowrap;
+    }
+    .btn-finalize:hover { background: color-mix(in srgb, var(--success) 7%, transparent); }
+
+    /* Participants */
+    .participants-section {
+      background: var(--surface2); border-radius: var(--radius); border: 1px solid var(--border);
+      padding: 16px; margin-bottom: 12px;
+    }
+    .participants-title { font-size: 14px; font-weight: 700; color: var(--text); margin-bottom: 10px; }
+    .participant-item {
+      display: flex; align-items: center; gap: 8px; padding: 6px 0;
+      border-bottom: 1px solid var(--border); font-size: 13px;
+    }
+    .participant-item:last-child { border-bottom: none; }
+    .participant-avatar { font-size: 18px; }
+    .participant-nick { flex: 1; color: var(--text); font-weight: 600; }
+    .participant-role { font-size: 10px; color: var(--accent); font-weight: 700; text-transform: uppercase; }
+    .participant-actions { display: flex; gap: 4px; }
+    .btn-dm-small {
+      font-size: 11px; padding: 3px 10px; border-radius: 12px;
+      background: var(--accent); color: #fff; border: none; cursor: pointer; font-weight: 600;
+    }
+    .btn-dm-small:hover { opacity: .85; }
+    .btn-kick {
+      font-size: 11px; padding: 3px 10px; border-radius: 12px;
+      background: none; border: 1px solid var(--danger); color: var(--danger); cursor: pointer; font-weight: 600;
+    }
+    .btn-kick:hover { background: color-mix(in srgb, var(--danger) 7%, transparent); }
+
+    /* Group chat */
+    .meetup-chat {
+      background: var(--surface2); border-radius: var(--radius); border: 1px solid var(--border);
+      display: flex; flex-direction: column; margin-bottom: 12px;
+    }
+    .meetup-chat-title {
+      font-size: 14px; font-weight: 700; color: var(--text);
+      padding: 12px 16px; border-bottom: 1px solid var(--border);
+    }
+    .meetup-chat-messages {
+      min-height: 200px; max-height: 400px; overflow-y: auto;
+      padding: 12px; display: flex; flex-direction: column; gap: 6px;
+    }
+    .meetup-msg {
+      max-width: 80%; padding: 8px 12px; border-radius: 14px;
+      font-size: 13px; line-height: 1.4; word-wrap: break-word;
+      animation: msgFadeIn 0.2s ease;
+    }
+    @keyframes msgFadeIn { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: translateY(0); } }
+    .meetup-msg.mine { align-self: flex-end; background: var(--accent); color: #fff; border-bottom-right-radius: 4px; }
+    .meetup-msg.theirs { align-self: flex-start; background: var(--surface3); color: var(--text); border: 1px solid var(--border); border-bottom-left-radius: 4px; }
+    .meetup-msg-nick { font-size: 10px; font-weight: 700; color: var(--accent); margin-bottom: 2px; opacity: 0.8; }
+    .meetup-msg.mine .meetup-msg-nick { color: rgba(255,255,255,0.7); }
+    .meetup-msg .msg-gif { max-width: 200px; max-height: 180px; border-radius: 10px; display: block; }
+    .meetup-msg .msg-sticker { font-size: 48px; line-height: 1.2; display: block; }
+    .meetup-msg-del {
+      font-size: 10px; cursor: pointer; opacity: 0.5; float: right; margin-left: 6px;
+    }
+    .meetup-msg-del:hover { opacity: 1; color: #ff4444; }
+    .meetup-chat-system { text-align: center; font-size: 12px; color: var(--text3); padding: 8px; font-style: italic; }
+    .meetup-chat-ended { text-align: center; padding: 20px; color: var(--text3); font-size: 13px; background: var(--surface3); border-radius: 8px; margin: 12px; }
+    .meetup-chat-input {
+      display: flex; align-items: center; gap: 8px;
+      padding: 10px 12px; border-top: 1px solid var(--border);
+    }
+    .meetup-chat-action {
+      width: 36px; height: 36px; border-radius: 50%; border: 1px solid var(--border);
+      background: var(--surface); color: var(--text); cursor: pointer;
+      display: flex; align-items: center; justify-content: center; flex-shrink: 0;
+      font-size: 16px;
+    }
+    .meetup-chat-action:hover { border-color: var(--accent); color: var(--accent); }
+    .meetup-chat-input input {
+      flex: 1; padding: 9px 14px; border-radius: 20px; border: 1px solid var(--border);
+      background: var(--surface); color: var(--text); font-size: 13px; outline: none; font-family: inherit;
+    }
+    .meetup-chat-input input:focus { border-color: var(--accent); }
+    .meetup-chat-send {
+      width: 36px; height: 36px; border-radius: 50%; border: none;
+      background: var(--accent); color: #fff; cursor: pointer;
+      display: flex; align-items: center; justify-content: center; flex-shrink: 0;
+    }
+    .meetup-chat-send:hover { opacity: .85; }
+    .meetup-chat-poll {
+      width: min(100%, 340px); background: var(--surface); border: 1px solid var(--border);
+      border-radius: 14px; padding: 12px; color: var(--text); box-sizing: border-box;
+    }
+    .meetup-msg.mine .meetup-chat-poll {
+      background: rgba(255,255,255,0.14);
+      border-color: rgba(255,255,255,0.22);
+      color: #fff;
+    }
+    .meetup-chat-poll-tag {
+      display: inline-flex; align-items: center; gap: 6px; font-size: 11px; font-weight: 700;
+      letter-spacing: .04em; text-transform: uppercase; opacity: .8; margin-bottom: 8px;
+    }
+    .meetup-chat-poll-question { font-size: 14px; font-weight: 700; line-height: 1.35; margin-bottom: 10px; }
+    .meetup-chat-poll-options { display: flex; flex-direction: column; gap: 8px; }
+    .meetup-chat-poll-option {
+      border: 1px solid var(--border); border-radius: 10px; overflow: hidden;
+      background: var(--surface2); cursor: pointer; position: relative;
+    }
+    .meetup-msg.mine .meetup-chat-poll-option {
+      background: rgba(255,255,255,0.1);
+      border-color: rgba(255,255,255,0.18);
+    }
+    .meetup-chat-poll-option.disabled { cursor: default; opacity: .9; }
+    .meetup-chat-poll-option.my-vote { border-color: var(--accent); }
+    .meetup-chat-poll-fill {
+      position: absolute; inset: 0 auto 0 0; background: var(--accent); opacity: .14;
+      transition: width .25s ease;
+    }
+    .meetup-msg.mine .meetup-chat-poll-fill { background: rgba(255,255,255,0.95); opacity: .18; }
+    .meetup-chat-poll-row {
+      position: relative; z-index: 1; display: flex; align-items: center; gap: 8px;
+      justify-content: space-between; padding: 9px 10px;
+    }
+    .meetup-chat-poll-label { font-size: 13px; font-weight: 600; flex: 1; min-width: 0; }
+    .meetup-chat-poll-meta { font-size: 11px; white-space: nowrap; opacity: .85; }
+    .meetup-chat-poll-footer { font-size: 11px; margin-top: 10px; opacity: .78; }
+    .meetup-chat-poll-empty { font-size: 11px; margin-top: 10px; opacity: .72; }
+
+    /* Create modal */
+    .meetup-modal-overlay {
+      display: none; position: fixed; inset: 0;
+      background: rgba(0,0,0,.7); z-index: 1000;
+      align-items: center; justify-content: center; padding: 16px;
+    }
+    .meetup-modal-overlay.open { display: flex; }
+    .meetup-modal {
+      background: var(--surface2); border-radius: 12px; padding: 20px;
+      width: 100%; max-width: 520px; max-height: 90vh; overflow-y: auto;
+      border: 1px solid var(--border);
+    }
+    .meetup-modal h2 { font-size: 18px; font-weight: 700; margin-bottom: 16px; color: var(--text); }
+    .meetup-field { display: flex; flex-direction: column; gap: 5px; margin-bottom: 12px; }
+    .meetup-field label { font-size: 12px; font-weight: 600; color: var(--text2); }
+    .meetup-field input, .meetup-field select, .meetup-field textarea {
+      padding: 9px 12px; border-radius: 7px; border: 1px solid var(--border);
+      background: var(--surface3); color: var(--text); font-size: 13px; width: 100%;
+      box-sizing: border-box; font-family: inherit;
+    }
+    .meetup-field textarea { resize: vertical; }
+    .meetup-modal-actions { display: flex; gap: 8px; justify-content: flex-end; margin-top: 16px; }
+
+    /* Options in create form */
+    .option-inputs { display: flex; flex-direction: column; gap: 6px; }
+    .option-row { display: flex; gap: 6px; align-items: center; }
+    .option-row input { flex: 1; }
+    .option-remove {
+      width: 28px; height: 28px; border-radius: 50%; border: 1px solid var(--border);
+      background: none; color: var(--text3); cursor: pointer; font-size: 14px; flex-shrink: 0;
+    }
+    .option-remove:hover { border-color: #ff4444; color: #ff4444; }
+    .btn-add-option {
+      font-size: 12px; padding: 5px 12px; border-radius: 16px;
+      background: none; border: 1px solid var(--border); color: var(--text2);
+      cursor: pointer; font-weight: 600; align-self: flex-start; margin-top: 4px;
+    }
+    .btn-add-option:hover { border-color: var(--accent); color: var(--accent); }
+
+    /* Responsive */
+    @media (max-width: 600px) {
+      .meetup-grid { grid-template-columns: 1fr; }
+      .meetup-chat-messages { max-height: 300px; }
+    }
+    @media (max-width: 360px) {
+      .meetup-card-header { padding: 10px 12px 8px; }
+      .meetup-card-body { padding: 0 12px 10px; }
+    }
+  </style>
+</head>
+<body>
+
+<header class="navbar">
+  <a href="/" class="nav-left nav-link">
+    <div class="nav-logo">🏔️</div>
+    <span class="nav-brand">IIT Mandi <strong>Campus</strong></span>
+  </a>
+  <div class="nav-right">
+    <button type="button" class="nav-theme-btn" id="themeToggle" onclick="(function(){var s=localStorage.getItem('theme')||'auto',n=s==='auto'?'dark':s==='dark'?'oled':s==='oled'?'light':'auto';localStorage.setItem('theme',n);var t=n;if(n==='auto'){var h=new Date().getHours();t=(h>=22||h<6)?'dark':'light'}document.documentElement.setAttribute('data-theme',t);document.getElementById('themeToggle').textContent=n==='auto'?'🔄':n==='oled'?'⚫':t==='light'?'🌙':'☀️'})()" aria-label="Toggle theme">🌙</button>
+    <a href="/" class="btn-ghost">← Back</a>
+  </div>
+</header>
+
+<!-- ─── BROWSE VIEW ─── -->
+<div class="meetup-page" id="browseView">
+  <div class="meetup-header">
+    <h1>🤝 Campus Meetups</h1>
+    <button class="btn-primary" onclick="openCreateModal()">+ Create Meetup</button>
+  </div>
+
+  <div class="cat-tabs" id="catTabs">
+    <div class="cat-tab active" onclick="filterCategory('all', this)">All</div>
+    <div class="cat-tab" onclick="filterCategory('sports', this)">⚽ Sports</div>
+    <div class="cat-tab" onclick="filterCategory('study', this)">📖 Study</div>
+    <div class="cat-tab" onclick="filterCategory('food', this)">🍕 Food</div>
+    <div class="cat-tab" onclick="filterCategory('hangout', this)">🎯 Hangout</div>
+    <div class="cat-tab" onclick="filterCategory('other', this)">📌 Other</div>
+    <div class="cat-tab" onclick="filterCategory('mine', this)">👤 My Meetups</div>
+  </div>
+
+  <div class="meetup-grid" id="meetupGrid">
+    <div class="meetup-empty">Loading meetups...</div>
+  </div>
+</div>
+
+<!-- ─── DETAIL VIEW ─── -->
+<div class="meetup-page meetup-detail" id="detailView">
+  <div style="margin-bottom:12px">
+    <button class="btn-ghost" onclick="backToBrowse()" style="font-size:13px">← Back to Meetups</button>
+  </div>
+
+  <div class="meetup-detail-header" id="detailHeader"></div>
+  <div class="vote-section" id="voteSection" style="display:none"></div>
+  <div class="participants-section" id="participantsSection" style="display:none"></div>
+  <div class="meetup-chat" id="chatSection" style="display:none">
+    <div class="meetup-chat-title">💬 Group Chat</div>
+    <div class="meetup-chat-messages" id="chatMessages"></div>
+    <div class="meetup-chat-input" id="chatInputBar">
+      <button type="button" id="meetupPollBtn" class="meetup-chat-action" title="Create Poll" onclick="openMeetupPollModal()">Poll</button>
+      <button type="button" id="meetupPickerBtn" class="meetup-chat-action" title="Emoji / GIF">🎭</button>
+      <input type="text" id="meetupChatInput" placeholder="Type a message..." maxlength="500">
+      <button class="meetup-chat-send" onclick="sendMeetupMessage()">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+          <line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/>
+        </svg>
+      </button>
+    </div>
+  </div>
+</div>
+
+<div class="meetup-modal-overlay" id="meetupPollModal">
+  <div class="meetup-modal" onclick="event.stopPropagation()">
+    <h2>Create Chat Poll</h2>
+
+    <div class="meetup-field">
+      <label>Question *</label>
+      <input id="meetupPollQuestion" type="text" maxlength="160" placeholder="Ask something the group should vote on">
+    </div>
+
+    <div class="meetup-field">
+      <label>Options * <span style="font-weight:400;color:var(--text3)">(2-4 choices)</span></label>
+      <div class="option-inputs" id="meetupPollOptionInputs">
+        <div class="option-row"><input type="text" maxlength="80" class="meetup-poll-option-input" placeholder="Option 1"></div>
+        <div class="option-row"><input type="text" maxlength="80" class="meetup-poll-option-input" placeholder="Option 2"></div>
+      </div>
+      <button type="button" class="btn-add-option" onclick="addMeetupPollOptionRow()">+ Add Option</button>
+    </div>
+
+    <div class="meetup-modal-actions">
+      <button class="btn-ghost" onclick="closeMeetupPollModal()">Cancel</button>
+      <button class="btn-primary" id="meetupPollSubmitBtn" onclick="submitMeetupPoll()">Post Poll</button>
+    </div>
+  </div>
+</div>
+
+<!-- ─── CREATE MEETUP MODAL ─── -->
+<div class="meetup-modal-overlay" id="createMeetupModal">
+  <div class="meetup-modal" onclick="event.stopPropagation()">
+    <h2>🤝 Create a Meetup</h2>
+
+    <div class="meetup-field">
+      <label>Title *</label>
+      <input id="meetupTitle" type="text" placeholder="e.g. Football match at 5pm" maxlength="60">
+    </div>
+
+    <div class="meetup-field">
+      <label>Category</label>
+      <select id="meetupCategory">
+        <option value="sports">⚽ Sports</option>
+        <option value="study">📖 Study</option>
+        <option value="food">🍕 Food</option>
+        <option value="hangout" selected>🎯 Hangout</option>
+        <option value="other">📌 Other</option>
+      </select>
+    </div>
+
+    <div class="meetup-field">
+      <label>Description</label>
+      <textarea id="meetupDesc" rows="2" maxlength="300" placeholder="What's the plan? Where to meet?"></textarea>
+    </div>
+
+    <div class="meetup-field">
+      <label>Time/Place Options * <span style="font-weight:400;color:var(--text3)">(add 1-5 options for people to vote)</span></label>
+      <div class="option-inputs" id="optionInputs">
+        <div class="option-row">
+          <input type="text" placeholder="e.g. Football Ground, 5 PM" maxlength="80" class="option-input">
+        </div>
+      </div>
+      <button type="button" class="btn-add-option" onclick="addOptionRow()">+ Add Option</button>
+    </div>
+
+    <div class="meetup-field">
+      <label>Max Participants</label>
+      <input id="meetupMaxParticipants" type="number" min="2" max="50" value="20">
+    </div>
+
+    <div class="meetup-modal-actions">
+      <button class="btn-ghost" onclick="closeCreateModal()">Cancel</button>
+      <button class="btn-primary" id="createMeetupBtn" onclick="submitMeetup()">Create Meetup</button>
+    </div>
+  </div>
+</div>
+
+<div id="toastContainer" class="toast-container"></div>
+
+<script src="app-config.js"></script>
+<script type="module" src="meetup.js"></script>
+<script type="module" src="notifications.js"></script>
+</body>
+</html>

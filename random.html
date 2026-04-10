@@ -1,0 +1,352 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Random Chat — IIT Mandi Campus</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&display=swap">
+  <link rel="stylesheet" href="style.css">
+  <link rel="manifest" href="manifest.json">
+  <meta name="theme-color" content="#111318">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<script>
+  (function(){var s=localStorage.getItem('theme')||'auto',t=s;if(s==='auto'){var h=new Date().getHours();t=(h>=22||h<6)?'dark':'light'}else if(s==='oled'){t='oled'}document.documentElement.setAttribute('data-theme',t);var ac=localStorage.getItem('iitmandi_accent');if(ac){var ds=document.documentElement.style;ds.setProperty('--accent',ac);var a2=localStorage.getItem('iitmandi_accent2');if(a2)ds.setProperty('--accent2',a2);var ab=localStorage.getItem('iitmandi_accent_bg');if(ab)ds.setProperty('--accent-bg',ab)};document.addEventListener('DOMContentLoaded',function(){var b=document.getElementById('themeToggle');if(b)b.textContent=s==='auto'?'🔄':s==='oled'?'⚫':t==='light'?'🌙':'☀️'})})();
+</script>
+  <style>
+    /* ── RANDOM CHAT STYLES ── */
+    html, body { height: 100%; overflow: hidden; }
+    .random-page { max-width: 760px; margin: 0 auto; height: 100dvh; display: flex; flex-direction: column; }
+
+    /* Queue screen */
+    .queue-screen {
+      flex: 1; display: flex; flex-direction: column; align-items: center;
+      justify-content: center; padding: 20px; text-align: center; gap: 20px;
+    }
+    .queue-pulse {
+      width: 100px; height: 100px; border-radius: 50%;
+      border: 3px solid var(--accent); display: flex; align-items: center;
+      justify-content: center; font-size: 40px;
+      animation: queuePulse 2s ease-in-out infinite;
+      position: relative;
+    }
+    .queue-pulse::before, .queue-pulse::after {
+      content: ""; position: absolute; inset: -10px; border-radius: 50%;
+      border: 2px solid var(--accent); opacity: 0;
+      animation: queueRing 2s ease-out infinite;
+    }
+    .queue-pulse::after { animation-delay: 1s; }
+    @keyframes queuePulse {
+      0%, 100% { transform: scale(1); }
+      50% { transform: scale(1.05); }
+    }
+    @keyframes queueRing {
+      0% { transform: scale(1); opacity: 0.6; }
+      100% { transform: scale(1.6); opacity: 0; }
+    }
+    .queue-pulse.searching { border-color: #f0a030; animation: queueSpin 1.5s linear infinite; }
+    .queue-pulse.searching::before, .queue-pulse.searching::after { border-color: #f0a030; }
+    .queue-pulse.matched {
+      border-color: #46d160; animation: matchBounce 0.6s ease;
+      background: #46d16022;
+    }
+    .queue-pulse.matched::before, .queue-pulse.matched::after { display: none; }
+    @keyframes queueSpin {
+      0% { transform: scale(1) rotate(0deg); }
+      50% { transform: scale(1.05) rotate(180deg); }
+      100% { transform: scale(1) rotate(360deg); }
+    }
+    @keyframes matchBounce {
+      0% { transform: scale(1); }
+      40% { transform: scale(1.2); }
+      100% { transform: scale(1); }
+    }
+    .queue-text { font-size: 18px; font-weight: 700; color: var(--text); }
+    .queue-sub { font-size: 13px; color: var(--text2); }
+    .queue-online { font-size: 14px; color: var(--accent); font-weight: 600; }
+    .queue-cancel {
+      padding: 10px 30px; border-radius: 20px; font-size: 14px; font-weight: 600;
+      cursor: pointer; border: 1px solid var(--border); background: var(--surface2);
+      color: var(--text2); transition: all .15s;
+    }
+    .queue-cancel:hover { border-color: #ff4444; color: #ff4444; }
+    .queue-tips {
+      font-size: 12px; color: var(--text3); max-width: 300px; line-height: 1.5;
+      background: var(--surface2); padding: 12px 16px; border-radius: 10px;
+      border: 1px solid var(--border);
+    }
+
+    /* Chat screen (display toggled by JS between none / flex) */
+    .rchat-screen { flex: 1; display: none; flex-direction: column; overflow: hidden; height: 100dvh; }
+    .rchat-header {
+      display: flex; align-items: center; gap: 10px; padding: 12px 16px;
+      background: var(--surface); border-bottom: 1px solid var(--border);
+      flex-shrink: 0;
+    }
+    .rchat-back { background: none; border: none; font-size: 18px; cursor: pointer; color: var(--text); padding: 4px; }
+    .rchat-stranger { font-size: 16px; font-weight: 700; color: var(--text); flex: 1; }
+    .rchat-actions { display: flex; gap: 6px; }
+    .rchat-btn {
+      padding: 6px 14px; border-radius: 16px; font-size: 12px; font-weight: 700;
+      cursor: pointer; border: 1px solid var(--border); background: var(--surface2);
+      color: var(--text2); transition: all .15s; white-space: nowrap;
+    }
+    .rchat-btn:hover { border-color: var(--accent); color: var(--accent); }
+    .rchat-btn.skip { border-color: #ff4444; color: #ff4444; }
+    .rchat-btn.skip:hover { background: #ff444411; }
+    .rchat-btn.save { border-color: #46d160; color: #46d160; }
+    .rchat-btn.save:hover { background: #46d16011; }
+
+    /* Messages area — reuse existing chat bubble styles */
+    .rchat-messages {
+      flex: 1; overflow-y: auto; padding: 16px 12px; display: flex;
+      flex-direction: column; gap: 6px; min-height: 0;
+    }
+    .rchat-msg {
+      max-width: 80%; padding: 10px 14px; border-radius: 16px;
+      font-size: 14px; line-height: 1.4; word-wrap: break-word;
+      animation: msgFadeIn 0.2s ease;
+    }
+    @keyframes msgFadeIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+    .rchat-msg.mine {
+      align-self: flex-end; background: var(--accent); color: #fff;
+      border-bottom-right-radius: 4px;
+    }
+    .rchat-msg.theirs {
+      align-self: flex-start; background: var(--surface2); color: var(--text);
+      border: 1px solid var(--border); border-bottom-left-radius: 4px;
+    }
+    .rchat-msg .msg-gif { max-width: 200px; max-height: 180px; border-radius: 10px; display: block; }
+    .rchat-msg .msg-sticker { font-size: 48px; line-height: 1.2; display: block; }
+    .rchat-msg-time { font-size: 10px; opacity: 0.6; margin-top: 4px; }
+    .rchat-system {
+      text-align: center; font-size: 12px; color: var(--text3); padding: 8px 16px;
+      font-style: italic;
+    }
+
+    /* Typing indicator */
+    .rchat-typing {
+      padding: 4px 16px 8px; font-size: 12px; color: var(--text3); font-style: italic;
+    }
+    .typing-dots span {
+      animation: typingBounce 1.4s infinite;
+      display: inline-block; font-weight: 800; font-size: 16px;
+    }
+    .typing-dots span:nth-child(2) { animation-delay: 0.2s; }
+    .typing-dots span:nth-child(3) { animation-delay: 0.4s; }
+    @keyframes typingBounce {
+      0%, 60%, 100% { transform: translateY(0); }
+      30% { transform: translateY(-4px); }
+    }
+
+    /* Input bar */
+    .rchat-input-bar {
+      display: flex; align-items: center; gap: 8px;
+      padding: 10px 12px env(safe-area-inset-bottom, 0px);
+      background: var(--surface); border-top: 1px solid var(--border);
+      flex-shrink: 0;
+    }
+    .rchat-input {
+      flex: 1; padding: 10px 16px; border-radius: 20px; border: 1px solid var(--border);
+      background: var(--surface2); color: var(--text); font-size: 14px; outline: none;
+      font-family: inherit;
+    }
+    .rchat-input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-bg); }
+    .rchat-send {
+      width: 40px; height: 40px; border-radius: 50%; border: none;
+      background: var(--accent); color: #fff; cursor: pointer;
+      display: flex; align-items: center; justify-content: center; flex-shrink: 0;
+    }
+    .rchat-send:hover { opacity: 0.85; }
+    .rchat-send:disabled { opacity: 0.4; cursor: default; }
+
+    /* Ended screen */
+    /* Ended screen (display toggled by JS between none / flex) */
+    .rchat-ended {
+      flex: 1; display: none; flex-direction: column; align-items: center;
+      justify-content: center; gap: 16px; padding: 20px; text-align: center;
+    }
+    .rchat-ended-icon { font-size: 48px; }
+    .rchat-ended-text { font-size: 16px; font-weight: 700; color: var(--text); }
+    .rchat-ended-sub { font-size: 13px; color: var(--text2); }
+    .rchat-ended-actions { display: flex; gap: 10px; flex-wrap: wrap; justify-content: center; }
+    .rchat-ended .rchat-btn { padding: 10px 24px; font-size: 14px; }
+
+    /* Voice recording button */
+    .rchat-mic-btn {
+      width: 40px; height: 40px; border-radius: 50%; border: none;
+      background: none; cursor: pointer; font-size: 20px;
+      display: flex; align-items: center; justify-content: center; flex-shrink: 0;
+      color: var(--text2); transition: all .15s;
+    }
+    .rchat-mic-btn:hover { color: var(--accent); }
+    .rchat-mic-btn.recording {
+      color: #ff4444; animation: micPulse 1s ease-in-out infinite;
+    }
+    @keyframes micPulse {
+      0%, 100% { transform: scale(1); }
+      50% { transform: scale(1.15); }
+    }
+
+    /* Recording indicator overlay */
+    .voice-recording-bar {
+      display: none; align-items: center; gap: 10px;
+      padding: 8px 14px; background: var(--surface2); border-top: 1px solid var(--border);
+    }
+    .voice-recording-bar.active { display: flex; }
+    .voice-rec-dot {
+      width: 10px; height: 10px; border-radius: 50%; background: #ff4444;
+      animation: micPulse 1s ease-in-out infinite;
+    }
+    .voice-rec-timer { font-size: 13px; color: var(--text); font-weight: 600; font-variant-numeric: tabular-nums; }
+    .voice-rec-cancel {
+      margin-left: auto; font-size: 12px; padding: 4px 12px; border-radius: 14px;
+      background: none; border: 1px solid var(--border); color: var(--text2);
+      cursor: pointer; font-weight: 600;
+    }
+    .voice-rec-cancel:hover { border-color: #ff4444; color: #ff4444; }
+
+    /* Voice message player bubble */
+    .voice-player {
+      display: flex; align-items: center; gap: 8px;
+      min-width: 160px; max-width: 240px;
+    }
+    .voice-play-btn {
+      width: 32px; height: 32px; border-radius: 50%; border: none;
+      background: var(--accent); color: #fff; cursor: pointer;
+      display: flex; align-items: center; justify-content: center;
+      flex-shrink: 0; font-size: 14px;
+    }
+    .rchat-msg.theirs .voice-play-btn { background: var(--text3); }
+    .voice-play-btn:hover { opacity: .85; }
+    .voice-progress-wrap {
+      flex: 1; height: 4px; background: rgba(255,255,255,0.2);
+      border-radius: 2px; cursor: pointer; position: relative;
+    }
+    .rchat-msg.theirs .voice-progress-wrap { background: var(--border); }
+    .voice-progress-fill {
+      height: 100%; border-radius: 2px; background: #fff;
+      transition: width 0.1s linear; width: 0%;
+    }
+    .rchat-msg.theirs .voice-progress-fill { background: var(--accent); }
+    .voice-duration { font-size: 11px; color: rgba(255,255,255,0.7); min-width: 30px; text-align: right; }
+    .rchat-msg.theirs .voice-duration { color: var(--text3); }
+
+    /* Responsive */
+    @media (max-width: 600px) {
+      .rchat-header { padding: 10px 12px; }
+      .rchat-btn { padding: 5px 10px; font-size: 11px; }
+      .rchat-msg { max-width: 85%; }
+    }
+  </style>
+</head>
+<body class="chat-body">
+
+<!-- ─── QUEUE VIEW ─── -->
+<div id="queueView">
+  <header class="navbar">
+    <a href="/" class="nav-left nav-link">
+      <div class="nav-logo">🏔️</div>
+      <span class="nav-brand">IIT Mandi <strong>Campus</strong></span>
+    </a>
+    <div class="nav-right">
+      <button type="button" class="nav-theme-btn" id="themeToggle" onclick="(function(){var s=localStorage.getItem('theme')||'auto',n=s==='auto'?'dark':s==='dark'?'oled':s==='oled'?'light':'auto';localStorage.setItem('theme',n);var t=n;if(n==='auto'){var h=new Date().getHours();t=(h>=22||h<6)?'dark':'light'}document.documentElement.setAttribute('data-theme',t);document.getElementById('themeToggle').textContent=n==='auto'?'🔄':n==='oled'?'⚫':t==='light'?'🌙':'☀️'})()" aria-label="Toggle theme">🌙</button>
+      <a href="/" class="btn-ghost">← Back</a>
+    </div>
+  </header>
+
+  <div class="queue-screen" id="queueScreen">
+    <div class="queue-pulse">🎲</div>
+    <div class="queue-text" id="queueText">Ready to chat?</div>
+    <div class="queue-sub" id="queueSub">You'll be matched with a random anonymous student</div>
+    <div class="queue-online" id="queueOnline"></div>
+    <button class="btn-primary" id="queueStartBtn" onclick="enterQueue()" style="padding:12px 36px;font-size:15px;border-radius:24px">
+      Start Matching
+    </button>
+    <button class="queue-cancel" id="queueCancelBtn" onclick="leaveQueue()" style="display:none">
+      Cancel
+    </button>
+    <div class="queue-tips">
+      Be respectful. You can skip anytime. Save chats you like to continue later as DMs.
+    </div>
+  </div>
+</div>
+
+<!-- ─── CHAT VIEW ─── -->
+<div class="rchat-screen" id="chatScreen">
+  <div class="rchat-header">
+    <button class="rchat-back" onclick="skipChat()">←</button>
+    <span class="rchat-stranger">🎲 Stranger</span>
+    <div class="rchat-actions">
+      <button class="rchat-btn skip" onclick="skipChat()">Skip ⏭</button>
+      <button class="rchat-btn save" onclick="saveChat()">Save 💬</button>
+    </div>
+  </div>
+
+  <div class="rchat-messages" id="rchatMessages">
+    <div class="rchat-system">You're now chatting with a random student. Say hi!</div>
+  </div>
+  <div class="rchat-typing" id="typingIndicator" style="display:none">
+    <span class="typing-dots"><span>.</span><span>.</span><span>.</span></span> Stranger is typing
+  </div>
+
+  <div class="voice-recording-bar" id="voiceRecordingBar">
+    <div class="voice-rec-dot"></div>
+    <span class="voice-rec-timer" id="voiceRecTimer">0:00</span>
+    <button type="button" class="voice-rec-cancel" onclick="cancelVoiceRecording()">Cancel</button>
+  </div>
+  <div class="rchat-input-bar">
+    <button type="button" class="picker-toggle-btn" id="randomPickerBtn" title="Emoji / GIF" style="font-size:20px;background:none;border:none;cursor:pointer">🎭</button>
+    <button type="button" class="rchat-mic-btn" id="randomMicBtn" onclick="toggleVoiceRecording()" title="Record voice message" style="display:none">🎤</button>
+    <input type="text" id="rchatInput" class="rchat-input" placeholder="Type a message..." maxlength="500">
+    <button class="rchat-send" id="rchatSendBtn" onclick="sendRandomMsg()">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+        <line x1="22" y1="2" x2="11" y2="13"/>
+        <polygon points="22 2 15 22 11 13 2 9 22 2"/>
+      </svg>
+    </button>
+  </div>
+</div>
+
+<!-- ─── ENDED VIEW ─── -->
+<div class="rchat-ended" id="endedScreen">
+  <div class="rchat-ended-icon">👋</div>
+  <div class="rchat-ended-text" id="endedText">Chat ended</div>
+  <div class="rchat-ended-sub" id="endedStats"></div>
+  <div class="rchat-ended-actions">
+    <button class="rchat-btn" onclick="enterQueue()" style="background:var(--accent);color:#fff;border-color:var(--accent);padding:10px 28px;font-size:14px">
+      🎲 New Chat
+    </button>
+    <a href="/" class="rchat-btn" style="padding:10px 28px;font-size:14px;text-decoration:none">← Home</a>
+  </div>
+</div>
+
+<div id="toastContainer" class="toast-container"></div>
+
+<script>
+// Mobile keyboard handler — resize chat screen to visible viewport
+(function() {
+  const vv = window.visualViewport;
+  if (!vv) return;
+
+  function onResize() {
+    const chatScreen = document.getElementById("chatScreen");
+    if (!chatScreen || chatScreen.style.display === "none") return;
+    // Set the chat screen height to the visible viewport (excludes keyboard)
+    chatScreen.style.height = vv.height + "px";
+    // Scroll messages to bottom when keyboard opens
+    const msgs = document.getElementById("rchatMessages");
+    if (msgs) requestAnimationFrame(() => { msgs.scrollTop = msgs.scrollHeight; });
+  }
+
+  vv.addEventListener("resize", onResize);
+  vv.addEventListener("scroll", onResize);
+})();
+</script>
+<script src="app-config.js"></script>
+<script type="module" src="random.js"></script>
+</body>
+</html>

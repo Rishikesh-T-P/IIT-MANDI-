@@ -4,6 +4,7 @@ import { containsNSFW, isForbiddenUsername, setFilterEnabled } from "./filter.js
 loadFilterSetting(setFilterEnabled).catch(() => {});
 import { compressAndUpload } from "./upload.js";
 import { openPicker } from "./picker.js";
+import { buildFeedPostSummary, syncFeedPostPatch, syncFeedPostSummary } from "./feed-posts.js";
 import {
   collection, addDoc, getDocs, query, onSnapshot, limit,
   serverTimestamp, updateDoc, doc, increment, orderBy, startAfter,
@@ -402,9 +403,17 @@ window.editRules = async function() {
 /* ── POSTS LISTENER ── */
 function startPostListener() {
   let retried = false;
+  const firstPageQuery = query(
+    collection(db, "subreddits", subredditId, "posts"),
+    orderBy("createdAt", "desc"),
+    limit(25)
+  );
   function listen(q) {
     onSnapshot(q,
       snap => {
+        _lastPostCursor = snap.docs[snap.docs.length - 1] || null;
+        _lastPostCreatedAt = _lastPostCursor?.data()?.createdAt || null;
+        _allLoaded = snap.size < 25;
         const incoming = [];
         snap.forEach(d => incoming.push({ ...d.data(), id: d.id }));
 
@@ -423,16 +432,30 @@ function startPostListener() {
           render();
         }
       },
-      err => {
+      async err => {
         console.error("Posts listener error:", err);
         if (!retried) {
           retried = true;
-          listen(query(collection(db, "subreddits", subredditId, "posts"), limit(200)));
+          try {
+            const retrySnap = await getDocs(firstPageQuery);
+            _lastPostCursor = retrySnap.docs[retrySnap.docs.length - 1] || null;
+            _lastPostCreatedAt = _lastPostCursor?.data()?.createdAt || null;
+            _allLoaded = retrySnap.size < 25;
+            const incoming = [];
+            retrySnap.forEach(d => incoming.push({ ...d.data(), id: d.id }));
+            allPosts = incoming;
+            lastKnownCount = allPosts.length;
+            pendingPosts = null;
+            render();
+          } catch (retryErr) {
+            console.error("Posts fallback error:", retryErr);
+            showToast("Posts are temporarily unavailable while the Firestore index is building.", "error");
+          }
         }
       }
     );
   }
-  listen(query(collection(db, "subreddits", subredditId, "posts"), orderBy("createdAt", "desc"), limit(100)));
+  listen(firstPageQuery);
 }
 
 window.dismissNewPostsBanner = function() {
@@ -570,7 +593,17 @@ window.addPost = async function() {
     };
     if (imageUrl) postData.imageUrl = imageUrl;
 
-    await addDoc(collection(db, "subreddits", subredditId, "posts"), postData);
+    const postRef = doc(collection(db, "subreddits", subredditId, "posts"));
+    await setDoc(postRef, postData);
+    syncFeedPostSummary(buildFeedPostSummary({
+      postId: postRef.id,
+      subredditId,
+      subredditSlug: subSlug,
+      subredditName: subredditData.name,
+      subColor: subredditData.color,
+      subIcon: subredditData.icon,
+      postData
+    })).catch(() => {});
     // Update lastPostAt on the subreddit so home page can show new-posts dot
     updateDoc(doc(db, "subreddits", subredditId), { lastPostAt: serverTimestamp() }).catch(() => {});
 
@@ -913,8 +946,10 @@ window.upvote = async function(id) {
   const ref = doc(db, "subreddits", subredditId, "posts", id);
   if (disliked) {
     await updateDoc(ref, { likes: increment(2), likedBy: arrayUnion(deviceId), dislikedBy: arrayRemove(deviceId) });
+    syncFeedPostPatch(id, { likes: increment(2) }).catch(() => {});
   } else {
     await updateDoc(ref, { likes: increment(1), likedBy: arrayUnion(deviceId) });
+    syncFeedPostPatch(id, { likes: increment(1) }).catch(() => {});
   }
 };
 
@@ -928,8 +963,10 @@ window.downvote = async function(id) {
   const ref = doc(db, "subreddits", subredditId, "posts", id);
   if (liked) {
     await updateDoc(ref, { likes: increment(-2), dislikedBy: arrayUnion(deviceId), likedBy: arrayRemove(deviceId) });
+    syncFeedPostPatch(id, { likes: increment(-2) }).catch(() => {});
   } else {
     await updateDoc(ref, { likes: increment(-1), dislikedBy: arrayUnion(deviceId) });
+    syncFeedPostPatch(id, { likes: increment(-1) }).catch(() => {});
   }
 };
 
@@ -1054,7 +1091,7 @@ window.createPoll = async function() {
   opts.forEach((_, i) => { votesObj[i] = 0; });
 
   try {
-    await addDoc(collection(db, "subreddits", subredditId, "posts"), {
+    const pollData = {
       type: "poll",
       question,
       options: opts,
@@ -1070,7 +1107,19 @@ window.createPoll = async function() {
       subredditSlug: subSlug,
       subredditName: subredditData.name,
       createdAt: serverTimestamp(),
-    });
+      commentCount: 0,
+    };
+    const postRef = doc(collection(db, "subreddits", subredditId, "posts"));
+    await setDoc(postRef, pollData);
+    syncFeedPostSummary(buildFeedPostSummary({
+      postId: postRef.id,
+      subredditId,
+      subredditSlug: subSlug,
+      subredditName: subredditData.name,
+      subColor: subredditData.color,
+      subIcon: subredditData.icon,
+      postData: pollData
+    })).catch(() => {});
     updateDoc(doc(db, "subreddits", subredditId), { lastPostAt: serverTimestamp() }).catch(() => {});
     closePollModal();
     // Clear inputs
@@ -1133,6 +1182,11 @@ window.deletePost = async function(id) {
       message: "[Removed by moderator]",
       flair: ""
     });
+    syncFeedPostPatch(id, {
+      message: "[Removed by moderator]",
+      flair: "",
+      deleted: true
+    }).catch(() => {});
     logAdminAction("delete_post", id, postData?.from || "").catch(() => {});
     sessionStorage.removeItem("iitmandi_hot_v1"); // invalidate cross-community hot feed cache
     showToast("Post removed.");
@@ -1196,6 +1250,7 @@ window.saveEdit = async function(id) {
       message: newText,
       editedAt: serverTimestamp()
     });
+    syncFeedPostPatch(id, { message: newText }).catch(() => {});
     showToast("Post updated.");
   } catch (_) {
     showToast("Edit failed. Time window may have expired.", "error");
@@ -1208,6 +1263,10 @@ window.selfDeletePost = async function(id) {
   try {
     const postData = { message: "[Deleted by author]", flair: "", imageUrl: "" };
     await updateDoc(doc(db, "subreddits", subredditId, "posts", id), postData);
+    syncFeedPostPatch(id, {
+      ...postData,
+      deleted: true
+    }).catch(() => {});
     showToast("Post deleted.");
   } catch (_) {
     showToast("Delete failed. Please try again.", "error");
@@ -1638,8 +1697,8 @@ function render() {
     }
   }
 
-  // Show "Load More" button if we have exactly 50 posts (there may be more)
-  if (allPosts.length >= 50 && !_allLoaded) {
+  // Show "Load More" button once the first 25-post page is filled.
+  if (allPosts.length >= 25 && !_allLoaded) {
     const btn = document.createElement("button");
     btn.className = "btn-ghost full-width load-more-btn";
     btn.textContent = "Load more posts…";
@@ -1649,27 +1708,29 @@ function render() {
 }
 
 let _allLoaded = false;
+let _lastPostCursor = null;
+let _lastPostCreatedAt = null;
 
 async function loadMorePosts() {
-  const oldest = allPosts.reduce((min, p) => {
-    const s = p.createdAt?.seconds || Infinity;
-    return s < min.s ? { s, ts: p.createdAt } : min;
-  }, { s: Infinity, ts: null });
-  if (!oldest.ts) return;
+  if (!_lastPostCreatedAt) return;
   try {
     const snap = await getDocs(query(
       collection(db, "subreddits", subredditId, "posts"),
       orderBy("createdAt", "desc"),
-      startAfter(oldest.ts),
+      startAfter(_lastPostCreatedAt),
       limit(25)
     ));
     if (snap.empty) { _allLoaded = true; render(); return; }
+    _lastPostCursor = snap.docs[snap.docs.length - 1] || _lastPostCursor;
+    _lastPostCreatedAt = _lastPostCursor?.data()?.createdAt || _lastPostCreatedAt;
+    if (snap.size < 25) _allLoaded = true;
     const older = [];
     snap.forEach(d => { if (!allPosts.find(p => p.id === d.id)) older.push({ ...d.data(), id: d.id }); });
     if (older.length === 0) { _allLoaded = true; } else { allPosts.push(...older); }
     render();
-  } catch (_) {
-    showToast("Couldn't load more posts.", "error");
+  } catch (err) {
+    console.error("Load more posts error:", err);
+    showToast("Couldn't load more posts. The Firestore index may still be building.", "error");
   }
 }
 
@@ -1716,6 +1777,7 @@ window.addReply = async function(postId) {
   updateDoc(doc(db, "subreddits", subredditId, "posts", postId), {
     commentCount: increment(1)
   }).catch(() => {});
+  syncFeedPostPatch(postId, { commentCount: increment(1) }).catch(() => {});
   // Notify post author (fire-and-forget — never blocks the UI)
   getDoc(doc(db, "subreddits", subredditId, "posts", postId)).then(pSnap => {
     if (!pSnap.exists()) return;
@@ -1797,6 +1859,7 @@ function loadReplies(postId) {
         updateDoc(doc(db, "subreddits", subredditId, "posts", postId), {
           commentCount: count
         }).catch(() => {});
+        syncFeedPostPatch(postId, { commentCount: count }).catch(() => {});
       }
     }
   );

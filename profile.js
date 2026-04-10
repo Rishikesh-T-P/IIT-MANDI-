@@ -243,14 +243,19 @@ window.saveNickname = function() {
   if (!val)         { showToast("Nickname can't be empty.", "error"); return; }
   if (val.length > 30) { showToast("Max 30 characters.", "error"); return; }
   if (isForbiddenUsername(val)) {
-    showToast("⚠️ That nickname is not allowed. Avoid names like 'admin', 'mod', 'owner', or inappropriate words.", "error");
+    showToast("That nickname is not allowed. Avoid names like 'admin', 'mod', 'owner', or inappropriate words.", "error");
     return;
   }
   setMyNickname(val);
+  displayNick = val;
   document.getElementById("profileName").textContent   = val;
   document.getElementById("profileAvatar").textContent = pickAvatar(val);
+  // Update URL so refreshing keeps the new nickname
+  const url = new URL(window.location);
+  url.searchParams.set("nick", val);
+  window.history.replaceState(null, "", url);
   closeNicknameModal();
-  showToast("Nickname updated! ✨");
+  showToast("Nickname updated!");
 };
 window.randomizeNickname = function() {
   document.getElementById("nicknameModalInput").value =
@@ -280,3 +285,43 @@ window.toggleBlockUser = function(userId, userNick) {
 };
 
 loadProfile();
+
+/* ── Accent Color Picker ── */
+(function initAccentPicker() {
+  const picker = document.getElementById("accentPicker");
+  if (!picker) return;
+  const accentMap = {
+    "#d4704a": { accent2: "#e8895e", bg: "rgba(212,112,74,.12)" },
+    "#4a90d4": { accent2: "#6ba8e8", bg: "rgba(74,144,212,.12)" },
+    "#4aad5a": { accent2: "#6cc47a", bg: "rgba(74,173,90,.12)" },
+    "#9b59b6": { accent2: "#b577d0", bg: "rgba(155,89,182,.12)" },
+    "#e84393": { accent2: "#f06aad", bg: "rgba(232,67,147,.12)" },
+    "#00cec9": { accent2: "#33e0dc", bg: "rgba(0,206,201,.12)" },
+  };
+  function applyAccent(color, save) {
+    const r = document.documentElement.style;
+    r.setProperty("--accent", color);
+    const map = accentMap[color];
+    if (map) {
+      r.setProperty("--accent2", map.accent2);
+      r.setProperty("--accent-bg", map.bg);
+      if (save) {
+        localStorage.setItem("iitmandi_accent2", map.accent2);
+        localStorage.setItem("iitmandi_accent_bg", map.bg);
+      }
+    }
+  }
+  const dots = picker.querySelectorAll(".accent-dot");
+  const current = localStorage.getItem("iitmandi_accent") || "#d4704a";
+  if (current !== "#d4704a") applyAccent(current, false);
+  dots.forEach(d => {
+    if (d.dataset.color === current) d.classList.add("active");
+    d.addEventListener("click", () => {
+      dots.forEach(x => x.classList.remove("active"));
+      d.classList.add("active");
+      const color = d.dataset.color;
+      localStorage.setItem("iitmandi_accent", color);
+      applyAccent(color, true);
+    });
+  });
+})();

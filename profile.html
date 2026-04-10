@@ -4,6 +4,9 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Profile — IIT Mandi Campus</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&display=swap">
   <link rel="stylesheet" href="style.css">
   <link rel="manifest" href="manifest.json">
   <meta name="theme-color" content="#111318">
@@ -12,7 +15,7 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <link rel="apple-touch-icon" href="icon.svg">
 <script>
-  (function(){var s=localStorage.getItem('theme')||'auto',t=s;if(s==='auto'){var h=new Date().getHours();t=(h>=22||h<6)?'dark':'light'}document.documentElement.setAttribute('data-theme',t);document.addEventListener('DOMContentLoaded',function(){var b=document.getElementById('themeToggle');if(b)b.textContent=s==='auto'?'🔄':t==='light'?'🌙':'☀️'})})();
+  (function(){var s=localStorage.getItem('theme')||'auto',t=s;if(s==='auto'){var h=new Date().getHours();t=(h>=22||h<6)?'dark':'light'}else if(s==='oled'){t='oled'}document.documentElement.setAttribute('data-theme',t);var ac=localStorage.getItem('iitmandi_accent');if(ac){var ds=document.documentElement.style;ds.setProperty('--accent',ac);var a2=localStorage.getItem('iitmandi_accent2');if(a2)ds.setProperty('--accent2',a2);var ab=localStorage.getItem('iitmandi_accent_bg');if(ab)ds.setProperty('--accent-bg',ab)};document.addEventListener('DOMContentLoaded',function(){var b=document.getElementById('themeToggle');if(b)b.textContent=s==='auto'?'🔄':s==='oled'?'⚫':t==='light'?'🌙':'☀️'})})();
 </script>
 </head>
 <body>
@@ -24,7 +27,7 @@
     <span class="nav-brand">IIT Mandi <strong>Campus</strong></span>
   </a>
   <div class="nav-right">
-    <button type="button" class="nav-theme-btn" id="themeToggle" onclick="(function(){var s=localStorage.getItem('theme')||'auto',n=s==='dark'?'light':s==='light'?'auto':'dark';localStorage.setItem('theme',n);var t=n;if(n==='auto'){var h=new Date().getHours();t=(h>=22||h<6)?'dark':'light'}document.documentElement.setAttribute('data-theme',t);document.getElementById('themeToggle').textContent=n==='auto'?'🔄':t==='light'?'🌙':'☀️'})()" aria-label="Toggle theme">🌙</button>
+    <button type="button" class="nav-theme-btn" id="themeToggle" onclick="(function(){var s=localStorage.getItem('theme')||'auto',n=s==='auto'?'dark':s==='dark'?'oled':s==='oled'?'light':'auto';localStorage.setItem('theme',n);var t=n;if(n==='auto'){var h=new Date().getHours();t=(h>=22||h<6)?'dark':'light'}document.documentElement.setAttribute('data-theme',t);document.getElementById('themeToggle').textContent=n==='auto'?'🔄':n==='oled'?'⚫':t==='light'?'🌙':'☀️'})()" aria-label="Toggle theme">🌙</button>
     <button class="nav-msg-btn" id="navMsgBtn" onclick="window.location.href='chat.html'" title="Messages">
       💬 <span class="msg-badge" id="msgBadge" style="display:none">0</span>
     </button>
@@ -59,6 +62,19 @@
         </div>
         <div class="profile-badges" id="profileBadges"></div>
         <div class="profile-actions-row" id="profileActions"></div>
+
+        <!-- Accent Color Picker -->
+        <div class="accent-picker-wrap">
+          <div class="accent-picker" id="accentPicker">
+            <span class="accent-picker-label">Accent:</span>
+            <div class="accent-dot" data-color="#d4704a" style="background:#d4704a" title="Orange (default)"></div>
+            <div class="accent-dot" data-color="#4a90d4" style="background:#4a90d4" title="Blue"></div>
+            <div class="accent-dot" data-color="#4aad5a" style="background:#4aad5a" title="Green"></div>
+            <div class="accent-dot" data-color="#9b59b6" style="background:#9b59b6" title="Purple"></div>
+            <div class="accent-dot" data-color="#e84393" style="background:#e84393" title="Pink"></div>
+            <div class="accent-dot" data-color="#00cec9" style="background:#00cec9" title="Cyan"></div>
+          </div>
+        </div>
       </div>
     </div>
   </div>
@@ -116,6 +132,7 @@
   }
 </script>
 <script type="module" src="profile.js"></script>
+<script src="app-config.js"></script>
 <script type="module" src="notifications.js"></script>
 </body>
 </html>

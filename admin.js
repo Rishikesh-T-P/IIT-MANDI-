@@ -5,9 +5,11 @@
  */
 
 import {
-  db, verifyAdminSession, timeAgo
+  db, verifyAdminSession, timeAgo, escapeHtml
 } from "./firebase-config.js";
 import { containsNSFWStrict } from "./filter.js";
+import { getSupabase } from "./supabase-config.js";
+import { buildFeedPostSummary, syncFeedPostPatch, syncFeedPostSummary } from "./feed-posts.js";
 import {
   doc, getDoc, getDocs, collection, collectionGroup,
   query, orderBy, limit, deleteDoc,
@@ -44,6 +46,104 @@ window.toggleFilter = async function() {
     btn.disabled = false;
   }
 };
+
+window.rebuildFeedPosts = async function() {
+  const btn = document.getElementById("rebuildFeedBtn");
+  const statusEl = document.getElementById("rebuildFeedStatus");
+  if (!btn || !statusEl) return;
+
+  if (!confirm(
+    "Rebuild the hot-feed summary collection from existing community posts?\n\n" +
+    "This will scan every subreddit post and write/update matching feedPosts docs so older posts can appear in Hot and Search again."
+  )) return;
+
+  btn.disabled = true;
+  btn.textContent = "Rebuilding…";
+  statusEl.style.display = "block";
+  statusEl.textContent = "Loading communities…";
+
+  let communitiesScanned = 0;
+  let postsScanned = 0;
+  let postsSynced = 0;
+  let errors = 0;
+
+  try {
+    const subsSnap = await getDocs(collection(db, "subreddits"));
+
+    for (const subDoc of subsSnap.docs) {
+      communitiesScanned++;
+      const subData = subDoc.data() || {};
+      statusEl.textContent = `Scanning ${subData.name || subDoc.id} (${communitiesScanned}/${subsSnap.size})…`;
+
+      try {
+        const postsSnap = await getDocs(collection(db, "subreddits", subDoc.id, "posts"));
+
+        for (const postDoc of postsSnap.docs) {
+          postsScanned++;
+          const postData = postDoc.data() || {};
+          const message = typeof postData.message === "string" ? postData.message : "";
+          const summary = buildFeedPostSummary({
+            postId: postDoc.id,
+            subredditId: subDoc.id,
+            subredditSlug: subData.slug || "",
+            subredditName: subData.name || "",
+            subColor: subData.color || "",
+            subIcon: subData.icon || "",
+            postData: {
+              ...postData,
+              deleted: !!postData.deleted || message === "[Removed by moderator]" || message === "[Deleted by author]"
+            }
+          });
+
+          try {
+            await syncFeedPostSummary(summary);
+            postsSynced++;
+          } catch (_) {
+            errors++;
+          }
+
+          if (postsScanned % 25 === 0) {
+            statusEl.textContent = `Scanned ${postsScanned} posts, synced ${postsSynced}${errors ? `, errors ${errors}` : ""}…`;
+          }
+        }
+      } catch (_) {
+        errors++;
+      }
+    }
+
+    try {
+      localStorage.removeItem("iitmandi_hot_v1");
+      localStorage.removeItem("iitmandi_search_posts_v1");
+    } catch (_) {}
+
+    statusEl.textContent = `Rebuild complete. Scanned ${postsScanned} posts across ${communitiesScanned} communities and synced ${postsSynced} feed summaries${errors ? ` with ${errors} errors.` : "."}`;
+  } catch (err) {
+    console.error("Rebuild feedPosts error:", err);
+    statusEl.textContent = "Rebuild failed. Check the console and try again.";
+  } finally {
+    btn.disabled = false;
+    btn.textContent = "🔥 Rebuild feedPosts";
+  }
+};
+
+function ensureRebuildFeedSection() {
+  if (document.getElementById("rebuildFeedBtn")) return;
+
+  const filterSection = document.getElementById("filterToggleBtn")?.closest(".admin-section");
+  if (!filterSection?.parentNode) return;
+
+  const section = document.createElement("div");
+  section.className = "admin-section";
+  section.innerHTML = `
+    <div class="admin-section-title">🔥 Rebuild Hot Feed</div>
+    <p class="admin-hint">Backfill the <code>feedPosts</code> summary collection from existing community posts so older posts show up in Hot and Search again.</p>
+    <button type="button" id="rebuildFeedBtn" class="btn-primary" style="background:#ff7a18;border-color:#ff7a18">🔥 Rebuild feedPosts</button>
+    <p id="rebuildFeedStatus" class="admin-hint" style="display:none;margin-top:10px"></p>
+  `;
+
+  filterSection.parentNode.insertBefore(section, filterSection);
+  section.querySelector("#rebuildFeedBtn")?.addEventListener("click", () => window.rebuildFeedPosts());
+}
 
 /* ── CLEANSE ALL NSFW ── */
 window.cleanseNSFW = async function() {
@@ -118,9 +218,56 @@ window.cleanseNSFW = async function() {
       }
     } catch (_) { errors++; }
 
+    // ── 4. Random Chat Messages ──
+    let randomRemoved = 0;
+    statusEl.textContent = `Messages done (${messagesRemoved} removed). Scanning random chats…`;
+    try {
+      const rcSnap = await getDocs(query(collection(db, "randomChats"), limit(200)));
+      for (const rcDoc of rcSnap.docs) {
+        try {
+          const rcMsgsSnap = await getDocs(query(
+            collection(db, "randomChats", rcDoc.id, "messages"), limit(500)
+          ));
+          for (const rcMsgDoc of rcMsgsSnap.docs) {
+            const text = rcMsgDoc.data().message || "";
+            if (containsNSFWStrict(text)) {
+              try {
+                await deleteDoc(rcMsgDoc.ref);
+                randomRemoved++;
+              } catch (_) { errors++; }
+            }
+          }
+        } catch (_) { errors++; }
+      }
+    } catch (_) { errors++; }
+
+    // ── 5. Meetup Messages (via Supabase) ──
+    let meetupRemoved = 0;
+    statusEl.textContent = `Random chats done (${randomRemoved} removed). Scanning meetup messages…`;
+    try {
+      const supabase = getSupabase();
+      const { data: meetupMsgs } = await supabase
+        .from("meetup_messages")
+        .select("id, message")
+        .eq("deleted", false)
+        .limit(500);
+      if (meetupMsgs) {
+        for (const mm of meetupMsgs) {
+          if (containsNSFWStrict(mm.message || "")) {
+            try {
+              await supabase.from("meetup_messages").update({ deleted: true }).eq("id", mm.id);
+              meetupRemoved++;
+            } catch (_) { errors++; }
+          }
+        }
+      }
+    } catch (_) { errors++; }
+
     const summary = `✅ Cleanse complete: ${postsRemoved} post${postsRemoved !== 1 ? "s" : ""}, ` +
       `${commentsRemoved} comment${commentsRemoved !== 1 ? "s" : ""}, ` +
-      `${messagesRemoved} message${messagesRemoved !== 1 ? "s" : ""} removed.` +
+      `${messagesRemoved} DM${messagesRemoved !== 1 ? "s" : ""}, ` +
+      `${randomRemoved} random chat msg${randomRemoved !== 1 ? "s" : ""}, ` +
+      `${meetupRemoved} meetup msg${meetupRemoved !== 1 ? "s" : ""} removed.` +
       (errors ? ` (${errors} errors skipped)` : "");
     statusEl.textContent = summary;
     btn.textContent = "🧹 Cleanse All NSFW";
@@ -150,6 +297,10 @@ async function loadFilterStatus() {
     // Feature toggles
     setFeatureBtnState("marketplaceToggleBtn", "Marketplace", data.marketplaceEnabled ?? true);
     setFeatureBtnState("reviewsToggleBtn", "Course Reviews", data.reviewsEnabled ?? true);
+    setFeatureBtnState("busTrackerToggleBtn", "Bus Tracker", data.busTrackerEnabled ?? true);
+    setFeatureBtnState("randomChatToggleBtn", "Random Chat", data.randomChatEnabled ?? true);
+    setFeatureBtnState("randomChatFilterToggleBtn", "Random Chat NSFW Filter", data.randomChatFilterEnabled ?? true);
+    setFeatureBtnState("meetupToggleBtn", "Campus Meetups", data.meetupEnabled ?? true);
   } catch (_) {}
 }
 
@@ -532,6 +683,11 @@ window.removeAndDismiss = async function(reportId, subredditId, postFrom) {
     await updateDoc(doc(db, "subreddits", subredditId, "posts", reportId), {
       message: "[Removed by moderator]", flair: ""
     });
+    syncFeedPostPatch(reportId, {
+      message: "[Removed by moderator]",
+      flair: "",
+      deleted: true
+    }).catch(() => {});
     // Delete the report
     await deleteDoc(doc(db, "reports", reportId));
     document.getElementById("report-" + reportId)?.remove();
@@ -595,5 +751,79 @@ window.unblockUser = async function(userId) {
   }
 };
 
+/* ── MEETUP MANAGEMENT ── */
+async function loadAdminMeetups() {
+  const el = document.getElementById("adminMeetupList");
+  if (!el) return;
+
+  try {
+    const supabase = getSupabase();
+    const { data: meetups, error } = await supabase
+      .from("meetups")
+      .select("*")
+      .order("created_at", { ascending: false })
+      .limit(30);
+
+    if (error) throw error;
+
+    if (!meetups?.length) {
+      el.innerHTML = `<div class="admin-empty">No meetups yet.</div>`;
+      return;
+    }
+
+    // Load participant counts
+    const ids = meetups.map(m => m.id);
+    const { data: parts } = await supabase
+      .from("meetup_participants")
+      .select("meetup_id")
+      .in("meetup_id", ids);
+
+    const counts = {};
+    if (parts) parts.forEach(p => { counts[p.meetup_id] = (counts[p.meetup_id] || 0) + 1; });
+
+    const catEmoji = { sports: "⚽", study: "📖", food: "🍕", hangout: "🎯", other: "📌" };
+
+    el.innerHTML = meetups.map(m => {
+      const emoji = catEmoji[m.category] || "📌";
+      const status = m.status === "active" ? "🟢" : m.status === "cancelled" ? "🔴" : "⚫";
+      const ts = m.created_at ? timeAgo({ seconds: new Date(m.created_at).getTime() / 1000 }) : "";
+      const pCount = counts[m.id] || 0;
+
+      return `
+        <div class="report-item" id="meetup-admin-${m.id}" style="border-left-color:var(--accent)">
+          <div class="report-post-preview">${emoji} ${escHtml(m.title)}</div>
+          <div class="report-meta">
+            ${status} ${escHtml(m.status)} · By <strong>${escHtml(m.creator_nick)}</strong>
+            · 👥 ${pCount}/${m.max_participants} · ${ts}
+          </div>
+          <div class="report-actions">
+            ${m.status === "active" ? `<button class="btn-remove-report" onclick="adminCancelMeetup('${m.id}')">❌ Cancel Meetup</button>` : ""}
+            <a href="meetup.html?id=${m.id}" target="_blank"
+              style="font-size:12px;padding:4px 10px;border-radius:20px;border:1px solid var(--border);color:var(--text2);text-decoration:none;display:inline-block">
+              👁 View
+            </a>
+          </div>
+        </div>`;
+    }).join("");
+  } catch (e) {
+    el.innerHTML = `<div class="admin-empty">Failed to load meetups.</div>`;
+  }
+}
+
+window.adminCancelMeetup = async function(meetupId) {
+  if (!confirm("Cancel this meetup? This cannot be undone.")) return;
+  try {
+    const supabase = getSupabase();
+    await supabase.from("meetups").update({ status: "cancelled" }).eq("id", meetupId);
+    document.getElementById("meetup-admin-" + meetupId)?.remove();
+    sessionStorage.removeItem(CACHE_KEY);
+    alert("Meetup cancelled.");
+  } catch {
+    alert("Failed to cancel meetup.");
+  }
+};
+
 /* ── GO ── */
+ensureRebuildFeedSection();
 initAdminDash();
+loadAdminMeetups();

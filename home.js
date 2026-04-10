@@ -1,10 +1,10 @@
-import { db, getDeviceId, getMyNickname, hashPassword, showToast, timeAgo, escapeHtml, setAdminSession, verifyAdminSession, trackEvent, logAdminAction, loadFilterSetting, loadFeatureToggle } from "./firebase-config.js";
+import { db, getDeviceId, getMyNickname, hashPassword, showToast, timeAgo, escapeHtml, setAdminSession, verifyAdminSession, trackEvent, logAdminAction, loadFilterSetting, loadFeatureToggle, getStreak } from "./firebase-config.js";
 import { containsNSFWStrict, isForbiddenCommunityName, setFilterEnabled } from "./filter.js";
 
 loadFilterSetting(setFilterEnabled).catch(() => {});
 import {
   collection, addDoc, getDocs, query, limit,
-  serverTimestamp, where,
+  serverTimestamp, where, orderBy,
   doc, updateDoc, increment
 } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js";
 
@@ -96,6 +96,18 @@ async function init() {
   if (profileLink) profileLink.href = `profile.html?id=${encodeURIComponent(myId)}&nick=${encodeURIComponent(myNick)}`;
   if (profileNick) profileNick.textContent = myNick;
 
+  // Show streak badge
+  const streak = getStreak();
+  if (streak > 0) {
+    const badge = document.getElementById("streakBadge");
+    const num = document.getElementById("streakNum");
+    if (badge && num) {
+      num.textContent = streak;
+      badge.style.display = "";
+      if (streak >= 7) badge.classList.add("hot");
+    }
+  }
+
   await loadSubsFromCache();
 
   // Hide feature strips/links if admin disabled them
@@ -107,6 +119,24 @@ async function init() {
   loadFeatureToggle("reviewsEnabled", true).then(on => {
     if (!on) {
       document.getElementById("reviewsStrip")?.remove();
+    }
+  }).catch(() => {});
+  loadFeatureToggle("busTrackerEnabled", true).then(on => {
+    if (!on) {
+      document.getElementById("busStrip")?.remove();
+      document.getElementById("sidebarBusLink")?.remove();
+    }
+  }).catch(() => {});
+  loadFeatureToggle("randomChatEnabled", true).then(on => {
+    if (!on) {
+      document.getElementById("randomStrip")?.remove();
+      document.getElementById("sidebarRandomLink")?.remove();
+    }
+  }).catch(() => {});
+  loadFeatureToggle("meetupEnabled", true).then(on => {
+    if (!on) {
+      document.getElementById("meetupStrip")?.remove();
+      document.getElementById("sidebarMeetupLink")?.remove();
     }
   }).catch(() => {});
 }
@@ -328,28 +358,25 @@ async function loadHotFeed() {
   feed.innerHTML = `<div class="loading-state">Loading hot posts…</div>`;
 
   try {
-    if (allSubs.length === 0) {
-      feed.innerHTML = `<div class="empty-state">No posts yet — be the first to post in any community!</div>`;
-      hotFeedLoaded = false;
-      return;
-    }
-
-    // Fetch recent posts from each community directly (avoids needing a collection group index)
     const posts = [];
-    await Promise.all(allSubs.map(async (sub) => {
-      try {
-        const snap = await getDocs(collection(db, "subreddits", sub.id, "posts"));
-        snap.forEach(d => {
-          const data = d.data();
-          if ((!data.message && !data.imageUrl) || data.message === "[Removed by moderator]") return;
-          posts.push({ ...data, id: d.id, subName: sub.name, subSlug: sub.slug, subColor: sub.color, subIcon: sub.icon });
-        });
-      } catch (_) {}
-    }));
-
-    // Store all posts for global search
-    allPosts = posts;
-    searchPostsLoaded = true;
+    const snap = await getDocs(query(
+      collection(db, "feedPosts"),
+      orderBy("createdAt", "desc"),
+      limit(50)
+    ));
+    snap.forEach(d => {
+      const data = d.data();
+      if (data.deleted) return;
+      if ((!data.message && !data.imageUrl) || data.message === "[Removed by moderator]") return;
+      posts.push({
+        ...data,
+        id: d.id,
+        subName: data.subredditName,
+        subSlug: data.subredditSlug,
+        subColor: data.subColor,
+        subIcon: data.subIcon
+      });
+    });
 
     /** Extract seconds from any createdAt format (Timestamp, Date string, number) */
     function getSeconds(p) {
@@ -378,7 +405,7 @@ async function loadHotFeed() {
     }
 
     if (top.length === 0) {
-      feed.innerHTML = `<div class="empty-state">No posts yet — be the first to post in any community!</div>`;
+      feed.innerHTML = `<div class="empty-state">Hot feed is warming up — new and recently synced posts will appear here soon.</div>`;
       return;
     }
 
@@ -546,6 +573,7 @@ function renderGridInto(grid, subs) {
 
     const card = document.createElement("div");
     card.className = "community-card";
+    card.style.setProperty("--card-color", s.color);
     card.innerHTML = `
       <div class="community-card-banner" style="background:${s.color}">
         <span class="community-card-icon">${s.icon}</span>
@@ -623,18 +651,25 @@ document.addEventListener("input", e => {
 /* ── GLOBAL SEARCH ── */
 async function loadPostsForSearch() {
   if (searchPostsLoaded) return;
-  // Fetch recent posts from all communities (same as hot feed)
   const posts = [];
-  await Promise.all(allSubs.map(async (sub) => {
-    try {
-      const snap = await getDocs(collection(db, "subreddits", sub.id, "posts"));
-      snap.forEach(d => {
-        const data = d.data();
-        if ((!data.message && !data.imageUrl) || data.message === "[Removed by moderator]") return;
-        posts.push({ ...data, id: d.id, subName: sub.name, subSlug: sub.slug, subColor: sub.color, subIcon: sub.icon });
-      });
-    } catch (_) {}
-  }));
+  const snap = await getDocs(query(
+    collection(db, "feedPosts"),
+    orderBy("createdAt", "desc"),
+    limit(250)
+  ));
+  snap.forEach(d => {
+    const data = d.data();
+    if (data.deleted) return;
+    if ((!data.message && !data.imageUrl) || data.message === "[Removed by moderator]") return;
+    posts.push({
+      ...data,
+      id: d.id,
+      subName: data.subredditName,
+      subSlug: data.subredditSlug,
+      subColor: data.subColor,
+      subIcon: data.subIcon
+    });
+  });
   allPosts = posts;
   searchPostsLoaded = true;
 }
@@ -961,3 +996,31 @@ document.addEventListener("keydown", e => {
 });
 
 init();
+
+/* ── Pull-to-refresh (mobile touch) ── */
+(function initPTR() {
+  const ptr = document.getElementById("ptrIndicator");
+  if (!ptr) return;
+  let startY = 0, pulling = false;
+  document.addEventListener("touchstart", e => {
+    if (window.scrollY === 0) { startY = e.touches[0].clientY; pulling = true; }
+  }, { passive: true });
+  document.addEventListener("touchmove", e => {
+    if (!pulling) return;
+    const dy = e.touches[0].clientY - startY;
+    if (dy > 30 && dy < 150) {
+      ptr.classList.add("visible");
+    } else {
+      ptr.classList.remove("visible");
+    }
+  }, { passive: true });
+  document.addEventListener("touchend", () => {
+    if (ptr.classList.contains("visible")) {
+      ptr.classList.add("loading");
+      sessionStorage.removeItem("cachedSubs");
+      setTimeout(() => location.reload(), 600);
+    }
+    pulling = false;
+    startY = 0;
+  }, { passive: true });
+})();

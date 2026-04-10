@@ -4,6 +4,9 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>r/ — IIT Mandi Campus</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&display=swap">
   <link rel="stylesheet" href="style.css">
   <link rel="manifest" href="manifest.json">
   <meta name="theme-color" content="#111318">
@@ -13,7 +16,7 @@
   <meta name="apple-mobile-web-app-title" content="IIT Mandi">
   <link rel="apple-touch-icon" href="icon.svg">
 <script>
-  (function(){var s=localStorage.getItem('theme')||'auto',t=s;if(s==='auto'){var h=new Date().getHours();t=(h>=22||h<6)?'dark':'light'}document.documentElement.setAttribute('data-theme',t);document.addEventListener('DOMContentLoaded',function(){var b=document.getElementById('themeToggle');if(b)b.textContent=s==='auto'?'🔄':t==='light'?'🌙':'☀️'})})();
+  (function(){var s=localStorage.getItem('theme')||'auto',t=s;if(s==='auto'){var h=new Date().getHours();t=(h>=22||h<6)?'dark':'light'}else if(s==='oled'){t='oled'}document.documentElement.setAttribute('data-theme',t);var ac=localStorage.getItem('iitmandi_accent');if(ac){var ds=document.documentElement.style;ds.setProperty('--accent',ac);var a2=localStorage.getItem('iitmandi_accent2');if(a2)ds.setProperty('--accent2',a2);var ab=localStorage.getItem('iitmandi_accent_bg');if(ab)ds.setProperty('--accent-bg',ab)};document.addEventListener('DOMContentLoaded',function(){var b=document.getElementById('themeToggle');if(b)b.textContent=s==='auto'?'🔄':s==='oled'?'⚫':t==='light'?'🌙':'☀️'})})();
 </script>
 </head>
 <body>
@@ -27,7 +30,7 @@
   <span class="nav-divider">›</span>
   <span class="nav-sub-label" id="navSubLabel">r/…</span>
   <div class="nav-right">
-    <button type="button" class="nav-theme-btn" id="themeToggle" onclick="(function(){var s=localStorage.getItem('theme')||'auto',n=s==='dark'?'light':s==='light'?'auto':'dark';localStorage.setItem('theme',n);var t=n;if(n==='auto'){var h=new Date().getHours();t=(h>=22||h<6)?'dark':'light'}document.documentElement.setAttribute('data-theme',t);document.getElementById('themeToggle').textContent=n==='auto'?'🔄':t==='light'?'🌙':'☀️'})()" aria-label="Toggle theme">🌙</button>
+    <button type="button" class="nav-theme-btn" id="themeToggle" onclick="(function(){var s=localStorage.getItem('theme')||'auto',n=s==='auto'?'dark':s==='dark'?'oled':s==='oled'?'light':'auto';localStorage.setItem('theme',n);var t=n;if(n==='auto'){var h=new Date().getHours();t=(h>=22||h<6)?'dark':'light'}document.documentElement.setAttribute('data-theme',t);document.getElementById('themeToggle').textContent=n==='auto'?'🔄':n==='oled'?'⚫':t==='light'?'🌙':'☀️'})()" aria-label="Toggle theme">🌙</button>
     <button type="button" class="nav-msg-btn" id="navMsgBtn" onclick="window.location.href='chat.html'" title="Messages" aria-label="Messages">
       💬 <span class="msg-badge" id="msgBadge" style="display:none">0</span>
     </button>
@@ -40,8 +43,10 @@
 </header>
 
 <!-- LOADING STATE -->
-<div id="loadingState" style="text-align:center;padding:60px 20px;font-size:16px;color:var(--text3)">
-  Loading community…
+<div id="loadingState" class="loading-skeleton-wrap">
+  <div class="skeleton-post"><div class="skeleton-post-vote"><span></span><span></span><span></span></div><div class="skeleton-post-body"><div class="skeleton-line"></div><div class="skeleton-line"></div><div class="skeleton-line"></div><div class="skeleton-line"></div></div></div>
+  <div class="skeleton-post"><div class="skeleton-post-vote"><span></span><span></span><span></span></div><div class="skeleton-post-body"><div class="skeleton-line"></div><div class="skeleton-line"></div><div class="skeleton-line"></div><div class="skeleton-line"></div></div></div>
+  <div class="skeleton-post"><div class="skeleton-post-vote"><span></span><span></span><span></span></div><div class="skeleton-post-body"><div class="skeleton-line"></div><div class="skeleton-line"></div><div class="skeleton-line"></div><div class="skeleton-line"></div></div></div>
 </div>
 
 <!-- MAIN CONTENT (hidden until loaded) -->
@@ -248,6 +253,7 @@
   }
 </script>
 <script type="module" src="subreddit.js"></script>
+<script src="app-config.js"></script>
 <script type="module" src="notifications.js"></script>
 </body>
 </html>

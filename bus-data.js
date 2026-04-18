@@ -1,4 +1,4 @@
-awaaz/**
+/**
  * bus-data.js — IIT Mandi Campus Bus Schedule & Academic Calendar
  * Compiled from official Institute Vehicle Schedule (effective 9 March 2026)
  * and Academic Calendar 2026.
@@ -189,8 +189,7 @@ export const HOLIDAYS_2026 = [
   "2026-03-21", // Id-ul-Fitr
   "2026-03-26", // Ram Navami
   "2026-04-03", // Good Friday
-  "2026-04-14", // Ambedkar Jayanti 
-  
+  "2026-04-14", // Ambehker Jayanti
   "2026-05-01", // Budh Purnima
   "2026-06-27", // Bakrid
   "2026-07-26", // Muharram

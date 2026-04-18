@@ -78,6 +78,8 @@ let currentTab = "communities";
 let hotFeedLoaded = false;
 let isAdmin = false;
 let searchDebounce = null;
+let directoryEnabled = true;
+let directorySearchModule = null;
 
 /* ── INIT ── */
 async function init() {
@@ -125,6 +127,13 @@ async function init() {
     if (!on) {
       document.getElementById("busStrip")?.remove();
       document.getElementById("sidebarBusLink")?.remove();
+    }
+  }).catch(() => {});
+  loadFeatureToggle("directoryEnabled", true).then(on => {
+    directoryEnabled = on;
+    if (!on) {
+      document.getElementById("directoryStrip")?.remove();
+      document.getElementById("sidebarDirectoryLink")?.remove();
     }
   }).catch(() => {});
   loadFeatureToggle("randomChatEnabled", true).then(on => {
@@ -689,8 +698,17 @@ async function runGlobalSearch(q) {
 
   // 2. Match posts (load if needed)
   const commsEl = document.getElementById("searchMatchedCommunities");
+  const directoryEl = document.getElementById("searchMatchedDirectory");
   const postsEl = document.getElementById("searchMatchedPosts");
   const titleEl = document.getElementById("searchResultsTitle");
+  let matchedDirectory = [];
+  let getPrimaryPhone = () => "";
+  if (directoryEnabled) {
+    directorySearchModule ||= import("./directory-data.js");
+    const directoryData = await directorySearchModule;
+    matchedDirectory = directoryData.searchDirectoryEntries(q, 6);
+    getPrimaryPhone = directoryData.getPrimaryPhone;
+  }
 
   // Render community matches immediately
   if (matchedSubs.length > 0) {
@@ -701,6 +719,38 @@ async function runGlobalSearch(q) {
     renderGridInto(grid, matchedSubs);
   } else {
     commsEl.innerHTML = "";
+  }
+
+  if (matchedDirectory.length > 0) {
+    directoryEl.innerHTML = `<div class="search-sub-heading">Directory (${matchedDirectory.length})</div>`;
+    matchedDirectory.forEach(entry => {
+      const phone = escapeHtml(entry.contact || getPrimaryPhone(entry) || "No number listed");
+      const detail = escapeHtml(entry.office || entry.section || "");
+      const meta = escapeHtml(entry.role || entry.section || "Campus directory");
+      const card = document.createElement("div");
+      card.className = "search-post-card";
+      card.onclick = () => {
+        window.location.href = `directory.html?q=${encodeURIComponent(q)}&entry=${encodeURIComponent(entry.id)}`;
+      };
+      card.innerHTML = `
+        <div class="search-post-score">☎</div>
+        <div>
+          <div class="search-post-meta">
+            <span class="post-sub-tag" style="background:#0f766e;font-size:11px;padding:1px 8px">Directory</span>
+            <span>${meta}</span>
+          </div>
+          <div class="search-post-text">${escapeHtml(entry.name)}</div>
+          <div class="search-post-meta">
+            <span>${escapeHtml(entry.section)}</span>
+            <span>· ${phone}</span>
+            ${detail ? `<span>· ${detail}</span>` : ""}
+          </div>
+        </div>
+      `;
+      directoryEl.appendChild(card);
+    });
+  } else {
+    directoryEl.innerHTML = "";
   }
 
   // Show loading for posts while we fetch
@@ -742,7 +792,7 @@ async function runGlobalSearch(q) {
     postsEl.innerHTML = `<div class="search-sub-heading">Posts</div><div class="search-no-results">No posts matching "${escapeHtml(q)}"</div>`;
   }
 
-  const total = matchedSubs.length + matchedPosts.length;
+  const total = matchedSubs.length + matchedDirectory.length + matchedPosts.length;
   titleEl.textContent = `🔍 ${total} result${total !== 1 ? "s" : ""} for "${q}"`;
 }
 

@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>🌙 Midnight Mode — IIT Mandi Campus</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&display=swap">
+  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="micro/micro.css">
+  <link rel="stylesheet" href="midnight.css">
+  <link rel="manifest" href="manifest.json">
+  <meta name="theme-color" content="#05060a">
+  <link rel="apple-touch-icon" href="icon.svg">
+</head>
+<body>
+
+<header class="navbar">
+  <a href="/" class="nav-left nav-link">
+    <div class="nav-logo">🌙</div>
+    <span class="nav-brand">Midnight <strong>Mode</strong></span>
+  </a>
+  <div class="nav-right">
+    <a id="navMidnightLink" class="nav-midnight-link open" href="midnight.html" title="Midnight Mode">🌙 Midnight</a>
+    <a href="/" class="btn-ghost">← Home</a>
+  </div>
+</header>
+
+<main class="midnight-shell" id="midnightRoot">
+  <!-- Populated by midnight.js depending on open/closed state -->
+  <div class="midnight-empty">
+    <div class="moon-art">🌙</div>
+    <div>Loading…</div>
+  </div>
+</main>
+
+<script src="app-config.js"></script>
+<script src="midnight-gate.js"></script>
+<script src="micro/core.js"></script>
+<script src="micro/audio.js"></script>
+<script src="micro/interactions-a.js"></script>
+<script src="micro/interactions-b.js"></script>
+<script src="micro/init.js"></script>
+<script type="module" src="midnight.js"></script>
+</body>
+</html>

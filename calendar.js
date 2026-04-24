@@ -1,0 +1,643 @@
+/* =============================================================
+   calendar.js — Campus Calendar
+   Month grid + Upcoming view + personal events (localStorage).
+   Zero Firestore reads/writes. All data is static (calendar-data.js)
+   or per-device (localStorage).
+   ============================================================= */
+
+import {
+  ACADEMIC_EVENTS_2026,
+  HOLIDAYS_2026,
+  MID_BREAKS,
+  VACATIONS,
+  getBuiltInEventsForDate,
+  getBuiltInEventsInRange,
+  toISO
+} from "./calendar-data.js";
+import { escapeHtml, showToast } from "./firebase-config.js";
+
+/* ---------- Constants ---------- */
+const LS_KEY = "iitmandi_cal_events";
+const MONTH_NAMES = ["January","February","March","April","May","June","July","August","September","October","November","December"];
+const DOW_SHORT = ["Sun","Mon","Tue","Wed","Thu","Fri","Sat"];
+const CALENDAR_YEAR = 2026;
+const TYPE_ORDER = { exam: 0, deadline: 1, academic: 2, event: 3, holiday: 4, festival: 5, break: 6, personal: 7 };
+
+/* ---------- Module state ---------- */
+let currentYear  = CALENDAR_YEAR;
+let currentMonth = 0; // 0-indexed; set to today in boot()
+let currentView  = "month"; // "month" | "upcoming"
+let selectedDate = null; // ISO string when drawer is open
+let editingId    = null; // personal event id being edited
+let selectedColor = "#d4704a";
+
+/* ---------- localStorage helpers ---------- */
+function loadPersonalEvents() {
+  try {
+    const raw = localStorage.getItem(LS_KEY);
+    if (!raw) return [];
+    const arr = JSON.parse(raw);
+    return Array.isArray(arr) ? arr : [];
+  } catch {
+    return [];
+  }
+}
+function savePersonalEvents(arr) {
+  try { localStorage.setItem(LS_KEY, JSON.stringify(arr)); } catch {}
+}
+function upsertPersonalEvent(evt) {
+  const all = loadPersonalEvents();
+  const i = all.findIndex(e => e.id === evt.id);
+  if (i >= 0) all[i] = evt; else all.push(evt);
+  savePersonalEvents(all);
+}
+function deletePersonalEvent(id) {
+  const all = loadPersonalEvents().filter(e => e.id !== id);
+  savePersonalEvents(all);
+}
+function personalEventsForDate(iso) {
+  return loadPersonalEvents().filter(e => e.date === iso);
+}
+
+function newEventId() {
+  return "evt_" + Date.now().toString(36) + "_" + Math.random().toString(36).slice(2, 8);
+}
+
+/* ---------- Date helpers ---------- */
+function isoFromYMD(y, m, d) {
+  return y + "-" + String(m + 1).padStart(2, "0") + "-" + String(d).padStart(2, "0");
+}
+function parseISO(iso) {
+  const [y, m, d] = iso.split("-").map(Number);
+  return new Date(y, m - 1, d);
+}
+function todayISO() {
+  return toISO(new Date());
+}
+function dayOfWeek(iso) {
+  return parseISO(iso).getDay(); // 0=Sun ... 6=Sat
+}
+function isInVacation(iso) {
+  return Object.values(VACATIONS).some(v => iso >= v.start && iso <= v.end);
+}
+
+/* ---------- Merged events for a given date (built-in + personal) ---------- */
+function eventsForDate(iso) {
+  const builtIn = getBuiltInEventsForDate(iso);
+  const personal = personalEventsForDate(iso).map(p => ({
+    title: p.title,
+    note: p.note,
+    type: "personal",
+    time: p.time,
+    color: p.color,
+    id: p.id,
+    isPersonal: true
+  }));
+  return [...builtIn, ...personal].sort((a, b) => {
+    if (a.time && b.time) return a.time.localeCompare(b.time);
+    if (a.time) return -1;
+    if (b.time) return 1;
+    return (TYPE_ORDER[a.type] ?? 99) - (TYPE_ORDER[b.type] ?? 99);
+  });
+}
+
+/* ---------- Month view render ---------- */
+function renderMonth() {
+  const grid = document.getElementById("calGrid");
+  if (!grid) return;
+
+  document.getElementById("calMonthTitle").textContent =
+    MONTH_NAMES[currentMonth] + " " + currentYear;
+
+  // Update prev/next disabled state — restricted to 2026
+  document.getElementById("calPrev").disabled =
+    (currentYear === CALENDAR_YEAR && currentMonth === 0);
+  document.getElementById("calNext").disabled =
+    (currentYear === CALENDAR_YEAR && currentMonth === 11);
+
+  const first = new Date(currentYear, currentMonth, 1);
+  const startDow = first.getDay(); // 0 = Sun
+  const daysInMonth = new Date(currentYear, currentMonth + 1, 0).getDate();
+  const prevMonthDays = new Date(currentYear, currentMonth, 0).getDate();
+
+  const today = todayISO();
+  const cells = [];
+
+  // Leading (previous month) blanks
+  for (let i = 0; i < startDow; i++) {
+    const d = prevMonthDays - startDow + 1 + i;
+    cells.push({ iso: null, dayNum: d, outOfMonth: true });
+  }
+  // Current month
+  for (let d = 1; d <= daysInMonth; d++) {
+    cells.push({ iso: isoFromYMD(currentYear, currentMonth, d), dayNum: d, outOfMonth: false });
+  }
+  // Trailing (next month) — pad to full weeks
+  while (cells.length % 7 !== 0) {
+    const d = cells.length - daysInMonth - startDow + 1;
+    cells.push({ iso: null, dayNum: d, outOfMonth: true });
+  }
+
+  grid.innerHTML = cells.map(c => {
+    if (c.outOfMonth) {
+      return `<div class="cal-cell out-of-month"><span class="cal-date-num">${c.dayNum}</span></div>`;
+    }
+    const evts = eventsForDate(c.iso);
+    const dow = dayOfWeek(c.iso);
+    const isWeekend = dow === 0 || dow === 6;
+    const isToday = c.iso === today;
+    const hasBreak = MID_BREAKS.includes(c.iso);
+    const hasVac = isInVacation(c.iso);
+
+    const classes = [
+      "cal-cell",
+      isWeekend ? "weekend" : "",
+      isToday ? "is-today" : "",
+      hasBreak ? "has-break" : "",
+      hasVac ? "has-vacation" : ""
+    ].filter(Boolean).join(" ");
+
+    // Desktop: up to 3 chips + "+N more"
+    const maxChips = 3;
+    const shownChips = evts.slice(0, maxChips);
+    const moreCount = evts.length - shownChips.length;
+    const chipsHtml = shownChips.map(e => {
+      const cls = "cal-chip type-" + e.type + (e.isPersonal ? " personal" : "");
+      const style = e.isPersonal && e.color ? ` style="background:${escapeHtml(e.color)}"` : "";
+      return `<span class="${cls}"${style} title="${escapeHtml(e.title)}">${escapeHtml(e.title)}</span>`;
+    }).join("");
+    const moreHtml = moreCount > 0 ? `<span class="cal-chip-more">+${moreCount} more</span>` : "";
+
+    // Mobile: dots (one per distinct type, max 4)
+    const types = Array.from(new Set(evts.map(e => e.type))).slice(0, 4);
+    const dotsHtml = types.map(t =>
+      `<span class="cal-dot cal-dot-${t}"></span>`
+    ).join("");
+
+    return `
+      <div class="${classes}" data-date="${c.iso}" role="button" aria-label="${c.iso} — ${evts.length} events">
+        <span class="cal-date-num">${c.dayNum}</span>
+        <div class="cal-chips">${chipsHtml}${moreHtml}</div>
+        <div class="cal-dots">${dotsHtml}</div>
+      </div>
+    `;
+  }).join("");
+
+  // Today button state
+  const tY = new Date().getFullYear();
+  const tM = new Date().getMonth();
+  document.getElementById("calTodayBtn").disabled =
+    (currentYear === tY && currentMonth === tM);
+}
+
+/* ---------- Upcoming view render ---------- */
+function renderUpcoming() {
+  const list = document.getElementById("calUpcomingList");
+  if (!list) return;
+
+  const today = new Date();
+  const startISO = toISO(today);
+  const end = new Date(today);
+  end.setDate(end.getDate() + 60);
+  const endISO = toISO(end);
+
+  // Collect built-in events in range
+  const builtIn = getBuiltInEventsInRange(startISO, endISO);
+
+  // Collect personal events in range
+  const personal = loadPersonalEvents()
+    .filter(e => e.date >= startISO && e.date <= endISO)
+    .map(e => ({ date: e.date, title: e.title, type: "personal", note: e.note, color: e.color, time: e.time, id: e.id }));
+
+  const all = [...builtIn, ...personal].sort((a, b) => {
+    if (a.date !== b.date) return a.date.localeCompare(b.date);
+    if (a.time && b.time) return a.time.localeCompare(b.time);
+    return (TYPE_ORDER[a.type] ?? 99) - (TYPE_ORDER[b.type] ?? 99);
+  });
+
+  if (all.length === 0) {
+    list.innerHTML = `<div class="cal-upcoming-empty">No events in the next 60 days. Add your own with + Add your event on any date.</div>`;
+    return;
+  }
+
+  // Group by ISO week (Sunday-anchored)
+  const weeks = new Map();
+  for (const e of all) {
+    const d = parseISO(e.date);
+    const weekStart = new Date(d);
+    weekStart.setDate(d.getDate() - d.getDay());
+    const key = toISO(weekStart);
+    if (!weeks.has(key)) weeks.set(key, []);
+    weeks.get(key).push(e);
+  }
+
+  list.innerHTML = Array.from(weeks.entries()).map(([weekStart, evts]) => {
+    const wsDate = parseISO(weekStart);
+    const weDate = new Date(wsDate); weDate.setDate(wsDate.getDate() + 6);
+    const header = `Week of ${wsDate.getDate()} ${MONTH_NAMES[wsDate.getMonth()].slice(0,3)} – ${weDate.getDate()} ${MONTH_NAMES[weDate.getMonth()].slice(0,3)}`;
+    const rows = evts.map(e => {
+      const d = parseISO(e.date);
+      const dow = DOW_SHORT[d.getDay()];
+      const style = e.type === "personal" && e.color ? ` style="background:${escapeHtml(e.color)}"` : "";
+      const meta = e.time ? escapeHtml(e.time) + (e.note ? " · " + escapeHtml(e.note) : "")
+                          : (e.note ? escapeHtml(e.note) : "");
+      const typeLabel = e.type.charAt(0).toUpperCase() + e.type.slice(1);
+      return `
+        <div class="cal-upcoming-row" data-jump="${e.date}" role="button">
+          <div class="cal-upcoming-date">
+            <div class="cal-upcoming-date-day">${d.getDate()}</div>
+            <div class="cal-upcoming-date-dow">${dow}</div>
+          </div>
+          <div class="cal-upcoming-info">
+            <div class="cal-upcoming-title-row">${escapeHtml(e.title)}</div>
+            ${meta ? `<div class="cal-upcoming-meta">${meta}</div>` : ""}
+          </div>
+          <span class="cal-upcoming-chip type-${e.type}"${style}>${escapeHtml(typeLabel)}</span>
+        </div>
+      `;
+    }).join("");
+    return `<div class="cal-upcoming-week">
+      <div class="cal-upcoming-week-head">${escapeHtml(header)}</div>
+      ${rows}
+    </div>`;
+  }).join("");
+
+  // Apply type colors to chips in upcoming view via CSS class only — but the
+  // .cal-upcoming-chip doesn't have type styling unless we reuse .cal-chip rules.
+  // Quick inline: map each chip type → background via CSS vars.
+  list.querySelectorAll(".cal-upcoming-chip").forEach(el => {
+    const cls = Array.from(el.classList).find(c => c.startsWith("type-"));
+    if (!cls) return;
+    if (el.style.background) return; // personal already styled
+    const map = {
+      "type-holiday":  "var(--cal-holiday)",
+      "type-exam":     "var(--cal-exam)",
+      "type-deadline": "var(--cal-deadline)",
+      "type-academic": "var(--cal-academic)",
+      "type-event":    "var(--cal-event)",
+      "type-break":    "var(--cal-break)",
+      "type-festival": "var(--cal-festival)"
+    };
+    if (map[cls]) el.style.background = map[cls];
+    if (cls === "type-deadline") el.style.color = "#111";
+  });
+}
+
+/* ---------- Drawer ---------- */
+function openDrawer(iso) {
+  selectedDate = iso;
+  editingId = null;
+
+  const d = parseISO(iso);
+  document.getElementById("calDrawerDate").textContent =
+    DOW_SHORT[d.getDay()] + ", " + MONTH_NAMES[d.getMonth()] + " " + d.getDate() + ", " + d.getFullYear();
+
+  // Sub-line (weekend / holiday / in-vacation marker)
+  const sub = [];
+  if (d.getDay() === 0) sub.push("Sunday");
+  if (d.getDay() === 6) sub.push("Saturday");
+  if (HOLIDAYS_2026.includes(iso)) sub.push("Public Holiday");
+  if (MID_BREAKS.includes(iso)) sub.push("Mid Break");
+  if (isInVacation(iso)) sub.push("Vacation");
+  document.getElementById("calDrawerSub").textContent = sub.join(" · ");
+
+  renderDrawerEvents();
+
+  // Reset form
+  resetAddForm();
+  document.getElementById("calAddForm").hidden = true;
+  document.getElementById("calAddBtn").hidden = false;
+
+  document.getElementById("calDrawerBackdrop").hidden = false;
+  document.getElementById("calDrawer").hidden = false;
+}
+
+function closeDrawer() {
+  selectedDate = null;
+  editingId = null;
+  document.getElementById("calDrawerBackdrop").hidden = true;
+  document.getElementById("calDrawer").hidden = true;
+}
+
+function renderDrawerEvents() {
+  if (!selectedDate) return;
+  const host = document.getElementById("calDrawerEvents");
+  const evts = eventsForDate(selectedDate);
+
+  if (evts.length === 0) {
+    host.innerHTML = `<div class="cal-drawer-empty">Nothing on this date yet. Tap + to add your own event.</div>`;
+    return;
+  }
+
+  host.innerHTML = evts.map(e => {
+    const stripeColor = e.isPersonal && e.color
+      ? e.color
+      : `var(--cal-${e.type})`;
+    const actions = e.isPersonal
+      ? `<div class="cal-drawer-event-actions">
+           <button class="cal-icon-btn" data-edit="${escapeHtml(e.id)}" title="Edit" aria-label="Edit">✏️</button>
+           <button class="cal-icon-btn danger" data-delete="${escapeHtml(e.id)}" title="Delete" aria-label="Delete">🗑</button>
+         </div>`
+      : `<div class="cal-drawer-event-actions">
+           <button class="cal-icon-btn" disabled title="Official calendar — read-only">🔒</button>
+         </div>`;
+    const timeStr = e.time ? `<strong>${escapeHtml(e.time)}</strong> · ` : "";
+    const noteStr = e.note ? `<div class="cal-drawer-event-note">${timeStr}${escapeHtml(e.note)}</div>`
+                           : (e.time ? `<div class="cal-drawer-event-note">${timeStr}</div>` : "");
+    return `
+      <div class="cal-drawer-event ${e.isPersonal ? "personal" : ""}">
+        <div class="cal-drawer-event-stripe" style="background:${stripeColor}"></div>
+        <div class="cal-drawer-event-body">
+          <div class="cal-drawer-event-title">${escapeHtml(e.title)}</div>
+          ${noteStr}
+        </div>
+        ${actions}
+      </div>
+    `;
+  }).join("");
+}
+
+/* ---------- Add / edit form ---------- */
+function resetAddForm() {
+  document.getElementById("calEvtTitle").value = "";
+  document.getElementById("calEvtNote").value = "";
+  document.getElementById("calEvtTime").value = "";
+  selectedColor = "#d4704a";
+  document.querySelectorAll("#calColorPicker .cal-swatch").forEach(s => {
+    s.classList.toggle("active", s.dataset.color === selectedColor);
+  });
+}
+
+function beginEdit(id) {
+  const evt = loadPersonalEvents().find(e => e.id === id);
+  if (!evt) return;
+  editingId = id;
+  document.getElementById("calEvtTitle").value = evt.title || "";
+  document.getElementById("calEvtNote").value = evt.note || "";
+  document.getElementById("calEvtTime").value = evt.time || "";
+  selectedColor = evt.color || "#d4704a";
+  document.querySelectorAll("#calColorPicker .cal-swatch").forEach(s => {
+    s.classList.toggle("active", s.dataset.color === selectedColor);
+  });
+  document.getElementById("calAddForm").hidden = false;
+  document.getElementById("calAddBtn").hidden = true;
+  document.getElementById("calEvtTitle").focus();
+}
+
+function submitForm() {
+  const title = document.getElementById("calEvtTitle").value.trim();
+  if (!title) {
+    showToast("Add a title first.", "error");
+    return;
+  }
+  const note = document.getElementById("calEvtNote").value.trim();
+  const time = document.getElementById("calEvtTime").value;
+  const color = selectedColor;
+
+  const evt = {
+    id: editingId || newEventId(),
+    date: selectedDate,
+    title: title.slice(0, 80),
+    note: note.slice(0, 200),
+    time: time || "",
+    color,
+    createdAt: Date.now()
+  };
+  upsertPersonalEvent(evt);
+
+  showToast(editingId ? "Event updated." : "Event saved.", "success");
+  editingId = null;
+  resetAddForm();
+  document.getElementById("calAddForm").hidden = true;
+  document.getElementById("calAddBtn").hidden = false;
+
+  renderDrawerEvents();
+  if (currentView === "month") renderMonth();
+  else renderUpcoming();
+}
+
+/* ---------- View switching ---------- */
+function switchView(v) {
+  currentView = v;
+  document.querySelectorAll(".cal-view-btn").forEach(b => {
+    const active = b.dataset.view === v;
+    b.classList.toggle("active", active);
+    b.setAttribute("aria-selected", active ? "true" : "false");
+  });
+  document.getElementById("calMonthView").hidden = (v !== "month");
+  document.getElementById("calUpcomingView").hidden = (v !== "upcoming");
+  if (v === "month") renderMonth();
+  else renderUpcoming();
+}
+
+function jumpToToday() {
+  const now = new Date();
+  currentYear = now.getFullYear();
+  currentMonth = now.getMonth();
+  // Clamp to 2026 if out of range
+  if (currentYear !== CALENDAR_YEAR) {
+    currentYear = CALENDAR_YEAR;
+    currentMonth = 0;
+  }
+  switchView("month");
+}
+
+function jumpToDate(iso) {
+  const d = parseISO(iso);
+  currentYear = d.getFullYear();
+  currentMonth = d.getMonth();
+  if (currentYear !== CALENDAR_YEAR) {
+    currentYear = CALENDAR_YEAR;
+    currentMonth = 0;
+  }
+  switchView("month");
+  openDrawer(iso);
+}
+
+/* ---------- Swipe (mobile) ---------- */
+let swipeDidNavigate = false; // set true when a swipe changed the month, used to suppress the trailing click
+
+function wireSwipe() {
+  const area = document.getElementById("calMonthView");
+  if (!area) return;
+  let startX = 0, startY = 0, startT = 0;
+  let active = false;
+
+  area.addEventListener("touchstart", (e) => {
+    if (e.touches.length !== 1) { active = false; return; }
+    // Don't swipe when drawer is open.
+    if (!document.getElementById("calDrawer").hidden) { active = false; return; }
+    active = true;
+    swipeDidNavigate = false;
+    startX = e.touches[0].clientX;
+    startY = e.touches[0].clientY;
+    startT = Date.now();
+  }, { passive: true });
+
+  area.addEventListener("touchmove", (e) => {
+    if (!active) return;
+    const dx = e.touches[0].clientX - startX;
+    const dy = e.touches[0].clientY - startY;
+    // Once movement is clearly horizontal, lock it in and stop browser scroll reset.
+    if (Math.abs(dx) > 12 && Math.abs(dx) > Math.abs(dy) * 1.3) {
+      const grid = document.getElementById("calGrid");
+      if (grid) grid.style.transform = `translateX(${Math.max(-100, Math.min(100, dx / 2))}px)`;
+    }
+  }, { passive: true });
+
+  area.addEventListener("touchend", (e) => {
+    const grid = document.getElementById("calGrid");
+    if (grid) grid.style.transform = "";
+    if (!active) return;
+    active = false;
+    const dx = e.changedTouches[0].clientX - startX;
+    const dy = e.changedTouches[0].clientY - startY;
+    const dt = Date.now() - startT;
+    // Horizontal swipe: distance > 50px, mostly horizontal, not a slow drag.
+    if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy) * 1.3 && dt < 600) {
+      swipeDidNavigate = true;
+      if (dx < 0) goNext(dx);
+      else goPrev(dx);
+      // Clear the flag after the click would have fired.
+      setTimeout(() => { swipeDidNavigate = false; }, 350);
+    }
+  });
+
+  area.addEventListener("touchcancel", () => {
+    const grid = document.getElementById("calGrid");
+    if (grid) grid.style.transform = "";
+    active = false;
+  });
+}
+
+function animateMonthChange(direction) {
+  const grid = document.getElementById("calGrid");
+  if (!grid) return;
+  const offscreen = direction === "next" ? "-24px" : "24px";
+  grid.style.transition = "opacity 0.15s ease, transform 0.15s ease";
+  grid.style.opacity = "0";
+  grid.style.transform = `translateX(${offscreen})`;
+  setTimeout(() => {
+    grid.style.transition = "";
+    grid.style.transform = "";
+    grid.style.opacity = "";
+  }, 160);
+}
+
+function goPrev(_fromSwipeDx) {
+  if (currentYear === CALENDAR_YEAR && currentMonth === 0) return;
+  currentMonth--;
+  if (currentMonth < 0) { currentMonth = 11; currentYear--; }
+  animateMonthChange("prev");
+  renderMonth();
+}
+function goNext(_fromSwipeDx) {
+  if (currentYear === CALENDAR_YEAR && currentMonth === 11) return;
+  currentMonth++;
+  if (currentMonth > 11) { currentMonth = 0; currentYear++; }
+  animateMonthChange("next");
+  renderMonth();
+}
+
+/* ---------- Event wiring (global delegation) ---------- */
+function wireEvents() {
+  document.getElementById("calPrev").addEventListener("click", goPrev);
+  document.getElementById("calNext").addEventListener("click", goNext);
+  document.getElementById("calTodayBtn").addEventListener("click", jumpToToday);
+  document.querySelectorAll(".cal-view-btn").forEach(b => {
+    b.addEventListener("click", () => switchView(b.dataset.view));
+  });
+
+  document.getElementById("calDrawerClose").addEventListener("click", closeDrawer);
+  document.getElementById("calDrawerBackdrop").addEventListener("click", closeDrawer);
+
+  document.getElementById("calAddBtn").addEventListener("click", () => {
+    document.getElementById("calAddForm").hidden = false;
+    document.getElementById("calAddBtn").hidden = true;
+    document.getElementById("calEvtTitle").focus();
+    editingId = null;
+    resetAddForm();
+  });
+  document.getElementById("calCancelBtn").addEventListener("click", () => {
+    document.getElementById("calAddForm").hidden = true;
+    document.getElementById("calAddBtn").hidden = false;
+    editingId = null;
+    resetAddForm();
+  });
+  document.getElementById("calAddForm").addEventListener("submit", (e) => {
+    e.preventDefault();
+    submitForm();
+  });
+
+  document.querySelectorAll("#calColorPicker .cal-swatch").forEach(s => {
+    s.addEventListener("click", () => {
+      selectedColor = s.dataset.color;
+      document.querySelectorAll("#calColorPicker .cal-swatch").forEach(x => {
+        x.classList.toggle("active", x === s);
+      });
+    });
+  });
+
+  // Delegate cell clicks + drawer actions + upcoming rows
+  document.addEventListener("click", (e) => {
+    const cell = e.target.closest(".cal-cell[data-date]");
+    if (cell) {
+      // Suppress the click that follows a horizontal swipe.
+      if (swipeDidNavigate) { swipeDidNavigate = false; return; }
+      openDrawer(cell.dataset.date);
+      return;
+    }
+    const edit = e.target.closest("[data-edit]");
+    if (edit) {
+      beginEdit(edit.dataset.edit);
+      return;
+    }
+    const del = e.target.closest("[data-delete]");
+    if (del) {
+      if (confirm("Delete this event?")) {
+        deletePersonalEvent(del.dataset.delete);
+        renderDrawerEvents();
+        if (currentView === "month") renderMonth();
+        else renderUpcoming();
+        showToast("Event deleted.", "info");
+      }
+      return;
+    }
+    const jump = e.target.closest("[data-jump]");
+    if (jump) {
+      jumpToDate(jump.dataset.jump);
+      return;
+    }
+  });
+
+  // ESC closes drawer
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && !document.getElementById("calDrawer").hidden) {
+      closeDrawer();
+    }
+  });
+
+  wireSwipe();
+}
+
+/* ---------- Boot ---------- */
+function boot() {
+  const now = new Date();
+  // Anchor to today if we're inside 2026; otherwise open Jan 2026.
+  if (now.getFullYear() === CALENDAR_YEAR) {
+    currentYear = CALENDAR_YEAR;
+    currentMonth = now.getMonth();
+  } else {
+    currentYear = CALENDAR_YEAR;
+    currentMonth = 0;
+  }
+  wireEvents();
+  resetAddForm();
+  switchView("month");
+}
+
+if (document.readyState === "loading") {
+  document.addEventListener("DOMContentLoaded", boot);
+} else {
+  boot();
+}

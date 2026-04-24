@@ -300,6 +300,7 @@ async function loadFilterStatus() {
     setFeatureBtnState("busTrackerToggleBtn", "Bus Tracker", data.busTrackerEnabled ?? true);
     setFeatureBtnState("directoryToggleBtn", "Campus Directory", data.directoryEnabled ?? true);
     setFeatureBtnState("randomChatToggleBtn", "Random Chat", data.randomChatEnabled ?? true);
+    setFeatureBtnState("matrimonyToggleBtn", "Campus Hook", data.matrimonyEnabled ?? true);
     setFeatureBtnState("randomChatFilterToggleBtn", "Random Chat NSFW Filter", data.randomChatFilterEnabled ?? true);
     setFeatureBtnState("meetupToggleBtn", "Campus Meetups", data.meetupEnabled ?? true);
   } catch (_) {}

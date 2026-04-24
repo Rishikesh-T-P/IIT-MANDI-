@@ -118,6 +118,12 @@ async function init() {
       document.getElementById("marketplaceStrip")?.remove();
     }
   }).catch(() => {});
+  loadFeatureToggle("matrimonyEnabled", true).then(on => {
+    if (!on) {
+      document.getElementById("matrimonyStrip")?.remove();
+      document.getElementById("sidebarMatrimonyLink")?.remove();
+    }
+  }).catch(() => {});
   loadFeatureToggle("reviewsEnabled", true).then(on => {
     if (!on) {
       document.getElementById("reviewsStrip")?.remove();

@@ -198,7 +198,7 @@ export function clearAuthSessions() {
 }
 
 /* ── CLIENT-SIDE DAILY RATE LIMITS ─────────────────────────────────── */
-const DAILY_LIMITS = { post: 20, comment: 50, message: 100, listing: 5, review: 10, randomChat: 30, meetup: 5 };
+const DAILY_LIMITS = { post: 20, comment: 50, message: 100, listing: 5, review: 10, randomChat: 30, meetup: 5, matrimonyProfile: 3 };
 
 /**
  * Returns true if the action is allowed, false if the daily cap is hit.

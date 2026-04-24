@@ -188,14 +188,15 @@ export const HOLIDAYS_2026 = [
   "2026-03-03", // Holika Dahan
   "2026-03-21", // Id-ul-Fitr
   "2026-03-26", // Ram Navami
+  "2026-03-31", // Mahavir Jayanti
   "2026-04-03", // Good Friday
-  "2026-04-14", // Ambehker Jayanti
+  "2026-04-14", // Ambedkar Jayanti
   "2026-05-01", // Budh Purnima
   "2026-06-27", // Bakrid
   "2026-07-26", // Muharram
   "2026-08-15", // Independence Day
-  "2026-08-22", // Janmashtami
   "2026-08-26", // Milad-un-Nabi
+  "2026-09-04", // Janmashtami
   "2026-10-02", // Gandhi Jayanti
   "2026-10-20", // Dussehra
   "2026-11-08", // Diwali
@@ -206,11 +207,10 @@ export const HOLIDAYS_2026 = [
 // Days where a different schedule is followed (e.g., Saturday → Monday schedule)
 export const SPECIAL_DAYS = {
   "2026-04-04": "monday",   // Saturday follows Monday schedule
-  "2026-04-28": "thursday",
-  "2026-04-29": "friday",   // Last day of teaching
-  "2026-09-04": "friday",
-  "2026-11-16": "friday",   // Friday schedule
-  "2026-11-23": "friday"
+  "2026-04-28": "thursday", // Tue → Thursday schedule
+  "2026-04-29": "friday",   // Wed → Friday schedule (Last day of teaching)
+  "2026-11-16": "friday",   // Mon → Friday schedule
+  "2026-11-23": "friday"    // Mon → Friday schedule
 };
 
 // Mid-semester breaks (no classes but buses may run on holiday schedule)

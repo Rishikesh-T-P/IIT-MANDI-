@@ -263,6 +263,7 @@
   <div class="bus-tabs">
     <button class="bus-tab active" data-tab="next" onclick="switchTab('next', this)">🕐 Next Bus</button>
     <button class="bus-tab" data-tab="schedule" onclick="switchTab('schedule', this)">📋 Schedule</button>
+    <button class="bus-tab" data-tab="civil" onclick="switchTab('civil', this)">🚌 Civil Buses</button>
     <button class="bus-tab" data-tab="live" onclick="switchTab('live', this)">📍 Live</button>
   </div>
 
@@ -297,7 +298,24 @@
     </div>
   </div>
 
-  <!-- TAB 3: Live Tracking -->
+  <!-- TAB 3: Civil Buses (Mandi ↔ Kullu HRTC + private) -->
+  <div class="bus-panel" id="panelCivil" style="display:none">
+    <div class="sched-filters" id="civilFilters">
+      <button class="sched-filter active" data-cf="all" onclick="setCivilFilter('all', this)">All</button>
+      <button class="sched-filter" data-cf="m2k" onclick="setCivilFilter('m2k', this)">Mandi → Kullu</button>
+      <button class="sched-filter" data-cf="k2m" onclick="setCivilFilter('k2m', this)">Kullu → Mandi</button>
+    </div>
+    <div class="sched-scroll" id="civilScroll">
+      <table class="sched-table">
+        <thead>
+          <tr><th>Time</th><th>Operator</th><th>Route</th></tr>
+        </thead>
+        <tbody id="civilBody"></tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- TAB 4: Live Tracking -->
   <div class="bus-panel" id="panelLive" style="display:none">
     <div class="live-section" id="liveSection">
       <div class="live-header">

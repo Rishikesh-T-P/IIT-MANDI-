@@ -64,12 +64,71 @@ window.switchTab = function(tab, btn) {
 
   document.getElementById("panelNext").style.display     = tab === "next"     ? "" : "none";
   document.getElementById("panelSchedule").style.display  = tab === "schedule" ? "" : "none";
+  document.getElementById("panelCivil").style.display     = tab === "civil"    ? "" : "none";
   document.getElementById("panelLive").style.display      = tab === "live"     ? "" : "none";
 
   if (tab === "next") renderNextBuses();
   if (tab === "schedule") { renderSchedule(); scrollToCurrentTime(); }
+  if (tab === "civil") { renderCivilPanel(); scrollCivilToCurrentTime(); }
   if (tab === "live") initLiveTab();
 };
+
+/* ── CIVIL BUSES TAB ───────────────────────────────────────────────── */
+let civilFilter = "all";
+
+window.setCivilFilter = function(f, btn) {
+  civilFilter = f;
+  document.querySelectorAll("#civilFilters .sched-filter").forEach(b => b.classList.remove("active"));
+  btn.classList.add("active");
+  renderCivilPanel();
+  scrollCivilToCurrentTime();
+};
+
+function renderCivilPanel() {
+  const tbody = document.getElementById("civilBody");
+  if (!tbody) return;
+  const now = new Date();
+  const currentMins = now.getHours() * 60 + now.getMinutes();
+
+  const rows = HRTC
+    .filter(h => {
+      if (civilFilter === "m2k") return h.from === "Mandi" && h.to === "Kullu";
+      if (civilFilter === "k2m") return h.from === "Kullu" && h.to === "Mandi";
+      return true;
+    })
+    .map(h => ({
+      time: h.dep,
+      mins: parseTime(h.dep),
+      operator: h.type || "HRTC",
+      route: `${h.from} → ${h.to}`
+    }))
+    .sort((a, b) => a.mins - b.mins);
+
+  let currentIdx = -1;
+  for (let i = 0; i < rows.length; i++) {
+    if (rows[i].mins >= currentMins) { currentIdx = i; break; }
+  }
+
+  if (!rows.length) {
+    tbody.innerHTML = `<tr><td colspan="3" style="text-align:center;padding:18px;color:var(--text2)">No buses</td></tr>`;
+    return;
+  }
+
+  tbody.innerHTML = rows.map((r, i) => {
+    const isPast = r.mins < currentMins;
+    const isCurrent = i === currentIdx;
+    const cls = isCurrent ? "current" : (isPast ? "past" : "");
+    return `<tr class="${cls}"><td>${r.time}</td><td>${r.operator}</td><td>${r.route}</td></tr>`;
+  }).join("");
+}
+
+function scrollCivilToCurrentTime() {
+  const scroll = document.getElementById("civilScroll");
+  const current = scroll?.querySelector("tr.current");
+  if (current && scroll) {
+    scroll.scrollTop = Math.max(0, current.offsetTop - 60);
+  }
+}
 
 /* ── NEXT BUS TAB ──────────────────────────────────────────────────── */
 window.setLocation = function(loc, btn) {

@@ -1,0 +1,206 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Campus Birthdays - IIT Mandi Campus</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&display=swap">
+  <link rel="stylesheet" href="style.css">
+  <link rel="manifest" href="manifest.json">
+  <meta name="theme-color" content="#111318">
+<script>
+  (function(){var s=localStorage.getItem('theme')||'auto',t=s;if(s==='auto'){var h=new Date().getHours();t=(h>=22||h<6)?'dark':'light'}else if(s==='oled'){t='oled'}document.documentElement.setAttribute('data-theme',t);var ac=localStorage.getItem('iitmandi_accent');if(ac){var ds=document.documentElement.style;ds.setProperty('--accent',ac);var a2=localStorage.getItem('iitmandi_accent2');if(a2)ds.setProperty('--accent2',a2);var ab=localStorage.getItem('iitmandi_accent_bg');if(ab)ds.setProperty('--accent-bg',ab)};document.addEventListener('DOMContentLoaded',function(){var b=document.getElementById('themeToggle');if(b)b.textContent=s==='auto'?'↻':s==='oled'?'●':t==='light'?'☾':'☀'})})();
+</script>
+  <style>
+    .bday-page { max-width: 1120px; margin: 0 auto; padding: 16px 12px 80px; }
+    .bday-hero {
+      position: relative; overflow: hidden; border: 1px solid var(--border); border-radius: var(--radius-lg);
+      background: radial-gradient(circle at 12% 18%, color-mix(in srgb, var(--accent) 20%, transparent), transparent 34%), linear-gradient(135deg, var(--surface2), var(--surface3));
+      padding: 20px; display: grid; grid-template-columns: 1fr auto; gap: 16px; align-items: center; margin-bottom: 14px;
+    }
+    .bday-hero::after {
+      content: ""; position: absolute; inset: auto -30px -58px auto; width: 170px; height: 170px;
+      border: 1px solid color-mix(in srgb, var(--accent) 26%, transparent); border-radius: 999px; opacity: .38; pointer-events: none;
+    }
+    .bday-sparkles { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
+    .bday-sparkles i {
+      position: absolute; width: 7px; height: 14px; border-radius: 3px;
+      background: var(--accent); opacity: .55; animation: bday-confetti-fall 5.4s linear infinite;
+    }
+    .bday-sparkles i:nth-child(1) { left: 8%; animation-delay: -.6s; background: #f59e0b; }
+    .bday-sparkles i:nth-child(2) { left: 23%; animation-delay: -2.1s; background: #22c55e; }
+    .bday-sparkles i:nth-child(3) { left: 48%; animation-delay: -1.2s; background: var(--accent); }
+    .bday-sparkles i:nth-child(4) { left: 71%; animation-delay: -3s; background: #38bdf8; }
+    .bday-sparkles i:nth-child(5) { left: 88%; animation-delay: -1.8s; background: #fb7185; }
+    .bday-title-row { display: flex; gap: 14px; align-items: center; min-width: 0; position: relative; z-index: 1; }
+    .bday-mark {
+      width: 54px; height: 54px; border-radius: 16px; display: grid; place-items: center;
+      background: var(--accent-bg); color: var(--accent); font-size: 27px; flex: 0 0 auto;
+      box-shadow: 0 10px 28px color-mix(in srgb, var(--accent) 20%, transparent); animation: bday-float 4.8s ease-in-out infinite;
+    }
+    .bday-hero h1 { margin: 0 0 4px; font-size: 24px; color: var(--text); letter-spacing: 0; }
+    .bday-hero p { margin: 0; color: var(--text2); font-size: 13px; line-height: 1.5; }
+    .bday-hero-stats { display: flex; gap: 8px; flex-wrap: wrap; justify-content: flex-end; position: relative; z-index: 1; }
+    .bday-stat { border: 1px solid var(--border); background: color-mix(in srgb, var(--surface2) 78%, transparent); border-radius: 12px; padding: 9px 11px; min-width: 78px; text-align: center; }
+    .bday-stat strong { display: block; color: var(--text); font-size: 18px; line-height: 1; }
+    .bday-stat span { display: block; color: var(--text2); font-size: 11px; margin-top: 4px; font-weight: 800; }
+    .bday-toolbar { display: grid; grid-template-columns: 1fr; gap: 10px; align-items: center; margin: 0 0 14px; }
+    .bday-search {
+      width: 100%; box-sizing: border-box; border: 1px solid var(--border); background: var(--surface2);
+      color: var(--text); border-radius: 10px; padding: 12px 14px; font: inherit; margin: 0;
+    }
+    .bday-layout { display: grid; grid-template-columns: 210px minmax(0, 1fr); gap: 14px; align-items: start; }
+    .bday-side {
+      position: sticky; top: 74px; border: 1px solid var(--border); border-radius: var(--radius);
+      background: var(--surface2); padding: 8px; display: flex; flex-direction: column; gap: 6px;
+    }
+    .bday-side button {
+      border: 0; background: transparent; color: var(--text2); border-radius: 10px; padding: 10px;
+      text-align: left; font: inherit; font-size: 13px; font-weight: 900; cursor: pointer; display: flex;
+      justify-content: space-between; align-items: center; gap: 8px;
+    }
+    .bday-side button span { color: var(--text2); font-size: 11px; }
+    .bday-side button.active { background: var(--accent-bg); color: var(--accent); }
+    .bday-side button.active span { color: var(--accent); }
+    .bday-main { min-width: 0; }
+    .bday-daily-note {
+      border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface2);
+      color: var(--text2); padding: 11px 12px; font-size: 13px; margin-bottom: 12px; line-height: 1.45;
+    }
+    .bday-section { margin-top: 12px; }
+    .bday-section-head { display: flex; justify-content: space-between; gap: 12px; align-items: baseline; margin-bottom: 8px; }
+    .bday-section h2 { margin: 0; color: var(--text); font-size: 17px; letter-spacing: 0; }
+    .bday-section-head span { color: var(--text2); font-size: 12px; white-space: nowrap; }
+    .bday-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(235px, 1fr)); gap: 10px; }
+    .bday-card {
+      position: relative; overflow: hidden; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface2);
+      padding: 12px; display: flex; flex-direction: column; gap: 10px; min-width: 0;
+      animation: bday-rise .32s ease both; transition: transform .16s ease, border-color .16s ease, box-shadow .16s ease;
+    }
+    .bday-card::before { content: ""; position: absolute; inset: 0 0 auto; height: 3px; background: linear-gradient(90deg, var(--accent), color-mix(in srgb, var(--accent2, var(--accent)) 72%, #fff)); opacity: .82; }
+    .bday-card:hover { transform: translateY(-2px); border-color: color-mix(in srgb, var(--accent) 42%, var(--border)); box-shadow: 0 14px 30px color-mix(in srgb, var(--accent) 12%, transparent); }
+    .bday-name { color: var(--text); font-size: 15px; font-weight: 800; line-height: 1.25; overflow-wrap: anywhere; }
+    .bday-meta { display: flex; gap: 6px; flex-wrap: wrap; }
+    .bday-chip {
+      border: 1px solid var(--border); border-radius: 999px; color: var(--text2);
+      padding: 3px 8px; font-size: 11px; font-weight: 800;
+    }
+    .bday-chip.today { border-color: var(--accent); color: var(--accent); background: var(--accent-bg); }
+    .bday-actions { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-top: auto; }
+    .bday-count { color: var(--text2); font-size: 12px; font-weight: 700; }
+    .bday-wish {
+      border: 1px solid var(--accent); background: var(--accent); color: #fff; border-radius: 999px;
+      padding: 7px 12px; font-size: 12px; font-weight: 800; cursor: pointer; transition: transform .16s ease, opacity .16s ease;
+    }
+    .bday-wish:hover { opacity: .9; }
+    .bday-wish.wished { background: var(--surface3); color: var(--accent); }
+    .bday-wish.pop { animation: bday-pop .24s ease; }
+    .bday-empty {
+      border: 1px dashed var(--border); border-radius: var(--radius); color: var(--text2);
+      padding: 26px 14px; text-align: center; font-size: 13px;
+    }
+    .bday-celebrate {
+      position: fixed; inset: 0; pointer-events: none; z-index: 9998; overflow: hidden;
+    }
+    .bday-celebrate span {
+      position: absolute; top: -24px; width: 8px; height: 16px; border-radius: 3px;
+      background: var(--accent); animation: bday-rain 1.2s ease-out forwards;
+    }
+    .bday-burst-layer {
+      position: fixed; left: 0; top: 0; width: 0; height: 0; pointer-events: none; z-index: 9999;
+    }
+    .bday-burst-layer span {
+      position: absolute; left: 0; top: 0; width: 9px; height: 9px; border-radius: 999px;
+      background: var(--accent); transform: translate(-50%, -50%);
+      animation: bday-burst-piece .58s ease-out forwards;
+    }
+    @keyframes bday-float { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-4px); } }
+    @keyframes bday-rise { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+    @keyframes bday-pop { 0% { transform: scale(1); } 55% { transform: scale(1.1); } 100% { transform: scale(1); } }
+    @keyframes bday-burst-piece {
+      to { opacity: 0; transform: translate(calc(-50% + var(--dx)), calc(-50% + var(--dy))) scale(.35) rotate(220deg); }
+    }
+    @keyframes bday-rain { to { opacity: 0; transform: translateY(92vh) rotate(260deg); } }
+    @keyframes bday-confetti-fall {
+      0% { transform: translateY(-22px) rotate(0deg); opacity: 0; }
+      12% { opacity: .6; }
+      100% { transform: translateY(180px) rotate(260deg); opacity: 0; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .bday-mark, .bday-card, .bday-wish.pop, .bday-sparkles i, .bday-celebrate span, .bday-burst-layer span { animation: none; }
+      .bday-card, .bday-wish { transition: none; }
+    }
+    @media (max-width: 560px) {
+      .bday-page { padding: 10px 10px 76px; }
+      .bday-hero { grid-template-columns: 1fr; padding: 14px; align-items: flex-start; }
+      .bday-title-row { align-items: flex-start; }
+      .bday-hero h1 { font-size: 20px; }
+      .bday-hero-stats { justify-content: stretch; width: 100%; }
+      .bday-stat { flex: 1; min-width: 0; }
+      .bday-layout { grid-template-columns: 1fr; }
+      .bday-side { position: static; flex-direction: row; overflow-x: auto; scrollbar-width: none; }
+      .bday-side::-webkit-scrollbar { display: none; }
+      .bday-side button { min-width: 136px; }
+      .bday-grid { grid-template-columns: 1fr; }
+      .bday-card { animation-duration: .26s; }
+      .bday-sparkles i { animation-duration: 3.8s; }
+      .bday-sparkles i:nth-child(1) { left: 6%; }
+      .bday-sparkles i:nth-child(2) { left: 28%; }
+      .bday-sparkles i:nth-child(3) { left: 50%; }
+      .bday-sparkles i:nth-child(4) { left: 72%; }
+      .bday-sparkles i:nth-child(5) { left: 91%; }
+      .bday-celebrate span { width: 9px; height: 18px; animation-duration: 1.45s; }
+    }
+  </style>
+</head>
+<body>
+<header class="navbar">
+  <a href="/" class="nav-left nav-link">
+    <div class="nav-logo">🏔️</div>
+    <span class="nav-brand">IIT Mandi <strong>Campus</strong></span>
+  </a>
+  <div class="nav-right">
+    <button type="button" class="nav-theme-btn" id="themeToggle" onclick="(function(){var s=localStorage.getItem('theme')||'auto',n=s==='auto'?'dark':s==='dark'?'oled':s==='oled'?'light':'auto';localStorage.setItem('theme',n);var t=n;if(n==='auto'){var h=new Date().getHours();t=(h>=22||h<6)?'dark':'light'}document.documentElement.setAttribute('data-theme',t);document.getElementById('themeToggle').textContent=n==='auto'?'↻':n==='oled'?'●':t==='light'?'☾':'☀'})()" aria-label="Toggle theme">☾</button>
+    <a href="/" class="btn-ghost">Back</a>
+  </div>
+</header>
+
+<main class="bday-page" id="birthdayPage">
+  <section class="bday-hero">
+    <div class="bday-sparkles" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div>
+    <div class="bday-title-row">
+      <div class="bday-mark">&#127874;</div>
+      <div>
+        <h1>Campus Birthdays</h1>
+        <p>Make today feel special for the people celebrating on campus.</p>
+      </div>
+    </div>
+    <div class="bday-hero-stats" id="birthdayStats">
+      <div class="bday-stat"><strong>--</strong><span>Today</span></div>
+      <div class="bday-stat"><strong>--</strong><span>Wishes</span></div>
+    </div>
+  </section>
+
+  <div class="bday-toolbar">
+    <input class="bday-search" id="birthdaySearch" placeholder="Search visible birthdays by name or roll number..." autocomplete="off">
+  </div>
+
+  <div class="bday-layout">
+    <aside id="birthdaySide" class="bday-side" aria-label="Birthday day navigation"></aside>
+    <section class="bday-main">
+      <div class="bday-daily-note" id="birthdayDailyNote">Loading today's birthday board...</div>
+      <div id="birthdaySections">
+        <div class="bday-empty">Loading birthdays...</div>
+      </div>
+    </section>
+  </div>
+</main>
+
+<div id="toastContainer" class="toast-container"></div>
+<script src="app-config.js"></script>
+<script type="module" src="birthday.js"></script>
+<script type="module" src="notifications.js"></script>
+</body>
+</html>

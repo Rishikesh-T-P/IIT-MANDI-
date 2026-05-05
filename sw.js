@@ -1,4 +1,4 @@
-const CACHE = "iitmandi-v57";
+const CACHE = "iitmandi-v62";
 const PRECACHE = [
   "/index.html",
   "/r.html",
@@ -10,6 +10,7 @@ const PRECACHE = [
   "/reviews.html",
   "/bus.html",
   "/directory.html",
+  "/birthday.html",
   "/random.html",
   "/calendar.html",
   "/404.html",
@@ -27,6 +28,7 @@ const PRECACHE = [
   "/bus-data.js",
   "/directory.js",
   "/directory-data.js",
+  "/birthday.js",
   "/random.js",
   "/calendar.js",
   "/calendar-data.js",

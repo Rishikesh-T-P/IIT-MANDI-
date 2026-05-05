@@ -142,6 +142,12 @@ async function init() {
       document.getElementById("sidebarDirectoryLink")?.remove();
     }
   }).catch(() => {});
+  loadFeatureToggle("birthdaysEnabled", true).then(on => {
+    if (!on) {
+      document.getElementById("birthdayStrip")?.remove();
+      document.getElementById("sidebarBirthdayLink")?.remove();
+    }
+  }).catch(() => {});
   loadFeatureToggle("randomChatEnabled", true).then(on => {
     if (!on) {
       document.getElementById("randomStrip")?.remove();

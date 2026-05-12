@@ -270,7 +270,7 @@
       Cancel
     </button>
     <div class="queue-tips">
-      Be respectful. You can skip anytime. Save chats you like to continue later as DMs.
+      Be respectful. You can skip anytime. "Keep as DM" turns a chat you like into a permanent direct message.
     </div>
   </div>
 </div>
@@ -281,8 +281,8 @@
     <button class="rchat-back" onclick="skipChat()">←</button>
     <span class="rchat-stranger">🎲 Stranger</span>
     <div class="rchat-actions">
-      <button class="rchat-btn skip" onclick="skipChat()">Skip ⏭</button>
-      <button class="rchat-btn save" onclick="saveChat()">Save 💬</button>
+      <button class="rchat-btn skip" onclick="skipChat()" aria-label="Skip and find a new stranger">⏭ Skip</button>
+      <button class="rchat-btn save" onclick="saveChat()" title="Save this conversation as a permanent DM" aria-label="Keep this chat as a permanent DM">💬 Keep as DM</button>
     </div>
   </div>
 

@@ -23,11 +23,13 @@ async function api(path, init) {
 function renderStats() {
   const today = birthdayDays.find(day => day.key === "today");
   const todayCount = today?.people?.length || 0;
+  const weekCount = flatPeople.length;
   const visibleWishes = flatPeople.reduce((sum, person) => sum + Number(person.likes || 0), 0);
   const stats = document.getElementById("birthdayStats");
   if (!stats) return;
   stats.innerHTML = `
     <div class="bday-stat"><strong>${todayCount}</strong><span>Today</span></div>
+    <div class="bday-stat"><strong>${weekCount}</strong><span>This Week</span></div>
     <div class="bday-stat"><strong>${visibleWishes}</strong><span>Wishes</span></div>
   `;
 }
@@ -55,7 +57,9 @@ function renderDailyNote(day, count) {
 }
 
 function celebrateWish(btn) {
-  if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return;
+  // Always run the confetti — phones with battery saver auto-enable
+  // prefers-reduced-motion, which would otherwise silently skip the
+  // celebration that students expect to see when they tap "Wish".
   const rect = btn.getBoundingClientRect();
   const centerX = rect.left + rect.width / 2;
   const centerY = rect.top + rect.height / 2;
@@ -65,9 +69,9 @@ function celebrateWish(btn) {
   burst.className = "bday-burst-layer";
   burst.style.left = `${centerX}px`;
   burst.style.top = `${centerY}px`;
-  burst.innerHTML = Array.from({ length: 10 }, (_, i) => {
-    const angle = (Math.PI * 2 * i) / 10;
-    const distance = 34 + Math.random() * 18;
+  burst.innerHTML = Array.from({ length: 12 }, (_, i) => {
+    const angle = (Math.PI * 2 * i) / 12;
+    const distance = 38 + Math.random() * 20;
     const dx = Math.cos(angle) * distance;
     const dy = Math.sin(angle) * distance;
     return `<span style="--dx:${dx}px;--dy:${dy}px;background:${colors[i % colors.length]}"></span>`;
@@ -101,9 +105,13 @@ function render() {
   const people = day.people.filter(person => personMatches(person, query));
   const cards = people.map((person, index) => {
     const isWished = wished.has(person.wishId);
+    const initial = (person.name || "?").trim().charAt(0).toUpperCase() || "?";
     return `
       <article class="bday-card" id="bday-${escapeHtml(person.wishId)}" style="animation-delay:${Math.min(index * 28, 220)}ms">
-        <div class="bday-name">${escapeHtml(person.name)}</div>
+        <div class="bday-card-head">
+          <div class="bday-avatar" aria-hidden="true">${escapeHtml(initial)}</div>
+          <div class="bday-name">${escapeHtml(person.name)}</div>
+        </div>
         <div class="bday-meta">
           <span class="bday-chip">${escapeHtml(person.roll)}</span>
           <span class="bday-chip ${day.key === "today" ? "today" : ""}">${escapeHtml(person.dayLabel)}</span>

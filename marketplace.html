@@ -194,13 +194,15 @@
     </div>
 
     <div class="market-field">
-      <label>Photo <span class="char-hint">(optional — helps items sell faster)</span></label>
-      <input type="file" id="marketImgPicker" accept="image/*" style="display:none" onchange="previewMarketImage(this)">
-      <div id="marketImgPreviewWrap" style="display:none;margin-bottom:8px;display:flex;align-items:center;gap:8px">
-        <img id="marketImgPreview" style="max-height:110px;border-radius:8px;max-width:180px;object-fit:contain">
-        <button type="button" onclick="removeMarketImage()" style="font-size:12px;background:none;border:1px solid var(--border);border-radius:6px;padding:4px 8px;cursor:pointer;color:var(--text2)">✕ Remove</button>
-      </div>
-      <button type="button" class="btn-ghost full-width" onclick="document.getElementById('marketImgPicker').click()">📷 Add Photo</button>
+      <label>Photos <span class="char-hint" id="photoCountHint">(0 / 3 — first one is the cover)</span></label>
+      <input type="file" id="marketImgPicker" accept="image/*" multiple style="display:none" onchange="previewMarketImage(this)">
+      <div id="marketImgPreviewWrap" class="market-img-grid" style="display:none"></div>
+      <button type="button" id="marketAddPhotoBtn" class="btn-ghost full-width" onclick="document.getElementById('marketImgPicker').click()">📷 Add Photo</button>
+    </div>
+
+    <div class="market-field">
+      <label>Contact phone <span class="char-hint">(optional — buyers can call/WhatsApp directly)</span></label>
+      <input id="itemPhone" type="tel" inputmode="tel" maxlength="15" placeholder="e.g. 9876543210" pattern="[0-9+\- ]{7,15}">
     </div>
 
     <div class="market-modal-actions">

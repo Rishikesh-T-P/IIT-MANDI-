@@ -826,7 +826,52 @@ window.adminCancelMeetup = async function(meetupId) {
   }
 };
 
+/* ── MESS MENU EDITOR (Phase 3) ── */
+const MESS_DAYS = [
+  { k: "mon", l: "Mon" }, { k: "tue", l: "Tue" }, { k: "wed", l: "Wed" },
+  { k: "thu", l: "Thu" }, { k: "fri", l: "Fri" }, { k: "sat", l: "Sat" }, { k: "sun", l: "Sun" }
+];
+
+async function loadMessMenuEditor() {
+  const root = document.getElementById("messMenuEditor");
+  if (!root) return;
+  let data = {};
+  try {
+    const snap = await getDoc(doc(db, "settings", "messMenu"));
+    if (snap.exists()) data = snap.data() || {};
+  } catch {}
+  root.innerHTML = `<strong>Day</strong><strong>Lunch</strong><strong>Dinner</strong>` +
+    MESS_DAYS.map(d => `
+      <strong>${d.l}</strong>
+      <input class="form-input" data-day="${d.k}" data-meal="lunch" placeholder="—" value="${escapeHtml((data[d.k]?.lunch) || "")}">
+      <input class="form-input" data-day="${d.k}" data-meal="dinner" placeholder="—" value="${escapeHtml((data[d.k]?.dinner) || "")}">
+    `).join("");
+}
+
+document.getElementById("saveMessMenuBtn")?.addEventListener("click", async () => {
+  const root = document.getElementById("messMenuEditor");
+  if (!root) return;
+  const out = {};
+  root.querySelectorAll("input[data-day]").forEach(el => {
+    const d = el.dataset.day, m = el.dataset.meal;
+    out[d] = out[d] || {};
+    out[d][m] = el.value.trim();
+  });
+  try {
+    await setDoc(doc(db, "settings", "messMenu"), {
+      ...out,
+      updatedAt: serverTimestamp(),
+      updatedBy: "admin",
+      adminToken: sessionStorage.getItem("adminToken") || ""
+    }, { merge: true });
+    alert("Mess menu saved.");
+  } catch (e) {
+    alert("Save failed: " + (e.message || ""));
+  }
+});
+
 /* ── GO ── */
 ensureRebuildFeedSection();
 initAdminDash();
 loadAdminMeetups();
+loadMessMenuEditor();

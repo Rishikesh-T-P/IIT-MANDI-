@@ -6,7 +6,8 @@
 import { db, getDeviceId, showToast, loadFeatureToggle } from "./firebase-config.js";
 import {
   HRTC, IIT_MANDI_SHUTTLE, parseTime, getTodayType, getShuttleSchedule,
-  getMandiSchedule, getNextBuses, getTodayLabel
+  getMandiSchedule, getNextBuses, getTodayLabel,
+  isSummerSchedule, SUMMER_WINDOW
 } from "./bus-data.js";
 import {
   collection, doc, getDoc, setDoc, addDoc, onSnapshot, serverTimestamp, runTransaction
@@ -39,9 +40,22 @@ const ALL_BUSES = ["A","B","C","D","E","F","G","H"];
     return;
   }
 
-  // Set today label
+  // Set today label — keep it to just the day classification. The
+  // summer-schedule announcement lives in the banner below so we don't
+  // repeat the word "Summer" two or three times in a row.
+  const summer = isSummerSchedule();
+  const scheduleTag = getTodayType() === "weekday" ? "Mon-Fri" : "Weekend/Holiday";
   document.getElementById("busToday").innerHTML =
-    `Today: <strong>${getTodayLabel()}</strong> &mdash; Schedule: ${getTodayType() === "weekday" ? "Mon-Fri" : "Weekend/Holiday"}`;
+    `Today: <strong>${getTodayLabel()}</strong> &mdash; Schedule: ${scheduleTag}`;
+
+  if (summer) {
+    const banner = document.createElement("div");
+    banner.setAttribute("role", "status");
+    banner.style.cssText = "margin:12px 16px;padding:10px 14px;background:var(--accent-bg,rgba(212,112,74,.15));border:1px solid var(--accent);border-radius:10px;font-size:13px;color:var(--text);line-height:1.5";
+    banner.innerHTML = `🌞 <strong>Summer schedule active</strong> — ${SUMMER_WINDOW.start} to ${SUMMER_WINDOW.end}. Reverts to the regular schedule the day after.`;
+    const today = document.getElementById("busToday");
+    today?.parentNode?.insertBefore(banner, today.nextSibling);
+  }
 
   renderNextBuses();
   renderSchedule();

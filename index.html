@@ -18,10 +18,13 @@
   <meta name="apple-mobile-web-app-title" content="IIT Mandi">
   <link rel="apple-touch-icon" href="icon.svg">
 <script>
-  (function(){var s=localStorage.getItem('theme')||'auto',t=s;if(s==='auto'){var h=new Date().getHours();t=(h>=22||h<6)?'dark':'light'}else if(s==='oled'){t='oled'}document.documentElement.setAttribute('data-theme',t);var ac=localStorage.getItem('iitmandi_accent');if(ac){var ds=document.documentElement.style;ds.setProperty('--accent',ac);var a2=localStorage.getItem('iitmandi_accent2');if(a2)ds.setProperty('--accent2',a2);var ab=localStorage.getItem('iitmandi_accent_bg');if(ab)ds.setProperty('--accent-bg',ab)};document.addEventListener('DOMContentLoaded',function(){var b=document.getElementById('themeToggle');if(b)b.textContent=s==='auto'?'🔄':s==='oled'?'⚫':t==='light'?'🌙':'☀️'})})();
+  (function(){var s=localStorage.getItem('theme')||'auto',t=s;if(s==='auto'){var h=new Date().getHours();t=(h>=22||h<6)?'dark':'light'}else if(s==='oled'){t='oled'}document.documentElement.setAttribute('data-theme',t);var fs=localStorage.getItem('iitmandi_font_size');if(fs)document.documentElement.setAttribute('data-font',fs);var ac=localStorage.getItem('iitmandi_accent');if(ac){var ds=document.documentElement.style;ds.setProperty('--accent',ac);var a2=localStorage.getItem('iitmandi_accent2');if(a2)ds.setProperty('--accent2',a2);var ab=localStorage.getItem('iitmandi_accent_bg');if(ab)ds.setProperty('--accent-bg',ab)};document.addEventListener('DOMContentLoaded',function(){var b=document.getElementById('themeToggle');if(b)b.textContent=s==='auto'?'🔄':s==='oled'?'⚫':t==='light'?'🌙':'☀️'})})();
 </script>
 </head>
 <body>
+
+<!-- A11y: skip link for keyboard users -->
+<a href="#main" class="skip-link">Skip to content</a>
 
 <!-- BOOT SPLASH — shown until the page hydrates. Helps students stuck behind campus wifi captive portal. -->
 <div id="bootSplash" style="position:fixed;inset:0;z-index:999999;background:#111318;color:#dde1f0;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:24px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;text-align:center;transition:opacity .25s ease">
@@ -75,11 +78,11 @@
     <input type="text" id="communitySearch" placeholder="Search communities & posts…" class="nav-search">
   </div>
   <div class="nav-right">
-    <button type="button" class="nav-theme-btn" id="themeToggle" onclick="(function(){var s=localStorage.getItem('theme')||'auto',n=s==='auto'?'dark':s==='dark'?'oled':s==='oled'?'light':'auto';localStorage.setItem('theme',n);var t=n;if(n==='auto'){var h=new Date().getHours();t=(h>=22||h<6)?'dark':'light'}document.documentElement.setAttribute('data-theme',t);document.getElementById('themeToggle').textContent=n==='auto'?'🔄':n==='oled'?'⚫':t==='light'?'🌙':'☀️'})()" aria-label="Toggle theme">🌙</button>
-    <button type="button" class="nav-msg-btn" id="navMsgBtn" onclick="window.location.href='chat.html'" title="Messages">
-      💬 <span class="msg-badge" id="msgBadge" style="display:none">0</span>
+    <button type="button" class="nav-theme-btn" id="themeToggle" onclick="(function(){var s=localStorage.getItem('theme')||'auto',n=s==='auto'?'dark':s==='dark'?'oled':s==='oled'?'light':'auto';localStorage.setItem('theme',n);var t=n;if(n==='auto'){var h=new Date().getHours();t=(h>=22||h<6)?'dark':'light'}document.documentElement.setAttribute('data-theme',t);var btn=document.getElementById('themeToggle');btn.textContent=n==='auto'?'🔄':n==='oled'?'⚫':t==='light'?'🌙':'☀️';btn.setAttribute('aria-label','Theme: '+n);btn.setAttribute('aria-pressed',n!=='auto')})()" aria-label="Theme: auto" aria-pressed="false">🌙</button>
+    <button type="button" class="nav-msg-btn" id="navMsgBtn" onclick="window.location.href='chat.html'" title="Messages" aria-label="Open messages">
+      💬 <span class="msg-badge" id="msgBadge" style="display:none" aria-live="polite">0</span>
     </button>
-    <button type="button" class="nav-notif-btn" id="notifToggleBtn" title="Toggle notifications" onclick="window.toggleNotifications && window.toggleNotifications()">🔔</button>
+    <button type="button" class="nav-notif-btn" id="notifToggleBtn" title="Toggle notifications" aria-label="Toggle notifications" onclick="window.toggleNotifications && window.toggleNotifications()">🔔</button>
     <a id="navMidnightLink" class="nav-midnight-link closed" href="midnight.html" title="Midnight Mode">🌙 Midnight</a>
     <a id="navProfileLink" href="profile.html" class="nav-nickname-chip" title="My Profile">
       👤 <span id="navProfileNick">…</span>
@@ -88,6 +91,14 @@
   </div>
 </header>
 
+<main id="main">
+
+<!-- EXAM COUNTDOWN PILL (populated by home.js) -->
+<div id="examCountdownPill" class="exam-countdown-pill" style="display:none" role="status" aria-live="polite"></div>
+
+<!-- MESS MENU CARD (populated by home.js from settings) -->
+<div id="messMenuCard" class="mess-menu-card" style="display:none"></div>
+
 <!-- HOME HERO -->
 <div class="home-hero">
   <div class="home-hero-content">
@@ -95,8 +106,10 @@
     <h1 class="home-hero-title">IIT Mandi Campus</h1>
     <p class="home-hero-sub">Your anonymous campus life hub — find your community, post freely, connect with fellow students.</p>
     <button class="btn-primary btn-lg" onclick="openCreateModal()">+ Create a Community</button>
-    <div class="streak-badge" id="streakBadge" style="display:none">
-      <span class="streak-fire">🔥</span> <strong id="streakNum">0</strong>-day streak
+    <div class="streak-badge" id="streakBadge" style="display:none" tabindex="0"
+         title="You earn a streak by posting or commenting at least once a day. Miss a day and it resets!"
+         aria-label="Daily streak: post or comment once a day to keep it growing">
+      <span class="streak-fire" aria-hidden="true">🔥</span> <strong id="streakNum">0</strong>-day streak
     </div>
     <div class="live-activity">
       <span class="live-dot"></span>
@@ -150,6 +163,18 @@
     </a>
     <a href="meetup.html" class="marketplace-strip meetup-strip" id="meetupStrip">
       🤝 <strong>Campus Meetups</strong><span class="marketplace-strip-sub"> — Join events &amp; meet fellow students</span>
+      <span class="marketplace-strip-arrow">→</span>
+    </a>
+    <a href="study/timetable.html" class="marketplace-strip" id="timetableStrip">
+      🗓️ <strong>My Timetable</strong><span class="marketplace-strip-sub"> — Build your weekly grid &amp; spot conflicts</span>
+      <span class="marketplace-strip-arrow">→</span>
+    </a>
+    <a href="study/grades.html" class="marketplace-strip" id="gradesStrip">
+      🧮 <strong>SGPA / CGPA</strong><span class="marketplace-strip-sub"> — IIT Mandi 10-point grading calculator</span>
+      <span class="marketplace-strip-arrow">→</span>
+    </a>
+    <a href="study/papers.html" class="marketplace-strip" id="papersStrip">
+      📄 <strong>PYQs</strong><span class="marketplace-strip-sub"> — Previous-year questions, sorted by course</span>
       <span class="marketplace-strip-arrow">→</span>
     </a>
 
@@ -248,7 +273,10 @@
         <a href="/hook" id="sidebarMatrimonyLink" style="display:block;text-align:center;padding:9px 0;font-size:14px;font-weight:600;color:var(--text);text-decoration:none;border:1px solid var(--border);border-radius:var(--radius);margin-bottom:8px" class="btn-ghost full-width">&#9825; Campus Hook</a>
         <a href="reviews.html" style="display:block;text-align:center;padding:9px 0;font-size:14px;font-weight:600;color:var(--text);text-decoration:none;border:1px solid var(--border);border-radius:var(--radius);margin-bottom:8px" class="btn-ghost full-width">📚 Course Reviews</a>
         <a href="meetup.html" id="sidebarMeetupLink" style="display:block;text-align:center;padding:9px 0;font-size:14px;font-weight:600;color:var(--text);text-decoration:none;border:1px solid var(--border);border-radius:var(--radius);margin-bottom:8px" class="btn-ghost full-width">🤝 Campus Meetups</a>
-        <button class="btn-ghost full-width" id="adminLoginBtn" onclick="adminLogin()" style="font-size:12px;color:var(--text3)">🛡️ Admin Login</button>
+        <a href="study/timetable.html" style="display:block;text-align:center;padding:9px 0;font-size:14px;font-weight:600;color:var(--text);text-decoration:none;border:1px solid var(--border);border-radius:var(--radius);margin-bottom:8px" class="btn-ghost full-width">🗓️ My Timetable</a>
+        <a href="study/grades.html" style="display:block;text-align:center;padding:9px 0;font-size:14px;font-weight:600;color:var(--text);text-decoration:none;border:1px solid var(--border);border-radius:var(--radius);margin-bottom:8px" class="btn-ghost full-width">🧮 SGPA / CGPA</a>
+        <a href="study/papers.html" style="display:block;text-align:center;padding:9px 0;font-size:14px;font-weight:600;color:var(--text);text-decoration:none;border:1px solid var(--border);border-radius:var(--radius);margin-bottom:8px" class="btn-ghost full-width">📄 PYQs</a>
+        <button class="btn-ghost full-width" id="adminLoginBtn" onclick="adminLogin()" style="font-size:12px;color:var(--text3)" aria-label="Admin login">🛡️ Admin Login</button>
       </div>
     </div>
     <div class="sidebar-card">
@@ -267,13 +295,15 @@
 
 </div>
 
+</main>
+
 <!-- CREATE COMMUNITY MODAL -->
 <div class="modal-overlay" id="createModal" style="display:none" onclick="closeCreateModal()">
   <div class="modal" onclick="event.stopPropagation()">
 
     <div class="modal-header">
       <h2>Create a Community</h2>
-      <span class="modal-close" onclick="closeCreateModal()">✕</span>
+      <button type="button" class="modal-close" onclick="closeCreateModal()" aria-label="Close dialog">✕</button>
     </div>
 
     <div class="modal-body">
@@ -287,14 +317,14 @@
       </div>
 
       <div class="form-group">
-        <label>Community Name <span class="required">*</span></label>
+        <label for="subName">Community Name <span class="required">*</span></label>
         <input id="subName" class="form-input" placeholder="e.g. Chess, Badminton, Poetry" maxlength="21"
           oninput="document.getElementById('previewName').textContent = 'r/' + (this.value || 'YourCommunity')">
         <span class="form-hint">Letters, numbers, underscores only. Max 21 chars.</span>
       </div>
 
       <div class="form-group">
-        <label>Description <span class="required">*</span></label>
+        <label for="subDesc">Description <span class="required">*</span></label>
         <textarea id="subDesc" class="form-textarea" placeholder="What is this community about?" rows="3"></textarea>
       </div>
 
@@ -316,9 +346,15 @@
       </div>
 
       <div class="form-group">
-        <label>Mod Password <span class="required">*</span></label>
-        <input id="modPassword" class="form-input" type="password" placeholder="Set your moderator password">
+        <label for="modPassword">Mod Password <span class="required">*</span></label>
+        <input id="modPassword" class="form-input" type="password" placeholder="Set your moderator password" autocomplete="new-password">
         <span class="form-hint warn">⚠️ Save this password — you won't be able to recover it!</span>
+      </div>
+
+      <div class="form-group">
+        <label for="coModPassword">Co-mod Password <span class="form-hint-inline">(optional)</span></label>
+        <input id="coModPassword" class="form-input" type="password" placeholder="Optional second password — share with a trusted co-mod" autocomplete="new-password">
+        <span class="form-hint">A backup password you can share with a friend so the community doesn't get locked if you lose yours.</span>
       </div>
 
     </div>
@@ -332,18 +368,23 @@
 </div>
 
 <!-- MOD PASSWORD RESULT MODAL -->
-<div class="modal-overlay" id="passwordModal" style="display:none">
-  <div class="modal" style="max-width:420px" onclick="event.stopPropagation()">
+<div class="modal-overlay" id="passwordModal" style="display:none" role="dialog" aria-modal="true" aria-labelledby="passwordModalTitle">
+  <div class="modal" style="max-width:460px" onclick="event.stopPropagation()">
     <div class="modal-header">
-      <h2>✅ Community Created!</h2>
+      <h2 id="passwordModalTitle">✅ Community Created!</h2>
     </div>
     <div class="modal-body" style="gap:12px">
-      <p style="font-size:14px;color:var(--text)">You are now the moderator. <strong>Save your mod password below — it cannot be recovered!</strong></p>
+      <p style="font-size:14px;color:var(--text)">You are now the moderator. <strong>Save these passwords now — they cannot be recovered!</strong></p>
       <div class="password-display">
         <span id="savedPassword" style="font-family:monospace;font-size:16px;font-weight:700"></span>
-        <button class="btn-ghost" onclick="copyModPassword()" id="copyPwBtn">📋 Copy</button>
+        <button class="btn-ghost" onclick="copyModPassword()" id="copyPwBtn" aria-label="Copy mod password">📋 Copy</button>
       </div>
-      <p style="font-size:12px;color:var(--text3)">Screenshot this or save it somewhere safe before closing.</p>
+      <div id="savedCoPasswordRow" class="password-display" style="display:none">
+        <span id="savedCoPassword" style="font-family:monospace;font-size:14px;font-weight:600;opacity:.85"></span>
+        <button class="btn-ghost" onclick="copyCoModPassword()" id="copyCoPwBtn" aria-label="Copy co-mod password">📋 Co-mod</button>
+      </div>
+      <p style="font-size:12px;color:var(--text3)">Auto-copied to your clipboard. You can also download a backup file:</p>
+      <button class="btn-ghost full-width" id="downloadPwBtn" onclick="downloadModPassword()">⬇️ Download as .txt</button>
     </div>
     <div class="modal-footer">
       <button class="btn-primary" id="passwordModalDoneBtn">Got it — Go to community</button>
@@ -351,8 +392,30 @@
   </div>
 </div>
 
+<!-- ADMIN LOGIN MODAL (replaces window.prompt) -->
+<div class="modal-overlay" id="adminLoginModal" style="display:none" role="dialog" aria-modal="true" aria-labelledby="adminLoginTitle" onclick="closeAdminLogin()">
+  <div class="modal" style="max-width:380px" onclick="event.stopPropagation()">
+    <div class="modal-header">
+      <h2 id="adminLoginTitle">🛡️ Admin Login</h2>
+      <button type="button" class="modal-close" onclick="closeAdminLogin()" aria-label="Close dialog">✕</button>
+    </div>
+    <div class="modal-body" style="gap:12px">
+      <label for="adminPwInput">Admin password</label>
+      <input id="adminPwInput" type="password" class="form-input" placeholder="Enter admin password" autocomplete="current-password" />
+      <p style="font-size:12px;color:var(--text3)">Restricted to platform administrators.</p>
+    </div>
+    <div class="modal-footer">
+      <button class="btn-ghost" onclick="closeAdminLogin()">Cancel</button>
+      <button class="btn-primary" id="adminLoginSubmitBtn" onclick="submitAdminLogin()">Sign in</button>
+    </div>
+  </div>
+</div>
+
 <!-- FAB — mobile create community button -->
-<button type="button" class="fab" aria-label="Create community" onclick="openCreateModal()">+</button>
+<button type="button" class="fab" aria-label="Create a new community" onclick="openCreateModal()">+</button>
+
+<!-- Toast container (was missing on home page — service worker tries to append here) -->
+<div id="toastContainer" class="toast-container" aria-live="polite" aria-atomic="true"></div>
 
 <!-- WELCOME OVERLAY (shown only on first visit) -->
 <div class="welcome-overlay" id="welcomeOverlay" style="display:none" onclick="dismissWelcome()">

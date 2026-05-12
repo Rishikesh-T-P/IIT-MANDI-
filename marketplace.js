@@ -138,12 +138,22 @@ function renderGrid(items) {
       ? `chat.html?to=${encodeURIComponent(item.sellerId)}&nick=${encodeURIComponent(item.sellerNick || "Seller")}`
       : null;
 
+    if (isSold) card.classList.add("market-card", "sold");
+    else card.classList.add("market-card");
+    const photos = Array.isArray(item.imageUrls) && item.imageUrls.length ? item.imageUrls : (item.imageUrl ? [item.imageUrl] : []);
+    const extraPhotos = Math.max(0, photos.length - 1);
+    const phone = (item.contactPhone || "").replace(/[^0-9+\- ]/g, "");
+    const phoneDigits = phone.replace(/[^0-9+]/g, "");
     card.innerHTML = `
       <div class="item-card-header">
         <span class="item-cat-icon">${icon}</span>
         <span class="item-price ${isFree ? "free" : ""}">${isFree ? "Free" : "₹" + Number(item.price).toLocaleString()}</span>
       </div>
-      ${item.imageUrl ? `<img class="item-photo" src="${escapeHtml(item.imageUrl)}" loading="lazy" alt="${escapeHtml(item.title)}">` : ""}
+      ${photos[0] ? `
+        <div class="item-photo-wrap">
+          <img class="item-photo" src="${escapeHtml(photos[0])}" loading="lazy" alt="${escapeHtml(item.title)} — ${cond.label} ${escapeHtml(item.category || "item")}">
+          ${extraPhotos > 0 ? `<span class="item-photo-count" aria-label="${extraPhotos + 1} photos in total">+${extraPhotos}</span>` : ""}
+        </div>` : ""}
       <div class="item-card-body">
         <div class="item-title">${escapeHtml(item.title)}</div>
         <div class="item-desc">${escapeHtml(item.description || "")}</div>
@@ -152,14 +162,33 @@ function renderGrid(items) {
           ${isSold ? '<span class="item-badge sold">Sold</span>' : ""}
           ${isMine ? '<span class="item-badge">Your listing</span>' : ""}
         </div>
+        ${isMine ? `
+          <div class="owner-actions">
+            ${!isSold ? `<button onclick="markSold('${item.id}', this)" aria-label="Mark item as sold">✅ Mark sold</button>` : ""}
+            <button class="danger" onclick="deleteOwnItem('${item.id}', this)" aria-label="Delete this listing">🗑 Delete</button>
+          </div>` : ""}
       </div>
       <div class="item-footer">
         <span class="item-seller">🕐 ${timeAgo(item.createdAt)}</span>
         ${isSold ? "" : chatUrl ? `<button class="btn-dm-seller" onclick="dmSeller('${encodeURIComponent(item.sellerId)}','${encodeURIComponent(item.sellerNick || "Seller")}')">💬 Message</button>` : ""}
-        ${isMine && !isSold ? `<button class="btn-mark-sold" onclick="markSold('${item.id}', this)">Mark Sold</button>` : ""}
-        ${isAdmin ? `<button class="btn-mark-sold" style="border-color:#ff4444;color:#ff4444" onclick="adminDeleteItem('${item.id}', '${escapeHtml(item.title)}')">🗑 Remove</button>` : ""}
+        ${!isSold && phone && !isMine ? `<a class="btn-dm-seller" href="tel:${escapeHtml(phoneDigits)}" aria-label="Call seller">📞 ${escapeHtml(phone)}</a>` : ""}
+        ${isAdmin ? `<button class="btn-mark-sold" style="border-color:#ff4444;color:#ff4444" onclick="adminDeleteItem('${item.id}', '${escapeHtml(item.title)}')" aria-label="Admin: remove listing">🗑 Remove</button>` : ""}
       </div>
     `;
+    if (photos.length > 1) {
+      const wrapEl = card.querySelector(".item-photo-wrap");
+      if (wrapEl) {
+        let idx = 0;
+        wrapEl.style.cursor = "pointer";
+        wrapEl.addEventListener("click", () => {
+          idx = (idx + 1) % photos.length;
+          const imgEl = wrapEl.querySelector("img");
+          if (imgEl) imgEl.src = photos[idx];
+          const cnt = wrapEl.querySelector(".item-photo-count");
+          if (cnt) cnt.textContent = `${idx + 1} / ${photos.length}`;
+        });
+      }
+    }
     card.id = "item-" + item.id;
     grid.appendChild(card);
   });
@@ -196,6 +225,25 @@ window.markSold = async function(itemId, btn) {
   }
 };
 
+/* ── DELETE OWN LISTING (P1.3) ── */
+window.deleteOwnItem = async function(itemId, btn) {
+  const item = allItems.find(i => i.id === itemId);
+  if (!item || item.sellerId !== myId) return;
+  if (!confirm(`Delete "${item.title}"? This cannot be undone.`)) return;
+  if (btn) btn.disabled = true;
+  try {
+    await updateDoc(doc(db, "marketplace", itemId), { status: "deleted", _sellerAuth: myId });
+    const idx = allItems.findIndex(i => i.id === itemId);
+    if (idx !== -1) allItems.splice(idx, 1);
+    invalidateCache();
+    document.getElementById("item-" + itemId)?.remove();
+    showToast("Listing deleted.");
+  } catch {
+    if (btn) btn.disabled = false;
+    showToast("Delete failed. Please try again.", "error");
+  }
+};
+
 /* ── ADMIN DELETE LISTING ── */
 window.adminDeleteItem = async function(itemId, itemTitle) {
   if (!isAdmin) return;
@@ -222,28 +270,75 @@ window.closeListingModal = function() {
   removeMarketImage();
 };
 
-let _marketImgFile = null;
+/* Up to 3 photos per listing. First photo is the card thumbnail. */
+const MAX_PHOTOS = 3;
+const MAX_BYTES  = 5 * 1024 * 1024;
+let _marketImgFiles = []; // Array<File>
+
+function renderPhotoPreviews() {
+  const wrap = document.getElementById("marketImgPreviewWrap");
+  const hint = document.getElementById("photoCountHint");
+  const addBtn = document.getElementById("marketAddPhotoBtn");
+  if (!wrap) return;
+
+  // revoke any old object URLs to avoid leaks before re-rendering
+  wrap.querySelectorAll("img").forEach(img => {
+    if (img.src.startsWith("blob:")) URL.revokeObjectURL(img.src);
+  });
+
+  if (!_marketImgFiles.length) {
+    wrap.style.display = "none";
+    wrap.innerHTML = "";
+  } else {
+    wrap.style.display = "grid";
+    wrap.innerHTML = _marketImgFiles.map((f, i) => `
+      <div class="market-img-cell">
+        <img src="${URL.createObjectURL(f)}" alt="Photo ${i + 1}">
+        ${i === 0 ? `<span class="market-img-cover">cover</span>` : ""}
+        <button type="button" class="market-img-remove" data-i="${i}" aria-label="Remove photo ${i + 1}">×</button>
+      </div>
+    `).join("");
+    wrap.querySelectorAll(".market-img-remove").forEach(btn => {
+      btn.addEventListener("click", () => {
+        _marketImgFiles.splice(+btn.dataset.i, 1);
+        renderPhotoPreviews();
+      });
+    });
+  }
+  if (hint) hint.textContent = `(${_marketImgFiles.length} / ${MAX_PHOTOS}${_marketImgFiles.length ? " — first one is the cover" : " — first one is the cover"})`;
+  if (addBtn) {
+    addBtn.disabled = _marketImgFiles.length >= MAX_PHOTOS;
+    addBtn.textContent = _marketImgFiles.length >= MAX_PHOTOS ? "📷 Max 3 photos" : "📷 Add Photo";
+  }
+}
 
 window.previewMarketImage = function(input) {
-  const file = input.files?.[0];
-  if (!file) return;
-  _marketImgFile = file;
-  const wrap = document.getElementById("marketImgPreviewWrap");
-  const img  = document.getElementById("marketImgPreview");
-  if (img.src.startsWith("blob:")) URL.revokeObjectURL(img.src);
-  img.src = URL.createObjectURL(file);
-  wrap.style.display = "flex";
+  const picked = Array.from(input.files || []);
+  if (!picked.length) return;
+  for (const file of picked) {
+    if (_marketImgFiles.length >= MAX_PHOTOS) {
+      showToast(`Maximum ${MAX_PHOTOS} photos.`, "error");
+      break;
+    }
+    if (!/^image\//.test(file.type)) {
+      showToast(`Skipped "${file.name}" — only image files are allowed.`, "error");
+      continue;
+    }
+    if (file.size > MAX_BYTES) {
+      showToast(`Skipped "${file.name}" — over 5 MB.`, "error");
+      continue;
+    }
+    _marketImgFiles.push(file);
+  }
+  input.value = ""; // reset so re-picking the same file fires onchange
+  renderPhotoPreviews();
 };
 
 window.removeMarketImage = function() {
-  const input = document.getElementById("marketImgPicker");
-  const wrap  = document.getElementById("marketImgPreviewWrap");
-  const img   = document.getElementById("marketImgPreview");
-  if (input) input.value = "";
-  if (img?.src.startsWith("blob:")) URL.revokeObjectURL(img.src);
-  if (img) img.src = "";
-  if (wrap) wrap.style.display = "none";
-  _marketImgFile = null;
+  // legacy entry point — clears all photos
+  _marketImgFiles.forEach(() => {});
+  _marketImgFiles = [];
+  renderPhotoPreviews();
 };
 
 const LISTING_COOLDOWN = 60_000; // 60 seconds between new listings
@@ -265,6 +360,7 @@ window.submitListing = async function() {
   const condition = document.getElementById("itemCondition").value;
   const priceRaw  = document.getElementById("itemPrice").value;
   const desc      = document.getElementById("itemDesc").value.trim();
+  const phoneRaw  = (document.getElementById("itemPhone")?.value || "").trim();
 
   if (!title) { showToast("Please enter a title.", "error"); return; }
   if (title.length > 60) { showToast("Title too long.", "error"); return; }
@@ -293,16 +389,28 @@ window.submitListing = async function() {
   const price = parseFloat(priceRaw) || 0;
   if (price < 0 || price > 100000) { showToast("Price must be 0–1,00,000.", "error"); return; }
 
+  // Optional phone — must look like a real number (7-15 digits, may include + - space)
+  let phone = "";
+  if (phoneRaw) {
+    const digits = phoneRaw.replace(/[^0-9]/g, "");
+    if (digits.length < 7 || digits.length > 15) {
+      showToast("Phone number looks invalid (7–15 digits).", "error");
+      return;
+    }
+    phone = phoneRaw.replace(/[^0-9+\- ]/g, "").slice(0, 15);
+  }
+
   const btn = document.getElementById("listingSubmitBtn");
   btn.disabled = true;
   btn.textContent = "Listing…";
 
   try {
-    let imageUrl = null;
-    if (_marketImgFile) {
-      btn.textContent = "Uploading photo…";
+    const imageUrls = [];
+    for (let i = 0; i < _marketImgFiles.length; i++) {
+      btn.textContent = `Uploading ${i + 1}/${_marketImgFiles.length}…`;
       const tempId = crypto.randomUUID();
-      imageUrl = await compressAndUpload(_marketImgFile, "marketplace", tempId);
+      const url = await compressAndUpload(_marketImgFiles[i], "marketplace", tempId);
+      imageUrls.push(url);
     }
 
     const listingData = {
@@ -316,7 +424,11 @@ window.submitListing = async function() {
       status:     "available",
       createdAt:  serverTimestamp()
     };
-    if (imageUrl) listingData.imageUrl = imageUrl;
+    if (imageUrls.length) {
+      listingData.imageUrl  = imageUrls[0];   // back-compat: first photo is the cover
+      listingData.imageUrls = imageUrls;       // new: full gallery (≤ 3)
+    }
+    if (phone) listingData.contactPhone = phone;
 
     const docRef = await addDoc(collection(db, "marketplace"), listingData);
 
@@ -324,6 +436,8 @@ window.submitListing = async function() {
     const newItem = {
       id: docRef.id, title, description: desc, price, category,
       condition, sellerId: myId, sellerNick: myNick, status: "available",
+      imageUrl: imageUrls[0], imageUrls,
+      contactPhone: phone || undefined,
       createdAt: { seconds: Math.floor(Date.now() / 1000) }
     };
     allItems.unshift(newItem);
@@ -336,8 +450,11 @@ window.submitListing = async function() {
     document.getElementById("itemTitle").value = "";
     document.getElementById("itemDesc").value = "";
     document.getElementById("itemPrice").value = "";
+    if (document.getElementById("itemPhone")) document.getElementById("itemPhone").value = "";
     document.getElementById("titleCharHint").textContent = "0 / 60";
     document.getElementById("descCharHint").textContent = "0 / 300";
+    _marketImgFiles = [];
+    renderPhotoPreviews();
 
     showToast("🎉 Item listed! Students can now see and message you.");
   } catch {

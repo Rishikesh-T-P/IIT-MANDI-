@@ -100,6 +100,174 @@ const WE_N2S = [
   { t:"20:45", b:["D"] }, { t:"21:15", b:["C"] }, { t:"21:45", b:["D"] }
 ];
 
+/* ─────────────────────────────────────────────────────────────────────────
+   SUMMER 2026 SCHEDULE (sem-gap)
+   Effective 11 May 2026 → 2 Aug 2026 inclusive. After 2 Aug the original
+   weekday/weekend arrays above resume automatically — no manual swap.
+   Source: Institute Vehicle Schedule w.e.f 11.05.2026.pdf
+   Each row: { t: "HH:MM", b: [bus codes], d: "ms" | "sh" | "all" | "sat" | "monfri" | "satsunhol" }
+     ms  = Mon-Sat (excludes Sun & Hol)
+     sh  = Sun & Hol
+     all = Mon-Sun & Hol
+   ───────────────────────────────────────────────────────────────────────── */
+const SUMMER_START = "2026-05-11";
+const SUMMER_END   = "2026-08-02";
+
+const SUMMER_S2N = [
+  // Between South & North Campus — South → North column
+  { t: "07:45", b: ["A"], d: "all" },
+  { t: "08:15", b: ["A"], d: "all" },
+  { t: "08:30", b: ["B"], d: "all" },
+  { t: "08:45", b: ["D"], d: "all" },
+  { t: "08:45", b: ["E", "F", "G"], d: "ms" },
+  { t: "08:45", b: ["E", "F"], d: "sh" },
+  { t: "09:15", b: ["I", "J"], d: "ms" },
+  { t: "09:15", b: ["A"], d: "sh" },
+  { t: "09:45", b: ["K", "M"], d: "ms" },
+  { t: "09:45", b: ["B"], d: "sh" },
+  { t: "10:15", b: ["I", "J"], d: "ms" },
+  { t: "10:15", b: ["A"], d: "sh" },
+  { t: "10:45", b: ["K", "M"], d: "ms" },
+  { t: "10:45", b: ["B"], d: "sh" },
+  { t: "11:15", b: ["I", "J"], d: "ms" },
+  { t: "11:15", b: ["E"], d: "sh" },
+  { t: "11:45", b: ["K", "M"], d: "ms" },
+  { t: "11:45", b: ["A"], d: "sh" },
+  { t: "12:15", b: ["E"], d: "sh" },
+  { t: "12:45", b: ["A"], d: "all" },
+  { t: "13:15", b: ["B"], d: "all" },
+  { t: "13:45", b: ["F"], d: "all" },
+  { t: "14:15", b: ["E"], d: "all" },
+  { t: "14:45", b: ["F"], d: "all" },
+  { t: "15:15", b: ["D"], d: "all" },
+  { t: "15:45", b: ["C"], d: "ms" },
+  { t: "15:45", b: ["F"], d: "sh" },
+  { t: "16:15", b: ["D"], d: "all" },
+  { t: "16:45", b: ["C"], d: "ms" },
+  { t: "16:45", b: ["H"], d: "sh" },
+  { t: "17:15", b: ["D"], d: "all" },
+  { t: "17:45", b: ["C"], d: "ms" },
+  { t: "17:45", b: ["C"], d: "sh" },
+  { t: "18:15", b: ["N"], d: "ms" },
+  { t: "18:15", b: ["D"], d: "sh" },
+  { t: "18:45", b: ["L"], d: "ms" },
+  { t: "18:45", b: ["C"], d: "sh" },
+  { t: "19:15", b: ["N"], d: "ms" },
+  { t: "19:15", b: ["D"], d: "sh" },
+  { t: "19:45", b: ["L"], d: "ms" },
+  { t: "19:45", b: ["C"], d: "sh" },
+  { t: "20:15", b: ["D"], d: "all" },
+  { t: "20:45", b: ["C"], d: "all" },
+  { t: "21:15", b: ["D"], d: "all" },
+  { t: "21:45", b: ["C"], d: "all" },
+  { t: "22:00", b: ["D"], d: "all" }
+];
+
+const SUMMER_N2S = [
+  // Between South & North Campus — North → South column
+  { t: "07:45", b: ["H"], d: "all" },
+  { t: "08:15", b: ["B"], d: "all" },
+  { t: "08:30", b: ["A"], d: "all" },
+  { t: "09:00", b: ["B"], d: "all" },
+  { t: "09:15", b: ["E"], d: "ms" },
+  { t: "09:45", b: ["I", "J"], d: "ms" },
+  { t: "09:45", b: ["A"], d: "sh" },
+  { t: "10:15", b: ["K", "M"], d: "ms" },
+  { t: "10:15", b: ["B"], d: "sh" },
+  { t: "10:45", b: ["I", "J"], d: "ms" },
+  { t: "10:45", b: ["A"], d: "sh" },
+  { t: "11:15", b: ["K", "M"], d: "ms" },
+  { t: "11:15", b: ["B"], d: "sh" },
+  { t: "11:45", b: ["I", "J"], d: "ms" },
+  { t: "11:45", b: ["E"], d: "sh" },
+  { t: "12:15", b: ["A", "I", "J"], d: "ms" },
+  { t: "12:15", b: ["A"], d: "sh" },
+  { t: "12:45", b: ["E"], d: "ms" },
+  { t: "12:45", b: ["E"], d: "sh" },
+  { t: "13:15", b: ["A"], d: "all" },
+  { t: "13:45", b: ["B"], d: "all" },
+  { t: "14:15", b: ["F"], d: "all" },
+  { t: "14:45", b: ["E"], d: "all" },
+  { t: "15:15", b: ["F"], d: "all" },
+  { t: "15:45", b: ["D"], d: "all" },
+  { t: "16:15", b: ["C"], d: "ms" },
+  { t: "16:15", b: ["H"], d: "sh" },
+  { t: "16:45", b: ["D"], d: "all" },
+  { t: "17:15", b: ["C"], d: "ms" },
+  { t: "17:15", b: ["C"], d: "sh" },
+  { t: "17:45", b: ["D"], d: "all" },
+  { t: "18:15", b: ["L"], d: "ms" },
+  { t: "18:15", b: ["C"], d: "sh" },
+  { t: "18:45", b: ["N"], d: "ms" },
+  { t: "18:45", b: ["D"], d: "sh" },
+  { t: "19:15", b: ["L"], d: "ms" },
+  { t: "19:15", b: ["C"], d: "sh" },
+  { t: "19:45", b: ["N"], d: "ms" },
+  { t: "19:45", b: ["D"], d: "sh" },
+  { t: "20:15", b: ["C"], d: "ms" },
+  { t: "20:15", b: ["C"], d: "sh" },
+  { t: "20:45", b: ["D"], d: "all" },
+  { t: "21:15", b: ["C"], d: "all" },
+  { t: "21:45", b: ["D"], d: "all" }
+];
+
+// Mandi ↔ North/South under the summer schedule
+const SUMMER_MANDI = [
+  { days: "all",       dir: "toNorth", dep: "07:00", arr: "07:45", b: "A" },
+  { days: "all",       dir: "toMandi", dep: "07:00", arr: "07:10", b: "E" },
+  { days: "monsat",    dir: "toNorth", dep: "08:00", arr: "08:45", b: ["E", "F", "G"] },
+  { days: "sunhol",    dir: "toNorth", dep: "08:00", arr: "08:45", b: ["E", "F"] },
+  { days: "all",       dir: "toMandi", dep: "09:00", arr: "09:10", b: "F" },
+  { days: "all",       dir: "toNorth", dep: "10:00", arr: "10:45", b: "F" },
+  { days: "all",       dir: "toMandi", dep: "11:00", arr: "11:10", b: "H" },
+  { days: "sunhol",    dir: "toMandi", dep: "11:00", arr: "11:10", b: "D" },
+  { days: "all",       dir: "toNorth", dep: "12:00", arr: "12:45", b: "H" },
+  { days: "sunhol",    dir: "toNorth", dep: "13:00", arr: "13:45", b: "D" },
+  { days: "monsat",    dir: "toMandi", dep: "14:00", arr: "14:10", b: "G" },
+  { days: "sunhol",    dir: "toMandi", dep: "14:00", arr: "14:10", b: "C" },
+  { days: "sat",       dir: "toMandi", dep: "14:00", arr: "14:10", b: "H" },
+  { days: "sat",       dir: "toNorth", dep: "15:00", arr: "15:45", b: "H" },
+  { days: "monsat",    dir: "toNorth", dep: "15:15", arr: "16:00", b: "G" },
+  { days: "sunhol",    dir: "toNorth", dep: "15:15", arr: "16:00", b: "C" },
+  { days: "all",       dir: "toMandi", dep: "16:10", arr: "16:20", b: ["A", "B"] },
+  { days: "satsunhol", dir: "toMandi", dep: "17:00", arr: "17:10", b: "E" },
+  { days: "all",       dir: "toNorth", dep: "17:10", arr: "17:55", b: ["A", "B"] },
+  { days: "monfri",    dir: "toMandi", dep: "17:40", arr: "17:50", b: ["E", "F", "G"] },
+  { days: "satsunhol", dir: "toMandi", dep: "17:40", arr: "17:50", b: "F" },
+  { days: "all",       dir: "toMandi", dep: "18:00", arr: "18:10", b: "H" },
+  { days: "sat",       dir: "toMandi", dep: "18:30", arr: "18:40", b: "G" },
+  { days: "all",       dir: "toMandi", dep: "19:00", arr: "19:10", b: "A" },
+  { days: "all",       dir: "toNorth", dep: "19:00", arr: "19:45", b: "F" },
+  { days: "all",       dir: "toMandi", dep: "20:00", arr: "20:10", b: "F" },
+  { days: "all",       dir: "toNorth", dep: "20:00", arr: "20:45", b: "H" },
+  { days: "all",       dir: "toNorth", dep: "21:00", arr: "21:45", b: "E" },
+  { days: "satsunhol", dir: "toNorth", dep: "21:00", arr: "21:45", b: "G" }
+];
+
+/** Returns true if the given ISO date string falls inside the summer override window. */
+export function isSummerSchedule(dateStr) {
+  const iso = dateStr || (() => {
+    const d = new Date();
+    const y = d.getFullYear(), m = String(d.getMonth() + 1).padStart(2, "0"), dd = String(d.getDate()).padStart(2, "0");
+    return `${y}-${m}-${dd}`;
+  })();
+  return iso >= SUMMER_START && iso <= SUMMER_END;
+}
+
+export const SUMMER_WINDOW = { start: SUMMER_START, end: SUMMER_END };
+
+/** Filter summer entries by today's day classification. */
+function filterSummer(arr, isSat, isSun, isHol) {
+  return arr.filter(r => {
+    switch (r.d) {
+      case "all": return true;
+      case "ms":  return !isSun && !isHol;          // Mon-Sat (excluding holidays)
+      case "sh":  return isSun || isHol;            // Sun & Hol
+      default:    return true;
+    }
+  }).map(({ t, b }) => ({ t, b }));
+}
+
 /* ── MANDI ROUTES ──────────────────────────────────────────────────── */
 // dir: "toNorth" = Mandi → North (via South), "toMandi" = North (via South) → Mandi
 // dep = departs, arr = arrives at destination
@@ -286,9 +454,26 @@ export function getDayCategory(dateStr) {
   return { isSun: dow === 0, isSat: dow === 6, isHol: false, isMon: dow === 1, isFri: dow === 5 };
 }
 
-/** Get campus shuttle schedule for today */
+/** Get campus shuttle schedule for today.
+ *  Between 11 May 2026 → 2 Aug 2026 the institute runs a different
+ *  (sem-gap) schedule — `isSummerSchedule()` swaps the dataset
+ *  automatically and the original arrays come back on/after 3 Aug. */
 export function getShuttleSchedule(dateStr) {
   const type = getTodayType(dateStr);
+  if (isSummerSchedule(dateStr)) {
+    const d = dateStr ? new Date(dateStr + "T12:00:00") : new Date();
+    const iso = localISO(d);
+    const dow = d.getDay();
+    const isHol = HOLIDAYS_2026.includes(iso) || MID_BREAKS.includes(iso)
+               || Object.values(VACATIONS).some(v => iso >= v.start && iso <= v.end);
+    const isSun = dow === 0;
+    const isSat = dow === 6;
+    return {
+      type: "summer",
+      southToNorth: filterSummer(SUMMER_S2N, isSat, isSun, isHol),
+      northToSouth: filterSummer(SUMMER_N2S, isSat, isSun, isHol)
+    };
+  }
   return {
     type,
     southToNorth: type === "weekday" ? WD_S2N : WE_S2N,
@@ -296,7 +481,8 @@ export function getShuttleSchedule(dateStr) {
   };
 }
 
-/** Get Mandi route schedule filtered for today */
+/** Get Mandi route schedule filtered for today.
+ *  Honours the May 11–Aug 2 summer override; falls back to MANDI_ALL after. */
 export function getMandiSchedule(dateStr) {
   const d = dateStr ? new Date(dateStr + "T12:00:00") : new Date();
   const iso = localISO(d);
@@ -306,7 +492,9 @@ export function getMandiSchedule(dateStr) {
   const isSat = dow === 6 && !isHol;
   const isSun = dow === 0;
 
-  return MANDI_ALL.filter(r => {
+  const source = isSummerSchedule(dateStr) ? SUMMER_MANDI : MANDI_ALL;
+
+  return source.filter(r => {
     switch (r.days) {
       case "all":       return true;
       case "monfri":    return !isSat && !isSun && !isHol;
@@ -371,6 +559,8 @@ export function getTodayLabel(dateStr) {
   const dayNames = ["Sunday","Monday","Tuesday","Wednesday","Thursday","Friday","Saturday"];
   const dayName = dayNames[d.getDay()];
 
+  // The summer override is announced once via the banner on bus.html, so we
+  // intentionally don't append it here to avoid showing "Summer" three times.
   if (SPECIAL_DAYS[iso]) {
     return `${dayName} (${SPECIAL_DAYS[iso].charAt(0).toUpperCase() + SPECIAL_DAYS[iso].slice(1)} Schedule)`;
   }

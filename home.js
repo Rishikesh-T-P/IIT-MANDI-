@@ -20,7 +20,7 @@ function renderPostMessage(message) {
   if (!message) return "";
   if (message.startsWith("[GIF]")) {
     const url = gifToWebp(escapeHtml(message.slice(5)));
-    return `<img class="msg-gif" src="${url}" loading="lazy" alt="GIF" style="max-height:180px;border-radius:8px">`;
+    return `<img class="msg-gif" src="${url}" loading="lazy" alt="Animated GIF in this post" role="img" style="max-height:180px;border-radius:8px">`;
   }
   if (message.startsWith("[STICKER]")) {
     const emoji = escapeHtml(message.slice(9));
@@ -377,14 +377,22 @@ async function loadHotFeed() {
   } catch (_) {}
 
   feed.innerHTML = `<div class="loading-state">Loading hot posts…</div>`;
+  // P1.5 — 12 s hard timeout: if Firebase never resolves (campus wifi captive portal),
+  // surface a Retry instead of an infinite spinner.
+  const timeoutPromise = new Promise((_, reject) =>
+    setTimeout(() => reject(new Error("timeout")), 12000)
+  );
 
   try {
     const posts = [];
-    const snap = await getDocs(query(
-      collection(db, "feedPosts"),
-      orderBy("createdAt", "desc"),
-      limit(50)
-    ));
+    const snap = await Promise.race([
+      getDocs(query(
+        collection(db, "feedPosts"),
+        orderBy("createdAt", "desc"),
+        limit(50)
+      )),
+      timeoutPromise
+    ]);
     snap.forEach(d => {
       const data = d.data();
       if (data.deleted) return;
@@ -450,7 +458,7 @@ async function loadHotFeed() {
             <span>• ${timeAgo(p.createdAt)}</span>
           </div>
           <div class="post-text hot-post-text">${renderPostMessage(p.message || '')}</div>
-          ${p.imageUrl ? `<img class="hot-post-thumb" src="${escapeHtml(p.imageUrl)}" loading="lazy" alt="post image">` : ""}
+          ${p.imageUrl ? `<img class="hot-post-thumb" src="${escapeHtml(p.imageUrl)}" loading="lazy" alt="Image attached to post in r/${escapeHtml(p.subName || '')}: ${escapeHtml((p.message || '').slice(0, 80))}">` : ""}
         </div>
       `;
       feed.appendChild(card);
@@ -465,9 +473,14 @@ async function loadHotFeed() {
     } catch (_) {}
 
   } catch (err) {
-    console.error("Hot posts error:", err);
-    feed.innerHTML = `<div class="empty-state">🔥 Hot feed is warming up — try again in a moment.</div>`;
+    const isTimeout = err && err.message === "timeout";
+    feed.innerHTML = `<div class="empty-state">
+      <div class="empty-state-text">${isTimeout ? "⏱️ Took too long to load" : "🔥 Hot feed couldn't load"}</div>
+      <div style="font-size:13px;color:var(--text3);margin:8px 0 12px">${isTimeout ? "Campus Wi-Fi may be slow. Try mobile data or retry." : "Check your connection and retry."}</div>
+      <button class="btn-primary" onclick="(window.__retryHotFeed||function(){})()">↻ Retry</button>
+    </div>`;
     hotFeedLoaded = false;
+    window.__retryHotFeed = () => { hotFeedLoaded = false; loadHotFeed(); };
   }
 }
 
@@ -532,13 +545,38 @@ function showAdminBadge() {
 }
 
 /* ── ADMIN ── */
-window.adminLogin = async function() {
-  const pass = prompt("Enter admin password:");
-  if (!pass) return;
+/* Admin login — modal-based (P1.2) */
+window.adminLogin = function() {
+  const modal = document.getElementById("adminLoginModal");
+  if (!modal) return;
+  modal.style.display = "flex";
+  const input = document.getElementById("adminPwInput");
+  if (input) {
+    input.value = "";
+    setTimeout(() => input.focus(), 30);
+    input.onkeydown = e => {
+      if (e.key === "Enter") { e.preventDefault(); window.submitAdminLogin(); }
+      if (e.key === "Escape") { e.preventDefault(); window.closeAdminLogin(); }
+    };
+  }
+};
+
+window.closeAdminLogin = function() {
+  const modal = document.getElementById("adminLoginModal");
+  if (modal) modal.style.display = "none";
+};
+
+window.submitAdminLogin = async function() {
+  const input = document.getElementById("adminPwInput");
+  const btn = document.getElementById("adminLoginSubmitBtn");
+  const pass = (input?.value || "").trim();
+  if (!pass) { showToast("Enter the admin password.", "error"); return; }
+  if (btn) { btn.disabled = true; btn.textContent = "Signing in…"; }
   try {
     const ok = await setAdminSession(pass);
     if (ok) {
       isAdmin = true;
+      window.closeAdminLogin();
       showToast("👑 Admin mode activated!");
       showAdminBadge();
       renderGrid(allSubs);
@@ -549,12 +587,13 @@ window.adminLogin = async function() {
   } catch (err) {
     if (err.message === "function_not_found") {
       showToast("CF function not deployed — see console.", "error");
-      console.error("Admin auth: /api/admin-auth returned 404. Make sure the functions/ directory is deployed to Cloudflare Pages.");
     } else if (err.message === "env_not_configured") {
       showToast("ADMIN_HASH not set in CF Pages env variables.", "error");
     } else {
       showToast("Login failed — check your connection.", "error");
     }
+  } finally {
+    if (btn) { btn.disabled = false; btn.textContent = "Sign in"; }
   }
 };
 
@@ -607,6 +646,8 @@ function renderGridInto(grid, subs) {
         <div class="community-card-footer">
           <span class="community-members">${(s.memberCount||0).toLocaleString()} members</span>
           <button class="join-btn ${isJoined ? "joined" : ""}"
+            title="${isJoined ? "Leave this community (stops following posts)" : "Follow this community — it'll show in your Joined tab and counts toward member numbers"}"
+            aria-label="${isJoined ? "Leave " + s.name : "Join " + s.name}"
             onclick="toggleJoin(event,'${s.id}',this)">${isJoined ? "Joined" : "Join"}</button>
         </div>
       </div>
@@ -886,6 +927,7 @@ window.createCommunity = async function() {
   const name = document.getElementById("subName").value.trim();
   const desc = document.getElementById("subDesc").value.trim();
   const pass = document.getElementById("modPassword").value.trim();
+  const coPass = (document.getElementById("coModPassword")?.value || "").trim();
   const r1 = document.getElementById("subRule1").value.trim();
   const r2 = document.getElementById("subRule2").value.trim();
   const r3 = document.getElementById("subRule3").value.trim();
@@ -942,9 +984,10 @@ window.createCommunity = async function() {
 
     createBtn.textContent = "Creating…";
     const hash = await hashPassword(pass);
+    const coHash = coPass ? await hashPassword(coPass) : null;
     const rules = [r1, r2, r3].filter(Boolean);
 
-    await addDoc(collection(db, "subreddits"), {
+    const docPayload = {
       name, slug, description: desc,
       icon: selectedIcon, color: selectedColor,
       modPasswordHash: hash,
@@ -952,15 +995,33 @@ window.createCommunity = async function() {
       rules: rules.length ? rules : ["Be respectful", "No spam"],
       createdAt: serverTimestamp(),
       isDefault: false
-    });
+    };
+    if (coHash) docPayload.coModPasswordHash = coHash;
+
+    await addDoc(collection(db, "subreddits"), docPayload);
 
     trackEvent("communities").catch(() => {});
     sessionStorage.removeItem(SUBS_CACHE_KEY);
     sessionStorage.removeItem(HOT_CACHE_KEY);
     closeCreateModal();
 
-    // Show mod password modal instead of alert
+    // Show mod password modal — auto-copy & offer download (P1.1)
     document.getElementById("savedPassword").textContent = pass;
+    const coRow = document.getElementById("savedCoPasswordRow");
+    if (coPass) {
+      document.getElementById("savedCoPassword").textContent = "co-mod: " + coPass;
+      if (coRow) coRow.style.display = "flex";
+    } else if (coRow) {
+      coRow.style.display = "none";
+    }
+    window.__pendingCommunityName = name;
+    window.__pendingCoPass = coPass;
+    // Auto-copy primary password to clipboard so even a panicked screenshot user is safe
+    try {
+      await navigator.clipboard.writeText(pass);
+      const btn = document.getElementById("copyPwBtn");
+      if (btn) btn.textContent = "✅ Copied";
+    } catch (_) { /* clipboard blocked — fall back to manual copy button */ }
     const modal = document.getElementById("passwordModal");
     modal.style.display = "flex";
     document.getElementById("passwordModalDoneBtn").onclick = () => {
@@ -981,6 +1042,41 @@ window.copyModPassword = function() {
     showToast("Password copied! 📋");
     document.getElementById("copyPwBtn").textContent = "✅ Copied";
   });
+};
+
+window.copyCoModPassword = function() {
+  const pass = (window.__pendingCoPass || "").trim();
+  if (!pass) return;
+  navigator.clipboard.writeText(pass).then(() => {
+    showToast("Co-mod password copied! 📋");
+    const btn = document.getElementById("copyCoPwBtn");
+    if (btn) btn.textContent = "✅ Co-mod copied";
+  });
+};
+
+window.downloadModPassword = function() {
+  const pass = document.getElementById("savedPassword").textContent;
+  const co = (window.__pendingCoPass || "").trim();
+  const name = window.__pendingCommunityName || "community";
+  const stamp = new Date().toISOString().slice(0, 19).replace("T", " ");
+  const lines = [
+    `IIT Mandi Campus — Moderator credentials`,
+    `Community: r/${name}`,
+    `Saved on : ${stamp}`,
+    ``,
+    `Mod password    : ${pass}`,
+  ];
+  if (co) lines.push(`Co-mod password : ${co}`);
+  lines.push("", "Keep this file safe — these passwords cannot be recovered.");
+  const blob = new Blob([lines.join("\r\n")], { type: "text/plain" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = `iitmandi-mod-${name}.txt`;
+  document.body.appendChild(a);
+  a.click();
+  setTimeout(() => { URL.revokeObjectURL(url); a.remove(); }, 200);
+  showToast("Backup downloaded ⬇️");
 };
 
 /* ── TRENDING KEYWORDS ── */
@@ -1058,6 +1154,126 @@ document.addEventListener("keydown", e => {
 });
 
 init();
+
+/* ── SUMMER BUS-SCHEDULE BADGE on Bus Tracker strip ───────────────────
+   Shows a subtle "🌞 Summer schedule" tag during the May 11 → Aug 2 window
+   so students don't need to open bus.html to learn the timings shifted. */
+(async function tagBusStripIfSummer() {
+  try {
+    const strip = document.getElementById("busStrip");
+    if (!strip) return;
+    const { isSummerSchedule } = await import("./bus-data.js");
+    if (!isSummerSchedule()) return;
+    const tag = document.createElement("span");
+    tag.className = "marketplace-strip-sub";
+    tag.style.cssText = "display:inline-block;margin-left:8px;background:var(--accent);color:#fff;padding:1px 8px;border-radius:999px;font-size:11px;font-weight:700";
+    tag.textContent = "🌞 Summer";
+    strip.querySelector("strong")?.after(tag);
+  } catch (_) {}
+})();
+
+/* ── EXAM COUNTDOWN PILL (Phase 3) ───────────────────────────────────
+   Pulls Exam / Deadline events from calendar-data.js and shows the
+   nearest one as a small pill at the top of the home page. */
+(async function loadExamCountdown() {
+  try {
+    const el = document.getElementById("examCountdownPill");
+    if (!el) return;
+    const mod = await import("./calendar-data.js");
+    const events = mod.ACADEMIC_EVENTS_2026 || [];
+    if (!Array.isArray(events) || !events.length) return;
+
+    // Use a YYYY-MM-DD comparison so an event happening *today* (whose
+    // timestamp is technically "midnight, already in the past" by the time
+    // a student opens the app) is still treated as today, not skipped.
+    const now = new Date();
+    const yyyy = now.getFullYear();
+    const mm = String(now.getMonth() + 1).padStart(2, "0");
+    const dd = String(now.getDate()).padStart(2, "0");
+    const todayStr = `${yyyy}-${mm}-${dd}`;
+    const todayMidnight = new Date(`${todayStr}T00:00:00`).getTime();
+
+    const interesting = events
+      .filter(e => e.start && e.start >= todayStr && /exam|deadline/i.test(e.type || ""))
+      .sort((a, b) => a.start.localeCompare(b.start));
+    if (!interesting.length) return;
+    const next = interesting[0];
+    const eventMidnight = new Date(`${next.start}T00:00:00`).getTime();
+    const days = Math.round((eventMidnight - todayMidnight) / 86400000);
+    const label = days === 0 ? "today" : days === 1 ? "tomorrow" : `in ${days} days`;
+    el.textContent = `⏳ ${next.title || next.type || "Exam/Deadline"} — ${label}`;
+    el.style.display = "inline-flex";
+    el.onclick = () => { window.location.href = "calendar.html"; };
+    el.style.cursor = "pointer";
+  } catch (_) { /* calendar-data not loadable — skip silently */ }
+})();
+
+/* ── MESS OF THE HOUR (Phase 3, slimmed) ──────────────────────────────
+   Only ONE meal at a time, chosen by current hour:
+     06:00 – 09:59 → breakfast (today)
+     10:00 – 13:59 → lunch (today)
+     18:00 – 23:59 → dinner (today)
+     00:00 – 05:59 → dinner (last night's menu)
+     14:00 – 17:59 → no card (between meals)
+   Reads `settings/messMenu` for admin overrides; otherwise uses the
+   static weekly rotation in mess-menu-data.js. */
+(async function loadMessMenu() {
+  const card = document.getElementById("messMenuCard");
+  if (!card) return;
+  const hour = new Date().getHours();
+
+  let mealKey, mealLabel, mealEmoji;
+  if (hour >= 6 && hour < 10)               { mealKey = "breakfast"; mealLabel = "Breakfast today";       mealEmoji = "🥐"; }
+  else if (hour >= 10 && hour < 14)         { mealKey = "lunch";     mealLabel = "Lunch today";           mealEmoji = "🍛"; }
+  else if (hour >= 18)                      { mealKey = "dinner";    mealLabel = "Tonight's dinner";      mealEmoji = "🍽️"; }
+  else if (hour < 6)                        { mealKey = "dinner";    mealLabel = "Last night's dinner";   mealEmoji = "🍽️"; }
+  else { return; } // 14:00 – 17:59 → between meals, hide card
+
+  try {
+    const days = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"];
+    // Pre-dawn slot (00:00–05:59) shows last night's dinner → use yesterday's menu key
+    const isMorningDinner = mealKey === "dinner" && hour < 6;
+    const refDate = new Date();
+    if (isMorningDinner) refDate.setDate(refDate.getDate() - 1);
+    const menuKey = days[refDate.getDay()];
+    let meal = "";
+
+    // 1. Admin override (Firestore)
+    try {
+      const { doc: docRef, getDoc } = await import("https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js");
+      const snap = await getDoc(docRef(db, "settings", "messMenu"));
+      if (snap.exists()) meal = ((snap.data()[menuKey] || {})[mealKey] || "").trim();
+    } catch (_) { /* fall through to static */ }
+
+    // 2. Static fallback
+    if (!meal) {
+      const mod = await import("./mess-menu-data.js");
+      meal = ((mod.DEFAULT_MESS_MENU?.[menuKey] || {})[mealKey] || "").trim();
+    }
+    if (!meal) return;
+
+    card.innerHTML = `
+      <span class="mess-menu-icon" aria-hidden="true">${mealEmoji}</span>
+      <div>
+        <div class="mess-menu-label">${mealLabel}</div>
+        <div class="mess-menu-body">${escapeHtml(meal)}</div>
+      </div>`;
+    card.style.display = "flex";
+  } catch (_) { /* leave hidden */ }
+})();
+
+/* ── MOBILE SIDEBAR AUTO-CLOSE (P1.15) ──────────────────────────────── */
+document.addEventListener("click", e => {
+  const link = e.target.closest(".sidebar-col a, .sidebar-col button");
+  if (!link) return;
+  // Only when the sidebar is in drawer mode (mobile / explicit open class)
+  const sidebar = document.querySelector(".sidebar-col");
+  if (!sidebar) return;
+  if (sidebar.classList.contains("open") || window.innerWidth < 900) {
+    sidebar.classList.remove("open");
+    document.body.classList.remove("sidebar-open");
+  }
+});
 
 /* ── Pull-to-refresh (mobile touch) ── */
 (function initPTR() {

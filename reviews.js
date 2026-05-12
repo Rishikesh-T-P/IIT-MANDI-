@@ -158,9 +158,22 @@ function renderReview(r) {
         👍 Helpful${helpful.length ? ` (${helpful.length})` : ""}
       </button>
       ${isAdmin ? `<button class="review-helpful" style="color:var(--danger)" onclick="adminDeleteReview('${r.id}')">🗑 Delete</button>` : ""}
+      ${r.authorId === deviceId ? `<button class="review-helpful" style="color:var(--danger)" onclick="deleteOwnReview('${r.id}')" aria-label="Delete your review">🗑 Remove mine</button>` : ""}
     </div>
   </div>`;
 }
+
+window.deleteOwnReview = async function(reviewId) {
+  if (!confirm("Delete your review? This cannot be undone.")) return;
+  try {
+    const fb = await import("https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js");
+    await fb.updateDoc(fb.doc(db, "reviews", reviewId), { status: "deleted" });
+    showToast("Review removed.");
+    setTimeout(() => location.reload(), 400);
+  } catch {
+    showToast("Could not delete. Try again.", "error");
+  }
+};
 
 /* ── HELPERS ── */
 function getDept(code) {

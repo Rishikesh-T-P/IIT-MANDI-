@@ -355,20 +355,77 @@ window.toggleJoinSub = function() {
   sessionStorage.removeItem("iitmandi_subs_v1");
 };
 
-/* ── MOD LOGIN ── */
-window.loginMod = async function() {
-  const pass = prompt(`Enter mod password for r/${subredditData.name}:`);
-  if (!pass) return;
-  const hash = await hashPassword(pass);
-  if (hash === subredditData.modPasswordHash) {
-    isMod = true;
-    await setModSession(subSlug, subredditData.modPasswordHash);
-    showToast("👑 Mod access granted!");
-    renderModPanel();
-    render();
-  } else {
-    showToast("Wrong password.", "error");
+/* ── MOD LOGIN (P1.2 — modal instead of prompt, supports co-mod password) ── */
+function showModLoginModal(name) {
+  let overlay = document.getElementById("modLoginModal");
+  if (!overlay) {
+    overlay = document.createElement("div");
+    overlay.id = "modLoginModal";
+    overlay.className = "modal-overlay";
+    overlay.setAttribute("role", "dialog");
+    overlay.setAttribute("aria-modal", "true");
+    overlay.innerHTML = `
+      <div class="modal" style="max-width:400px" onclick="event.stopPropagation()">
+        <div class="modal-header">
+          <h2 id="modLoginTitle">🛡️ Moderator Login</h2>
+          <button type="button" class="modal-close" aria-label="Close dialog" id="modLoginClose">✕</button>
+        </div>
+        <div class="modal-body" style="gap:10px">
+          <label for="modLoginPwInput">Mod or co-mod password for <strong id="modLoginSubName"></strong></label>
+          <input id="modLoginPwInput" type="password" class="form-input" autocomplete="current-password" placeholder="Enter password" />
+          <p style="font-size:12px;color:var(--text3)">Lost it? Mod passwords can't be recovered. Try the co-mod password if your community has one.</p>
+        </div>
+        <div class="modal-footer">
+          <button class="btn-ghost" id="modLoginCancel">Cancel</button>
+          <button class="btn-primary" id="modLoginSubmit">Sign in</button>
+        </div>
+      </div>`;
+    document.body.appendChild(overlay);
+    overlay.addEventListener("click", e => { if (e.target === overlay) overlay.style.display = "none"; });
   }
+  overlay.style.display = "flex";
+  document.getElementById("modLoginSubName").textContent = "r/" + name;
+  const input = document.getElementById("modLoginPwInput");
+  input.value = "";
+  setTimeout(() => input.focus(), 30);
+
+  const close = () => { overlay.style.display = "none"; };
+  document.getElementById("modLoginClose").onclick = close;
+  document.getElementById("modLoginCancel").onclick = close;
+
+  const submit = async () => {
+    const pass = input.value.trim();
+    if (!pass) { showToast("Enter the password.", "error"); return; }
+    const btn = document.getElementById("modLoginSubmit");
+    btn.disabled = true; btn.textContent = "Checking…";
+    try {
+      const hash = await hashPassword(pass);
+      const matchesMain = hash === subredditData.modPasswordHash;
+      const matchesCoMod = subredditData.coModPasswordHash && hash === subredditData.coModPasswordHash;
+      if (matchesMain || matchesCoMod) {
+        isMod = true;
+        // Persist the matched hash so the mod session sticks
+        await setModSession(subSlug, matchesMain ? subredditData.modPasswordHash : subredditData.coModPasswordHash);
+        close();
+        showToast(matchesCoMod ? "👑 Co-mod access granted!" : "👑 Mod access granted!");
+        renderModPanel();
+        render();
+      } else {
+        showToast("Wrong password.", "error");
+      }
+    } finally {
+      btn.disabled = false; btn.textContent = "Sign in";
+    }
+  };
+  document.getElementById("modLoginSubmit").onclick = submit;
+  input.onkeydown = e => {
+    if (e.key === "Enter") { e.preventDefault(); submit(); }
+    if (e.key === "Escape") { e.preventDefault(); close(); }
+  };
+}
+
+window.loginMod = function() {
+  showModLoginModal(subredditData.name);
 };
 
 window.editDescription = async function() {
@@ -1015,9 +1072,9 @@ window.toggleBookmark = function(postId, btn) {
     const sIdx = savedPosts.findIndex(s => s.postId === postId);
     if (sIdx !== -1) savedPosts.splice(sIdx, 1);
     localStorage.setItem("savedPosts", JSON.stringify(savedPosts));
-    btn.textContent = "🔖 Save";
+    btn.textContent = "🔖 Bookmark";
     btn.classList.remove("bookmarked");
-    showToast("Removed from saved.");
+    showToast("Removed bookmark.");
   }
   localStorage.setItem("bookmarks", JSON.stringify(bookmarks));
 };
@@ -1616,7 +1673,7 @@ function render() {
             💬 <span id="replyCount-${p.id}">${commentCounts.get(p.id) ?? (p.commentCount || 0)}</span> Comments
           </span>
           ${!isRemoved ? `<span class="action-btn" onclick="sharePost('${p.id}'); event.stopPropagation()">🔗 Share</span>` : ""}
-          ${!isRemoved ? `<span class="action-btn${(JSON.parse(localStorage.getItem('bookmarks')||'[]').includes(p.id))?' bookmarked':''}" onclick="toggleBookmark('${p.id}', this); event.stopPropagation()">${(JSON.parse(localStorage.getItem('bookmarks')||'[]').includes(p.id))?'🔖 Saved':'🔖 Save'}</span>` : ""}
+          ${!isRemoved ? `<span class="action-btn${(JSON.parse(localStorage.getItem('bookmarks')||'[]').includes(p.id))?' bookmarked':''}" title="Save this post to your bookmarks" onclick="toggleBookmark('${p.id}', this); event.stopPropagation()">${(JSON.parse(localStorage.getItem('bookmarks')||'[]').includes(p.id))?'🔖 Bookmarked':'🔖 Bookmark'}</span>` : ""}
           ${!isRemoved && p.authorId !== deviceId ? `<span class="action-btn js-report-btn" data-post-id="${escapeHtml(p.id)}" data-sub-id="${escapeHtml(subredditId)}" data-sub-slug="${escapeHtml(subSlug)}" data-msg="${escapeHtml((p.message||'').slice(0,150))}" data-from="${escapeHtml(p.from||'')}">🚩 Report</span>` : ""}
           ${!isRemoved && p.authorId === deviceId && p.createdAt && (Date.now()/1000 - p.createdAt.seconds) < 300 ? `<span class="action-btn" onclick="editPost('${p.id}'); event.stopPropagation()">✏️ Edit</span>` : ""}
           ${!isRemoved && p.authorId === deviceId ? `<span class="action-btn delete" onclick="selfDeletePost('${p.id}'); event.stopPropagation()">🗑 Delete</span>` : ""}

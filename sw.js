@@ -1,4 +1,4 @@
-const CACHE = "iitmandi-v62";
+const CACHE = "iitmandi-v73";
 const PRECACHE = [
   "/index.html",
   "/r.html",
@@ -40,7 +40,15 @@ const PRECACHE = [
   "/feed-posts.js",
   "/dm.js",
   "/upload.js",
-  "/picker.js"
+  "/picker.js",
+  "/mess-menu-data.js",
+  "/study/grades.html",
+  "/study/grades.js",
+  "/study/timetable.html",
+  "/study/timetable.js",
+  "/study/papers.html",
+  "/study/papers.js",
+  "/study/study.css"
 ];
 
 self.addEventListener("install", e => {

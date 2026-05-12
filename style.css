@@ -1852,10 +1852,27 @@ a.nav-nickname-chip { text-decoration: none; }
   .btn-ghost { padding: 6px 10px; font-size: 12px; }
   .btn-primary { padding: 7px 14px; font-size: 13px; }
 
-  .profile-hero-inner { gap: 14px; }
-  .profile-avatar { width: 60px; height: 60px; font-size: 30px; }
+  /* Mobile profile: stack avatar above info, center everything,
+     and prevent any child (font-size row, accent picker) from
+     pushing the layout horizontally off-screen. */
+  .profile-page { overflow-x: hidden; }
+  .profile-hero { padding: 22px 14px 18px; }
+  .profile-hero-inner {
+    flex-direction: column;
+    gap: 12px;
+    text-align: center;
+    align-items: center;
+  }
+  .profile-avatar { width: 64px; height: 64px; font-size: 32px; }
+  .profile-info { width: 100%; min-width: 0; }
   .profile-name { font-size: 18px; }
-  .profile-stats-row { gap: 16px; }
+  .profile-name-row { justify-content: center; }
+  .profile-stats-row { gap: 14px; justify-content: center; margin-bottom: 10px; }
+  .profile-badges, .profile-actions-row { justify-content: center; }
+  .accent-picker-wrap { margin-top: 12px; padding-top: 10px; }
+  .accent-picker { justify-content: center; row-gap: 4px; }
+  .font-size-row { gap: 4px; }
+  .font-size-row button { min-width: 38px; min-height: 36px; }
 
   .msg-bubble-wrap { max-width: 88%; }
 
@@ -2465,3 +2482,278 @@ a.nav-nickname-chip { text-decoration: none; }
 .home-tabs.search-active .home-tab { opacity: .5; }
 .search-highlight { background: var(--accent-bg); border-radius: 2px; padding: 0 1px; }
 
+
+/* ==========================================================================
+   STUDENT-AUDIT ADDITIONS (Phase 1 + 2 + 3)
+   Added in the student-first overhaul. Single appended block keeps the
+   change-set easy to review. Only add to existing rules; never reuse a
+   class name without checking above.
+   ========================================================================== */
+
+/* ── A11y utilities ────────────────────────────────────────────────────── */
+.sr-only {
+  position: absolute !important;
+  width: 1px; height: 1px;
+  padding: 0; margin: -1px;
+  overflow: hidden; clip: rect(0, 0, 0, 0);
+  white-space: nowrap; border: 0;
+}
+.skip-link {
+  position: absolute; left: -9999px; top: 0;
+  background: var(--accent); color: #fff;
+  padding: 10px 16px; z-index: 100000;
+  border-radius: 0 0 8px 0; font-weight: 700;
+  text-decoration: none;
+}
+.skip-link:focus { left: 0; outline: 3px solid #fff; }
+
+/* Stronger keyboard focus ring across all interactives — many existing
+   buttons rely on default browser ring; make it consistent. */
+:where(a, button, input, textarea, select, [tabindex]):focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+/* ── Bigger touch targets on phone (P1.10) ───────────────────────────── */
+@media (max-width: 700px) {
+  .vote-btn, .emoji-pick, .home-tab, .nav-theme-btn,
+  .nav-msg-btn, .nav-notif-btn, .modal-close, .pwa-close,
+  .join-btn, .admin-delete-btn {
+    min-width: 44px;
+    min-height: 44px;
+  }
+}
+
+/* ── Font-size control (A2.8) ───────────────────────────────────────── */
+html[data-font="sm"] { font-size: 14px; }
+html[data-font="md"] { font-size: 16px; }
+html[data-font="lg"] { font-size: 18px; }
+.font-size-row { display: inline-flex; gap: 4px; align-items: center; }
+.font-size-row button {
+  min-width: 36px; min-height: 36px;
+  background: var(--card); color: var(--text);
+  border: 1px solid var(--border); border-radius: 8px;
+  cursor: pointer; font-weight: 700;
+}
+.font-size-row button.active {
+  background: var(--accent); color: #fff; border-color: var(--accent);
+}
+
+/* ── Streak help affordance (P1.8) ──────────────────────────────────── */
+.streak-help {
+  margin-left: 4px;
+  font-size: 11px;
+  opacity: .7;
+  vertical-align: super;
+}
+
+/* ── Exam countdown pill (Phase 3) ──────────────────────────────────── */
+.exam-countdown-pill {
+  display: inline-flex; align-items: center; gap: 6px;
+  margin: 14px auto 0;
+  background: transparent;
+  color: var(--text2);
+  padding: 5px 12px;
+  border-radius: 999px;
+  font-size: 12px; font-weight: 600;
+  border: 1px solid var(--border);
+  position: relative; left: 50%; transform: translateX(-50%);
+  max-width: calc(100% - 32px);
+  text-align: center;
+  letter-spacing: 0.01em;
+  transition: color .15s, border-color .15s;
+}
+.exam-countdown-pill:hover { color: var(--accent); border-color: var(--accent); }
+
+/* ── Mess menu card (Phase 3) ───────────────────────────────────────── */
+.mess-menu-card {
+  display: flex; gap: 16px; align-items: center;
+  margin: 14px 16px;
+  padding: 14px 18px;
+  background: var(--card); border: 1px solid var(--border);
+  border-radius: 14px;
+  transition: border-color .15s, background .15s;
+}
+.mess-menu-card:hover { border-color: var(--text3); }
+.mess-menu-icon {
+  font-size: 28px; line-height: 1;
+  width: 44px; height: 44px;
+  display: flex; align-items: center; justify-content: center;
+  background: var(--hover);
+  border-radius: 12px;
+  flex-shrink: 0;
+}
+.mess-menu-label {
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: .12em;
+  color: var(--text3);
+  font-weight: 700;
+  margin-bottom: 2px;
+}
+.mess-menu-body {
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--text);
+  line-height: 1.45;
+}
+
+/* ── Marketplace multi-photo (up to 3) ──────────────────────────────── */
+.market-img-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+  margin-bottom: 8px;
+}
+.market-img-cell {
+  position: relative;
+  aspect-ratio: 1 / 1;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  overflow: hidden;
+  background: var(--hover);
+}
+.market-img-cell img {
+  width: 100%; height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.market-img-cover {
+  position: absolute; left: 6px; bottom: 6px;
+  background: rgba(0, 0, 0, 0.65);
+  color: #fff;
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  padding: 2px 6px;
+  border-radius: 4px;
+}
+.market-img-remove {
+  position: absolute; top: 4px; right: 4px;
+  width: 22px; height: 22px;
+  background: rgba(0, 0, 0, 0.7);
+  color: #fff;
+  border: 0;
+  border-radius: 50%;
+  cursor: pointer;
+  font-size: 14px;
+  line-height: 1;
+  display: flex; align-items: center; justify-content: center;
+}
+.item-photo-wrap { position: relative; }
+.item-photo-count {
+  position: absolute; right: 8px; bottom: 8px;
+  background: rgba(0, 0, 0, 0.65);
+  color: #fff;
+  font-size: 11px;
+  font-weight: 700;
+  padding: 2px 8px;
+  border-radius: 999px;
+  pointer-events: none;
+}
+
+/* ── Marketplace SOLD overlay (P1.14) ───────────────────────────────── */
+.market-card.sold { opacity: .55; filter: grayscale(.4); }
+.market-card.sold::after {
+  content: "SOLD";
+  position: absolute; top: 12px; right: 12px;
+  background: #b00020; color: #fff;
+  font-weight: 800; padding: 4px 10px;
+  border-radius: 6px; font-size: 12px; letter-spacing: 1px;
+  pointer-events: none;
+}
+.market-card { position: relative; }
+
+/* ── Owner action row (edit/delete on own items, P1.3) ──────────────── */
+.owner-actions {
+  display: flex; gap: 6px; margin-top: 8px;
+  font-size: 12px;
+}
+.owner-actions button {
+  background: transparent; color: var(--text3);
+  border: 1px solid var(--border); border-radius: 6px;
+  padding: 4px 10px; cursor: pointer;
+  min-height: 32px;
+}
+.owner-actions button:hover { background: var(--hover); color: var(--text); }
+.owner-actions .danger:hover { background: #b00020; color: #fff; border-color: #b00020; }
+
+/* ── Inbox unread filter (P1.12) ────────────────────────────────────── */
+.inbox-filter-row { display: flex; gap: 6px; padding: 8px 16px; }
+.inbox-filter-chip {
+  background: var(--card); color: var(--text2);
+  border: 1px solid var(--border); border-radius: 999px;
+  padding: 6px 12px; font-size: 13px; cursor: pointer;
+}
+.inbox-filter-chip.active {
+  background: var(--accent); color: #fff; border-color: var(--accent);
+}
+.dm-row.unread .dm-row-name::before {
+  content: "•";
+  color: var(--accent);
+  font-size: 18px; line-height: 0;
+  margin-right: 4px;
+}
+
+/* ── Higher contrast accent for text on dark (A2.4) ─────────────────── */
+html[data-theme="dark"], html[data-theme="oled"] {
+  --accent-on-dark: #f59572;
+}
+html[data-theme="dark"] .post-author,
+html[data-theme="dark"] .trending-link,
+html[data-theme="oled"] .post-author,
+html[data-theme="oled"] .trending-link {
+  color: var(--accent-on-dark, var(--accent));
+}
+
+/* ── Hostel canteen status card ─────────────────────────────────────── */
+.canteen-status {
+  margin: 16px;
+  padding: 18px;
+  background: var(--card); border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+.canteen-status .open-badge {
+  display: inline-block; padding: 4px 10px;
+  border-radius: 999px; font-weight: 700; font-size: 12px;
+}
+.canteen-status .open-badge.open { background: #1a7f37; color: #fff; }
+.canteen-status .open-badge.closed { background: #6e6e6e; color: #fff; }
+.canteen-status .open-badge.busy { background: #b84800; color: #fff; }
+
+/* ── Timetable grid ─────────────────────────────────────────────────── */
+.timetable-grid {
+  display: grid;
+  grid-template-columns: 64px repeat(6, 1fr);
+  gap: 2px; margin: 12px;
+  font-size: 12px;
+}
+.timetable-grid .tt-cell {
+  background: var(--card); border: 1px solid var(--border);
+  padding: 6px; min-height: 48px; border-radius: 4px;
+  display: flex; flex-direction: column; gap: 2px;
+}
+.timetable-grid .tt-head { background: transparent; border-color: transparent; font-weight: 700; color: var(--text3); }
+.timetable-grid .tt-time { background: transparent; border-color: transparent; color: var(--text3); justify-content: center; align-items: center; }
+.timetable-grid .tt-class { background: var(--accent-bg, rgba(212,112,74,.15)); border-color: var(--accent); cursor: pointer; }
+.timetable-grid .tt-conflict { background: rgba(176, 0, 32, .15); border-color: #b00020; }
+
+/* ── Quiet-hours / sleep poll ──────────────────────────────────────── */
+.qh-bar-row { display: flex; align-items: center; gap: 8px; margin: 4px 0; font-size: 13px; }
+.qh-bar { flex: 1; height: 8px; background: var(--border); border-radius: 999px; overflow: hidden; }
+.qh-bar > span { display: block; height: 100%; background: var(--accent); }
+
+/* ── Past papers / assignments simple cards ─────────────────────────── */
+.simple-card {
+  margin: 8px 16px; padding: 14px 16px;
+  background: var(--card); border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+.simple-card h3 { margin: 0 0 6px; font-size: 16px; }
+.simple-card .meta { font-size: 12px; color: var(--text3); }
+
+/* NOTE: an earlier blanket prefers-reduced-motion damp was removed —
+   on phones with battery-saver / low-power mode the OS auto-enables
+   "reduce", and the global rule killed every animation. */

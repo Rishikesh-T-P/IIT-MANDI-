@@ -63,6 +63,18 @@
         <div class="profile-badges" id="profileBadges"></div>
         <div class="profile-actions-row" id="profileActions"></div>
 
+        <!-- Font-size control (A2.8) -->
+        <div class="accent-picker-wrap">
+          <div class="accent-picker">
+            <span class="accent-picker-label">Text size:</span>
+            <span class="font-size-row" role="group" aria-label="Text size">
+              <button type="button" data-font="sm" aria-label="Small text">A−</button>
+              <button type="button" data-font="md" aria-label="Default text size">A</button>
+              <button type="button" data-font="lg" aria-label="Large text">A+</button>
+            </span>
+          </div>
+        </div>
+
         <!-- Accent Color Picker -->
         <div class="accent-picker-wrap">
           <div class="accent-picker" id="accentPicker">
@@ -109,13 +121,14 @@
 <div class="modal-overlay" id="nicknameModal" style="display:none" onclick="closeNicknameModal()">
   <div class="modal" style="max-width:400px" onclick="event.stopPropagation()">
     <div class="modal-header">
-      <h2>✏️ Edit Your Nickname</h2>
-      <span class="modal-close" onclick="closeNicknameModal()">✕</span>
+      <h2 id="nicknameModalTitle">✏️ Edit Your Nickname</h2>
+      <button type="button" class="modal-close" onclick="closeNicknameModal()" aria-label="Close dialog">✕</button>
     </div>
     <div class="modal-body" style="gap:12px">
-      <p style="font-size:13px;color:var(--text3)">Your nickname is anonymous and shared across all communities.</p>
+      <p style="font-size:13px;color:var(--text3)"><strong>Heads up:</strong> your nickname appears the same everywhere on Campus — every community, every DM, every comment. It is not per-community.</p>
+      <label for="nicknameModalInput" class="sr-only">Your nickname</label>
       <input id="nicknameModalInput" class="form-input" maxlength="30" placeholder="Enter nickname…">
-      <button class="btn-ghost full-width" onclick="randomizeNickname()">🎲 Random Nickname</button>
+      <button class="btn-ghost full-width" onclick="randomizeNickname()" aria-label="Generate a random nickname">🎲 Random Nickname</button>
     </div>
     <div class="modal-footer">
       <button class="btn-ghost" onclick="closeNicknameModal()">Cancel</button>
@@ -130,6 +143,28 @@
   if ("serviceWorker" in navigator) {
     navigator.serviceWorker.register("/sw.js").catch(() => {});
   }
+  // Font-size control (A2.8) — persists across the whole site
+  (function () {
+    const KEY = "iitmandi_font_size";
+    function apply(size) {
+      document.documentElement.dataset.font = size;
+      document.querySelectorAll(".font-size-row button[data-font]").forEach(b => {
+        b.classList.toggle("active", b.dataset.font === size);
+      });
+    }
+    apply(localStorage.getItem(KEY) || "md");
+    document.addEventListener("click", e => {
+      const btn = e.target.closest(".font-size-row button[data-font]");
+      if (!btn) return;
+      const size = btn.dataset.font;
+      localStorage.setItem(KEY, size);
+      apply(size);
+    });
+  })();
+</script>
+<script>
+  // Apply persisted font-size site-wide on every page load (small inline script
+  // we can copy to other shells later — runs even without profile.js)
 </script>
 <script type="module" src="profile.js"></script>
 <script src="app-config.js"></script>

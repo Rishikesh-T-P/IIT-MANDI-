@@ -1,9 +1,10 @@
-const CACHE = "iitmandi-v73";
+const CACHE = "iitmandi-v83";
 const PRECACHE = [
   "/index.html",
   "/r.html",
   "/profile.html",
   "/chat.html",
+  "/cab.html",
   "/marketplace.html",
   "/matrimony.html",
   "/admin.html",
@@ -17,9 +18,11 @@ const PRECACHE = [
   "/style.css",
   "/calendar.css",
   "/filter.js",
+  "/ask-campus.js",
   "/home.js",
   "/subreddit.js",
   "/chat.js",
+  "/cab.js",
   "/profile.js",
   "/marketplace.js",
   "/matrimony.js",
@@ -71,6 +74,8 @@ self.addEventListener("fetch", e => {
   const url = new URL(e.request.url);
   if (e.request.method !== "GET") return;
   if (url.hostname !== self.location.hostname) return;
+  // Never cache /api/* — SSE breaks and presence count must stay fresh.
+  if (url.pathname.startsWith("/api/")) return;
 
   // Network-first: always try to get fresh files, fall back to cache only if offline
   e.respondWith(

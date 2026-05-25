@@ -1,0 +1,285 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Cab Pool - IIT Mandi Campus</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&display=swap">
+  <link rel="stylesheet" href="style.css">
+  <link rel="manifest" href="manifest.json">
+  <meta name="theme-color" content="#111318">
+<script>
+  (function(){var s=localStorage.getItem('theme')||'auto',t=s;if(s==='auto'){var h=new Date().getHours();t=(h>=22||h<6)?'dark':'light'}else if(s==='oled'){t='oled'}document.documentElement.setAttribute('data-theme',t);var ac=localStorage.getItem('iitmandi_accent');if(ac){var ds=document.documentElement.style;ds.setProperty('--accent',ac);var a2=localStorage.getItem('iitmandi_accent2');if(a2)ds.setProperty('--accent2',a2);var ab=localStorage.getItem('iitmandi_accent_bg');if(ab)ds.setProperty('--accent-bg',ab)};document.addEventListener('DOMContentLoaded',function(){var b=document.getElementById('themeToggle');if(b)b.textContent=s==='auto'?'↻':s==='oled'?'●':t==='light'?'☾':'☀'})})();
+</script>
+  <style>
+    .cab-page { max-width: 1120px; margin: 0 auto; padding: 16px 12px 84px; }
+    .cab-hero { position: relative; overflow: hidden; border: 1px solid var(--border); border-radius: var(--radius-lg); background: linear-gradient(135deg, var(--surface2), var(--surface3)); padding: 20px; display: grid; grid-template-columns: 1fr auto; gap: 18px; margin-bottom: 14px; }
+    .cab-hero:before { content: ""; position: absolute; inset: 0; background: radial-gradient(circle at 12% 18%, color-mix(in srgb, var(--accent) 24%, transparent), transparent 34%); pointer-events: none; }
+    .cab-hero-main, .cab-hero-actions { position: relative; z-index: 1; }
+    .cab-kicker { color: var(--accent); font-size: 12px; font-weight: 900; text-transform: uppercase; letter-spacing: .08em; margin-bottom: 8px; }
+    .cab-hero h1 { color: var(--text); font-size: 30px; line-height: 1.05; margin: 0 0 8px; letter-spacing: 0; }
+    .cab-hero p { color: var(--text2); margin: 0; font-size: 14px; line-height: 1.5; max-width: 620px; }
+    .cab-hero-actions { display: flex; flex-direction: column; gap: 8px; align-items: flex-end; justify-content: center; }
+    .cab-live { border: 1px solid var(--border); border-radius: 999px; color: var(--text2); padding: 8px 12px; font-size: 12px; font-weight: 800; background: color-mix(in srgb, var(--surface2) 82%, transparent); }
+    .cab-controls { display: flex; gap: 10px; align-items: center; margin-bottom: 14px; }
+    .cab-search { flex: 1; min-width: 0; border: 1px solid var(--border); background: var(--surface2); color: var(--text); border-radius: 10px; padding: 12px 14px; font: inherit; }
+    .cab-tabs { display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; margin-bottom: 14px; }
+    .cab-tabs::-webkit-scrollbar { display: none; }
+    .cab-tab { border: 1px solid var(--border); background: var(--surface2); color: var(--text2); border-radius: 999px; padding: 9px 12px; font-size: 12px; font-weight: 900; white-space: nowrap; cursor: pointer; }
+    .cab-tab.active { border-color: var(--accent); background: var(--accent-bg); color: var(--accent); }
+    .cab-soon { display: none; border: 1px solid color-mix(in srgb, var(--accent) 40%, var(--border)); border-radius: var(--radius); background: var(--accent-bg); padding: 12px; margin-bottom: 14px; color: var(--text); }
+    .cab-soon strong { display: block; font-size: 14px; margin-bottom: 6px; }
+    .cab-soon-list { display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; }
+    .cab-soon-pill { border: 1px solid var(--border); border-radius: 999px; background: var(--surface2); color: var(--text); padding: 8px 11px; font-size: 12px; font-weight: 800; white-space: nowrap; }
+    .cab-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(285px, 1fr)); gap: 12px; }
+    .cab-card { position: relative; overflow: hidden; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface2); padding: 14px; cursor: pointer; animation: cab-rise .28s ease both; transition: transform .16s ease, border-color .16s ease, box-shadow .16s ease; }
+    .cab-card:hover { transform: translateY(-2px); border-color: color-mix(in srgb, var(--accent) 45%, var(--border)); box-shadow: 0 14px 30px color-mix(in srgb, var(--accent) 12%, transparent); }
+    .cab-card.leaving-soon:before { content: ""; position: absolute; inset: 0 0 auto; height: 3px; background: linear-gradient(90deg, transparent, var(--accent), transparent); animation: cab-shimmer 1.6s linear infinite; }
+    .cab-route { display: grid; grid-template-columns: 1fr auto 1fr; gap: 8px; align-items: center; margin-bottom: 12px; }
+    .cab-place { min-width: 0; }
+    .cab-place small { display: block; color: var(--text3); font-size: 10px; font-weight: 800; text-transform: uppercase; margin-bottom: 3px; }
+    .cab-place strong { display: block; color: var(--text); font-size: 15px; line-height: 1.25; overflow-wrap: anywhere; }
+    .cab-line { color: var(--accent); font-weight: 900; }
+    .cab-meta, .cab-badges { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
+    .cab-chip { border: 1px solid var(--border); border-radius: 999px; color: var(--text2); padding: 4px 8px; font-size: 11px; font-weight: 800; }
+    .cab-chip.hot { border-color: var(--accent); background: var(--accent-bg); color: var(--accent); }
+    .cab-progress { height: 7px; border-radius: 999px; background: var(--surface3); overflow: hidden; margin: 8px 0 10px; }
+    .cab-progress span { display: block; height: 100%; background: linear-gradient(90deg, var(--accent), color-mix(in srgb, var(--accent2, var(--accent)) 72%, #fff)); border-radius: inherit; }
+    .cab-card-footer { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+    .cab-seat { color: var(--text2); font-size: 12px; font-weight: 800; }
+    .cab-action { border: 1px solid var(--accent); background: var(--accent); color: #fff; border-radius: 999px; padding: 8px 12px; font-size: 12px; font-weight: 900; }
+    .cab-action.joined { background: var(--surface3); color: var(--accent); }
+    .cab-empty { border: 1px dashed var(--border); border-radius: var(--radius); color: var(--text2); padding: 34px 14px; text-align: center; font-size: 14px; grid-column: 1/-1; }
+    .cab-detail { display: none; }
+    .cab-detail.active { display: block; }
+    .cab-detail-card, .cab-panel { border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface2); padding: 15px; margin-bottom: 12px; }
+    .cab-detail-route { font-size: 22px; font-weight: 900; color: var(--text); line-height: 1.25; margin-bottom: 8px; overflow-wrap: anywhere; }
+    .cab-detail-sub { color: var(--text2); font-size: 13px; line-height: 1.45; }
+    .cab-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px; }
+    .cab-panel-title { color: var(--text); font-size: 14px; font-weight: 900; margin-bottom: 10px; }
+    .cab-info-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 8px; }
+    .cab-info { border: 1px solid var(--border); border-radius: 10px; padding: 10px; }
+    .cab-info span { color: var(--text3); display: block; font-size: 11px; font-weight: 800; margin-bottom: 4px; }
+    .cab-info strong, .cab-info a { color: var(--text); font-size: 13px; overflow-wrap: anywhere; }
+    .cab-info a { color: var(--accent); font-weight: 900; text-decoration: none; }
+    .cab-participant { display: flex; align-items: center; gap: 8px; padding: 7px 0; border-bottom: 1px solid var(--border); }
+    .cab-participant:last-child { border-bottom: 0; }
+    .cab-participant strong { color: var(--text); flex: 1; font-size: 13px; }
+    .cab-participant button { border: 1px solid var(--border); border-radius: 999px; background: var(--surface); color: var(--text); padding: 4px 9px; font-size: 11px; font-weight: 800; }
+    .cab-chat { display: flex; flex-direction: column; }
+    .cab-messages { min-height: 220px; max-height: 420px; overflow-y: auto; padding: 10px; display: flex; flex-direction: column; gap: 7px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); }
+    .cab-msg { max-width: 82%; padding: 8px 11px; border-radius: 14px; font-size: 13px; line-height: 1.4; overflow-wrap: anywhere; animation: cab-rise .2s ease; }
+    .cab-msg.mine { align-self: flex-end; background: var(--accent); color: #fff; border-bottom-right-radius: 4px; }
+    .cab-msg.theirs { align-self: flex-start; background: var(--surface3); color: var(--text); border: 1px solid var(--border); border-bottom-left-radius: 4px; }
+    .cab-msg small { display: block; font-size: 10px; font-weight: 900; opacity: .75; margin-bottom: 2px; }
+    .cab-chat-input { display: flex; gap: 8px; align-items: center; margin-top: 10px; }
+    .cab-chat-input input { flex: 1; border: 1px solid var(--border); background: var(--surface); color: var(--text); border-radius: 999px; padding: 10px 13px; font: inherit; font-size: 13px; }
+    .cab-chat-tool { border: 1px solid var(--border); background: var(--surface); color: var(--text); border-radius: 999px; padding: 10px 12px; font-size: 12px; font-weight: 900; cursor: pointer; }
+    .cab-chat-tool:hover { color: var(--accent); border-color: var(--accent); }
+    .cab-send { width: 40px; height: 40px; border: 0; border-radius: 999px; background: var(--accent); color: #fff; font-weight: 900; }
+    .cab-poll-msg { width: min(100%, 360px); }
+    .cab-poll-card { color: inherit; }
+    .cab-poll-tag { font-size: 10px; font-weight: 900; text-transform: uppercase; letter-spacing: .06em; opacity: .72; margin-bottom: 7px; }
+    .cab-poll-question { font-size: 14px; font-weight: 900; line-height: 1.35; margin-bottom: 10px; }
+    .cab-poll-options { display: flex; flex-direction: column; gap: 7px; }
+    .cab-poll-option { position: relative; overflow: hidden; border: 1px solid var(--border); background: var(--surface2); color: var(--text); border-radius: 10px; padding: 0; text-align: left; cursor: pointer; }
+    .cab-msg.mine .cab-poll-option { background: rgba(255,255,255,.1); border-color: rgba(255,255,255,.2); color: #fff; }
+    .cab-poll-option.mine { border-color: var(--accent); }
+    .cab-poll-fill { position: absolute; inset: 0 auto 0 0; background: var(--accent); opacity: .14; transition: width .22s ease; }
+    .cab-msg.mine .cab-poll-fill { background: rgba(255,255,255,.88); opacity: .18; }
+    .cab-poll-row { position: relative; z-index: 1; display: flex; justify-content: space-between; gap: 10px; padding: 9px 10px; align-items: center; }
+    .cab-poll-row strong { font-size: 13px; overflow-wrap: anywhere; }
+    .cab-poll-row em { font-style: normal; font-size: 11px; opacity: .82; white-space: nowrap; }
+    .cab-poll-foot { font-size: 11px; opacity: .72; margin-top: 9px; }
+    .cab-modal-overlay { display: none; position: fixed; inset: 0; background: rgba(0,0,0,.66); z-index: 1000; align-items: center; justify-content: center; padding: 16px; }
+    .cab-modal-overlay.open { display: flex; }
+    .cab-modal { width: min(100%, 620px); max-height: 90vh; overflow-y: auto; border: 1px solid var(--border); border-radius: 16px; background: var(--surface2); padding: 18px; }
+    .cab-modal h2 { margin: 0 0 14px; color: var(--text); font-size: 20px; }
+    .cab-form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    .cab-field { display: flex; flex-direction: column; gap: 5px; margin-bottom: 10px; }
+    .cab-field.full { grid-column: 1/-1; }
+    .cab-field label { color: var(--text2); font-size: 12px; font-weight: 800; }
+    .cab-field input, .cab-field textarea { border: 1px solid var(--border); background: var(--surface); color: var(--text); border-radius: 10px; padding: 10px 11px; font: inherit; font-size: 13px; }
+    .cab-presets { grid-column: 1/-1; display: flex; flex-wrap: wrap; gap: 6px; margin: -2px 0 8px; }
+    .cab-preset { border: 1px solid var(--border); background: var(--surface); color: var(--text2); border-radius: 999px; padding: 6px 9px; font-size: 11px; font-weight: 900; cursor: pointer; }
+    .cab-preset:hover { color: var(--accent); border-color: var(--accent); }
+    .cab-mini-actions { grid-column: 1/-1; display: flex; flex-wrap: wrap; gap: 7px; margin: -2px 0 8px; }
+    .cab-mini-btn { border: 1px solid var(--border); background: var(--surface2); color: var(--text); border-radius: 999px; padding: 7px 10px; font-size: 12px; font-weight: 900; cursor: pointer; }
+    .cab-mini-btn:hover { border-color: var(--accent); color: var(--accent); }
+    .cab-poll-input-row { display: flex; gap: 8px; margin-bottom: 8px; }
+    .cab-poll-input-row input { flex: 1; }
+    .cab-poll-input-row button { border: 1px solid var(--border); background: var(--surface); color: var(--text); border-radius: 10px; padding: 0 10px; cursor: pointer; }
+    .cab-check { flex-direction: row; align-items: center; color: var(--text); font-size: 13px; font-weight: 800; }
+    .cab-check input { width: auto; }
+    .cab-modal-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 8px; }
+    @keyframes cab-rise { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+    @keyframes cab-shimmer { from { transform: translateX(-100%); } to { transform: translateX(100%); } }
+    @media (max-width: 640px) {
+      .cab-page { padding: 10px 10px 80px; }
+      .cab-hero { grid-template-columns: 1fr; padding: 16px; }
+      .cab-hero h1 { font-size: 25px; }
+      .cab-hero-actions { align-items: stretch; }
+      .cab-controls { flex-direction: column; align-items: stretch; }
+      .cab-grid { grid-template-columns: 1fr; }
+      .cab-form-grid { grid-template-columns: 1fr; }
+      .cab-modal-overlay { align-items: flex-end; padding: 0; }
+      .cab-modal { border-radius: 18px 18px 0 0; max-height: 92dvh; }
+    }
+  </style>
+</head>
+<body>
+<header class="navbar">
+  <a href="/" class="nav-left nav-link">
+    <div class="nav-logo">🏔️</div>
+    <span class="nav-brand">IIT Mandi <strong>Campus</strong></span>
+  </a>
+  <div class="nav-right">
+    <button type="button" class="nav-theme-btn" id="themeToggle" onclick="(function(){var s=localStorage.getItem('theme')||'auto',n=s==='auto'?'dark':s==='dark'?'oled':s==='oled'?'light':'auto';localStorage.setItem('theme',n);var t=n;if(n==='auto'){var h=new Date().getHours();t=(h>=22||h<6)?'dark':'light'}document.documentElement.setAttribute('data-theme',t);document.getElementById('themeToggle').textContent=n==='auto'?'↻':n==='oled'?'●':t==='light'?'☾':'☀'})()" aria-label="Toggle theme">☾</button>
+    <a href="/" class="btn-ghost">Back</a>
+  </div>
+</header>
+
+<main class="cab-page" id="cabPage">
+  <section id="browseView">
+    <div class="cab-hero">
+      <div class="cab-hero-main">
+        <div class="cab-kicker">Shared rides, fewer empty seats</div>
+        <h1>Cab Pool</h1>
+        <p>Find people leaving around the same time, split the ride, and coordinate safely after joining.</p>
+      </div>
+      <div class="cab-hero-actions">
+        <button class="btn-primary btn-lg" onclick="openCabModal()">Create Pool</button>
+        <div class="cab-live" id="cabLiveStat">Loading rides...</div>
+      </div>
+    </div>
+
+    <div class="cab-controls">
+      <input class="cab-search" id="cabSearch" placeholder="Search route, pickup, drop-off..." autocomplete="off">
+      <button class="btn-ghost" onclick="loadCabPools()">Refresh</button>
+    </div>
+    <div class="cab-tabs" id="cabTabs"></div>
+    <div class="cab-soon" id="cabSoon"></div>
+    <div class="cab-grid" id="cabGrid"><div class="cab-empty">Loading cab pools...</div></div>
+  </section>
+
+  <section class="cab-detail" id="detailView">
+    <div style="margin-bottom:12px"><button class="btn-ghost" onclick="backToCabBrowse()">Back to Cab Pool</button></div>
+    <div class="cab-detail-card" id="cabDetailHeader"></div>
+    <div class="cab-panel" id="cabContactPanel" style="display:none"></div>
+    <div class="cab-panel" id="cabParticipantsPanel"></div>
+    <div class="cab-panel cab-chat" id="cabChatPanel" style="display:none">
+      <div class="cab-panel-title">Group Chat</div>
+      <div class="cab-messages" id="cabMessages"></div>
+      <div class="cab-chat-input">
+        <button type="button" class="cab-chat-tool" onclick="openCabPollModal()">Poll</button>
+        <input id="cabChatInput" maxlength="500" placeholder="Message the pool...">
+        <button class="cab-send" onclick="sendCabMessage()">➤</button>
+      </div>
+    </div>
+  </section>
+</main>
+
+<div class="cab-modal-overlay" id="cabModal" onclick="if(event.target===this)closeCabModal()">
+  <div class="cab-modal" onclick="event.stopPropagation()">
+    <h2>Create Cab Pool</h2>
+    <div class="cab-form-grid">
+      <div class="cab-field">
+        <label>From *</label>
+        <input id="cabFrom" maxlength="60" placeholder="IIT Mandi">
+      </div>
+      <div class="cab-field">
+        <label>To *</label>
+        <input id="cabTo" maxlength="60" placeholder="Chandigarh">
+      </div>
+      <div class="cab-mini-actions">
+        <button type="button" class="cab-mini-btn" onclick="swapCabRoute()">Swap From/To</button>
+      </div>
+      <div class="cab-presets" id="cabPresets"></div>
+      <div class="cab-field">
+        <label>Pickup location *</label>
+        <input id="cabPickup" maxlength="120" placeholder="North Campus gate">
+      </div>
+      <div class="cab-field">
+        <label>Drop-off location *</label>
+        <input id="cabDrop" maxlength="120" placeholder="Airport / ISBT / hotel">
+      </div>
+      <div class="cab-field">
+        <label>Pickup Google Maps link</label>
+        <input id="cabPickupMap" maxlength="300" placeholder="https://maps.google.com/...">
+      </div>
+      <div class="cab-field">
+        <label>Drop-off Google Maps link</label>
+        <input id="cabDropMap" maxlength="300" placeholder="https://maps.app.goo.gl/...">
+      </div>
+      <div class="cab-field">
+        <label>Date *</label>
+        <input id="cabDate" type="date">
+      </div>
+      <div class="cab-field">
+        <label>Time *</label>
+        <input id="cabTime" type="time">
+      </div>
+      <div class="cab-mini-actions">
+        <button type="button" class="cab-mini-btn" onclick="setCabDateOffset(0)">Today</button>
+        <button type="button" class="cab-mini-btn" onclick="setCabDateOffset(1)">Tomorrow</button>
+        <button type="button" class="cab-mini-btn" onclick="setCabDateOffset(2)">Day After</button>
+      </div>
+      <div class="cab-field">
+        <label>Total seats *</label>
+        <input id="cabSeats" type="number" min="2" max="6" value="4">
+      </div>
+      <div class="cab-field">
+        <label>Estimated fare</label>
+        <input id="cabFare" maxlength="40" placeholder="e.g. 3200 total">
+      </div>
+      <div class="cab-field">
+        <label>Driver number</label>
+        <input id="cabDriver" maxlength="20" placeholder="Optional">
+      </div>
+      <div class="cab-field">
+        <label>WhatsApp number</label>
+        <input id="cabWhatsapp" maxlength="20" placeholder="Optional">
+      </div>
+      <div class="cab-field full">
+        <label>Notes</label>
+        <textarea id="cabNotes" rows="2" maxlength="180" placeholder="Luggage, exact plan, preferred pickup gate..."></textarea>
+      </div>
+      <label class="cab-field cab-check full"><input type="checkbox" id="cabLuggage"> Luggage-friendly ride</label>
+    </div>
+    <div class="cab-modal-actions">
+      <button class="btn-ghost" onclick="closeCabModal()">Cancel</button>
+      <button class="btn-primary" id="cabCreateBtn" onclick="submitCabPool()">Create Pool</button>
+    </div>
+  </div>
+</div>
+
+<div class="cab-modal-overlay" id="cabPollModal" onclick="if(event.target===this)closeCabPollModal()">
+  <div class="cab-modal" onclick="event.stopPropagation()">
+    <h2>Create Poll</h2>
+    <div class="cab-field">
+      <label>Question *</label>
+      <input id="cabPollQuestion" maxlength="160" placeholder="What should the pool decide?">
+    </div>
+    <div class="cab-field">
+      <label>Options *</label>
+      <div id="cabPollOptions">
+        <div class="cab-poll-input-row"><input type="text" maxlength="80" class="cab-poll-option-input" placeholder="Option 1"></div>
+        <div class="cab-poll-input-row"><input type="text" maxlength="80" class="cab-poll-option-input" placeholder="Option 2"></div>
+      </div>
+      <button type="button" class="cab-mini-btn" onclick="addCabPollOption()">Add Option</button>
+    </div>
+    <div class="cab-modal-actions">
+      <button class="btn-ghost" onclick="closeCabPollModal()">Cancel</button>
+      <button class="btn-primary" id="cabPollSubmitBtn" onclick="submitCabPoll()">Post Poll</button>
+    </div>
+  </div>
+</div>
+
+<div id="toastContainer" class="toast-container"></div>
+<script src="app-config.js"></script>
+<script type="module" src="cab.js"></script>
+<script type="module" src="notifications.js"></script>
+</body>
+</html>

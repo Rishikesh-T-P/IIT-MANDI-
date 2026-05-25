@@ -135,6 +135,12 @@ async function init() {
       document.getElementById("sidebarBusLink")?.remove();
     }
   }).catch(() => {});
+  loadFeatureToggle("cabPoolEnabled", true).then(on => {
+    if (!on) {
+      document.getElementById("cabPoolStrip")?.remove();
+      document.getElementById("sidebarCabPoolLink")?.remove();
+    }
+  }).catch(() => {});
   loadFeatureToggle("directoryEnabled", true).then(on => {
     directoryEnabled = on;
     if (!on) {

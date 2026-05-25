@@ -298,6 +298,7 @@ async function loadFilterStatus() {
     setFeatureBtnState("marketplaceToggleBtn", "Marketplace", data.marketplaceEnabled ?? true);
     setFeatureBtnState("reviewsToggleBtn", "Course Reviews", data.reviewsEnabled ?? true);
     setFeatureBtnState("busTrackerToggleBtn", "Bus Tracker", data.busTrackerEnabled ?? true);
+    setFeatureBtnState("cabPoolToggleBtn", "Cab Pool", data.cabPoolEnabled ?? true);
     setFeatureBtnState("directoryToggleBtn", "Campus Directory", data.directoryEnabled ?? true);
     setFeatureBtnState("birthdaysToggleBtn", "Campus Birthdays", data.birthdaysEnabled ?? true);
     setFeatureBtnState("randomChatToggleBtn", "Random Chat", data.randomChatEnabled ?? true);

@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <title>Ask Campus — IIT Mandi</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap">
+  <link rel="stylesheet" href="style.css?v=ac16">
+  <link rel="manifest" href="manifest.json">
+  <meta name="theme-color" content="#0E0F14">
+  <link rel="apple-touch-icon" href="icon.svg">
+  <script>
+    (function(){var s=localStorage.getItem('theme')||'auto',t=s;if(s==='auto'){var h=new Date().getHours();t=(h>=22||h<6)?'dark':'light'}else if(s==='oled'){t='oled'}document.documentElement.setAttribute('data-theme',t);})();
+  </script>
+  <style>
+    html,body{margin:0;padding:0;height:100%;overscroll-behavior:none;background:#0E0F14}
+    [data-theme="light"] body{background:#F6F2EC}
+    [data-theme="oled"]  body{background:#000}
+  </style>
+</head>
+<body>
+
+<section
+  class="ac-shell"
+  id="askCampusCard"
+  data-full-page="true"
+  aria-labelledby="askCampusTitle">
+
+  <header class="ac-topbar">
+    <a class="ac-back" href="index.html" aria-label="Back to home">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18 9 12l6-6"/></svg>
+    </a>
+    <div class="ac-brand">
+      <div class="ac-mark" id="askCampusMascot" aria-hidden="true">?</div>
+      <div class="ac-brand-text">
+        <div class="ac-brand-title" id="askCampusTitle">
+          Ask Campus
+          <span class="ac-brand-status">
+            <span class="ac-status-dot"></span>
+            online
+          </span>
+        </div>
+        <div class="ac-brand-sub">Buses · mess · contacts · hostels · exams</div>
+      </div>
+    </div>
+    <div class="ac-topbar-actions">
+      <button class="ac-icon-btn" type="button" id="askCampusPinBtn" aria-label="Pinned messages" title="Pinned messages">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 17v5"/><path d="M9 11l-4 5h14l-4-5V4H9z"/></svg>
+      </button>
+      <button class="ac-icon-btn" type="button" id="askCampusSettingsBtn" aria-label="Settings" title="Settings">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h0a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51h0a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v0a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+      </button>
+      <button class="ac-new-btn" type="button" id="askCampusNewChat" aria-label="New chat">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5 12h14"/></svg>
+        <span class="ac-new-btn-text">New chat</span>
+      </button>
+    </div>
+  </header>
+
+  <div class="ac-ticker" id="askCampusTicker" aria-hidden="true">
+    <span class="ac-ticker-dot"></span>
+    <div class="ac-ticker-track" id="askCampusTickerTrack"></div>
+  </div>
+
+  <main class="ac-main">
+    <div class="ac-stream-wrap">
+      <div class="ac-stream" id="chatStream" role="log" aria-live="polite" aria-atomic="false"></div>
+      <button type="button" class="ac-jump" id="askCampusJump" aria-label="Jump to latest">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5 12l7 7 7-7"/></svg>
+        <span>new</span>
+      </button>
+    </div>
+
+    <div class="ac-composer-wrap">
+      <div class="ac-composer">
+        <div class="ac-quickchips" id="askCampusChips" aria-label="Quick questions"></div>
+        <form class="ac-input-wrap" id="askCampusForm" autocomplete="off">
+          <input
+            id="askCampusInput"
+            class="ac-input"
+            type="search"
+            autocomplete="off"
+            maxlength="160"
+            spellcheck="false"
+            placeholder="Ask anything about IIT Mandi…"
+            aria-label="Ask Campus">
+          <button class="ac-send-btn" type="submit" aria-label="Send">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+          </button>
+        </form>
+        <div class="ac-note">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 1 1 8 0v4"/></svg>
+          <span>Read-only · your name &amp; chats live only on this device.</span>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <!-- Hidden — the script still uses this id in compact mode. Unused in full-page chat. -->
+  <div class="ask-campus-answer" id="askCampusAnswer" hidden></div>
+
+</section>
+
+<aside class="ac-pin-panel" id="askCampusPinPanel" aria-hidden="true">
+  <h3>Pinned</h3>
+  <div id="askCampusPinList"></div>
+</aside>
+
+<script type="module" src="ask-campus.js?v=ac16"></script>
+
+</body>
+</html>

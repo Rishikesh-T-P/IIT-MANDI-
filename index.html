@@ -7,7 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&display=swap">
-  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="style.css?v=ac16">
   <link rel="stylesheet" href="micro/micro.css">
   <link rel="stylesheet" href="midnight.css">
   <link rel="manifest" href="manifest.json">
@@ -128,10 +128,68 @@
 
   <div class="feed-col">
 
+    <!-- ASK CAMPUS (zero-cost local assistant; no paid API / backend writes) -->
+    <section class="ask-campus-card" id="askCampusCard" aria-labelledby="askCampusTitle">
+      <div class="ask-campus-head">
+        <div class="ask-campus-mark" aria-hidden="true">?</div>
+        <div>
+          <h2 id="askCampusTitle">Ask Campus</h2>
+          <p>Fast answers from campus tools. Private, local, zero-cost.</p>
+        </div>
+        <a href="ask-campus.html" class="ask-campus-open" aria-label="Open full chat">Open chat ↗</a>
+        <span class="ask-campus-badge">beta</span>
+      </div>
+      <form class="ask-campus-form" id="askCampusForm">
+        <input id="askCampusInput" class="ask-campus-input" type="search" autocomplete="off" maxlength="160" spellcheck="false"
+          placeholder="Ask about bus, mess, birthdays, contacts, exams..." aria-label="Ask Campus">
+        <button class="ask-campus-submit" type="submit">Ask</button>
+      </form>
+      <div class="ask-campus-chips" id="askCampusChips" aria-label="Example questions">
+        <div class="ask-chip-group">
+          <span>Transport</span>
+          <button type="button" data-ask="next bus">next bus</button>
+          <button type="button" data-ask="cab chandigarh tomorrow">cab tomorrow</button>
+        </div>
+        <div class="ask-chip-group">
+          <span>Food</span>
+          <button type="button" data-ask="food tonight">food tonight</button>
+          <button type="button" data-ask="today lunch">today lunch</button>
+        </div>
+        <div class="ask-chip-group">
+          <span>Academics</span>
+          <button type="button" data-ask="next exam">next exam</button>
+          <button type="button" data-ask="PYQ CS201">PYQ CS201</button>
+          <button type="button" data-ask="professor reviews cs">reviews CS</button>
+        </div>
+        <div class="ask-chip-group">
+          <span>People</span>
+          <button type="button" data-ask="today birthdays">today birthdays</button>
+          <button type="button" data-ask="dean academics phone">dean phone</button>
+          <button type="button" data-ask="security office number">security number</button>
+        </div>
+        <div class="ask-chip-group">
+          <span>Social</span>
+          <button type="button" data-ask="meetups today">meetups</button>
+          <button type="button" data-ask="random chat">random chat</button>
+        </div>
+        <div class="ask-chip-group">
+          <span>Market</span>
+          <button type="button" data-ask="cheap cycle">cheap cycle</button>
+          <button type="button" data-ask="books marketplace">books</button>
+        </div>
+      </div>
+      <div class="ask-campus-note">Read-only helper. Dynamic results are capped and may be partial.</div>
+      <div class="ask-campus-answer" id="askCampusAnswer" aria-live="polite"></div>
+    </section>
+
     <!-- QUICK LINKS (visible on mobile since sidebar is hidden) -->
     <a href="bus.html" class="marketplace-strip bus-strip" id="busStrip">
       🚌 <strong>Bus Tracker</strong><span class="marketplace-strip-sub"> — Next bus &amp; live tracking</span>
       <span class="marketplace-strip-arrow">→</span>
+    </a>
+    <a href="cab.html" class="marketplace-strip" id="cabPoolStrip">
+      &#128661; <strong>Cab Pool</strong><span class="marketplace-strip-sub"> - Share rides to Mandi, Delhi, Chandigarh &amp; more</span>
+      <span class="marketplace-strip-arrow">-&gt;</span>
     </a>
     <a href="directory.html" class="marketplace-strip" id="directoryStrip">
       📞 <strong>Campus Directory</strong><span class="marketplace-strip-sub"> — Search people, offices &amp; numbers</span>
@@ -265,6 +323,7 @@
     <div class="sidebar-card">
       <div class="sidebar-card-body">
         <a href="bus.html" id="sidebarBusLink" style="display:block;text-align:center;padding:9px 0;font-size:14px;font-weight:600;color:var(--text);text-decoration:none;border:1px solid var(--border);border-radius:var(--radius);margin-bottom:8px" class="btn-ghost full-width">🚌 Bus Tracker</a>
+        <a href="cab.html" id="sidebarCabPoolLink" style="display:block;text-align:center;padding:9px 0;font-size:14px;font-weight:600;color:var(--text);text-decoration:none;border:1px solid var(--border);border-radius:var(--radius);margin-bottom:8px" class="btn-ghost full-width">&#128661; Cab Pool</a>
         <a href="directory.html" id="sidebarDirectoryLink" style="display:block;text-align:center;padding:9px 0;font-size:14px;font-weight:600;color:var(--text);text-decoration:none;border:1px solid var(--border);border-radius:var(--radius);margin-bottom:8px" class="btn-ghost full-width">📞 Campus Directory</a>
         <a href="birthday.html" id="sidebarBirthdayLink" style="display:block;text-align:center;padding:9px 0;font-size:14px;font-weight:600;color:var(--text);text-decoration:none;border:1px solid var(--border);border-radius:var(--radius);margin-bottom:8px" class="btn-ghost full-width">&#127874; Campus Birthdays</a>
         <a href="calendar.html" id="sidebarCalendarLink" style="display:block;text-align:center;padding:9px 0;font-size:14px;font-weight:600;color:var(--text);text-decoration:none;border:1px solid var(--border);border-radius:var(--radius);margin-bottom:8px" class="btn-ghost full-width">📅 Campus Calendar</a>
@@ -497,6 +556,7 @@
 <script src="micro/interactions-a.js"></script>
 <script src="micro/interactions-b.js"></script>
 <script src="micro/init.js"></script>
+<script type="module" src="ask-campus.js?v=ac16"></script>
 <script type="module" src="home.js"></script>
 <script type="module" src="notifications.js"></script>
 </body>

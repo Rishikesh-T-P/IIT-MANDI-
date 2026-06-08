@@ -5,3 +5,31 @@
   Permissions-Policy: geolocation=(self), camera=(), microphone=(self)
 
   Content-Security-Policy: default-src 'self'; script-src 'self' 'unsafe-inline' https://www.gstatic.com https://esm.sh; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; connect-src 'self' https://*.googleapis.com https://firestore.googleapis.com https://firebase.googleapis.com https://*.firebaseio.com wss://*.firebaseio.com https://api.cloudinary.com https://api.giphy.com https://*.supabase.co wss://*.supabase.co; img-src 'self' data: blob: https://res.cloudinary.com https://media.tenor.com https://c.tenor.com https://*.giphy.com https://*.supabase.co; media-src 'self' blob:; object-src 'none'; frame-ancestors 'none';
+
+# HTML: short TTL so deploys roll out fast, but cache is allowed for navigation perf.
+/*.html
+  Cache-Control: public, max-age=60, must-revalidate
+
+/
+  Cache-Control: public, max-age=60, must-revalidate
+
+# JS / CSS / module assets: long-immutable. Cache busting handled by ?v=acXX query.
+/*.js
+  Cache-Control: public, max-age=31536000, immutable
+
+/*.css
+  Cache-Control: public, max-age=31536000, immutable
+
+# Icons and static media: long but not immutable (so SVG/icon swaps still flow).
+/*.svg
+  Cache-Control: public, max-age=604800
+
+/*.png
+  Cache-Control: public, max-age=604800
+
+/*.json
+  Cache-Control: public, max-age=300
+
+# API / SSE / presence: never cache.
+/api/*
+  Cache-Control: no-store

@@ -1,4 +1,4 @@
-const CACHE = "iitmandi-v83";
+const CACHE = "iitmandi-v96";
 const PRECACHE = [
   "/index.html",
   "/r.html",

@@ -116,7 +116,36 @@ export const PROGRAMS = {
   msc:   ["Physics", "Chemistry", "Mathematics"],
   ma:    ["Development Studies"],
   ms:    ["Basic Sciences (Research)", "Music & Musopathy (launched July 2024)"],
-  phd:   "PhD in all 9 schools and across the 9 research centres."
+  phd: {
+    summary: "PhD is offered through IIT Mandi's schools and centres, with coursework, comprehensive examination, original research, seminars/workshops, and thesis defence.",
+    disciplines: ["CAIR", "SBBE", "SCS", "SCENE", "SCEE", "SHSS", "IKSMHA", "SM", "SMSS", "SMME", "SPS"],
+    admissions: "Shortlisting and admission are handled by the respective school/centre through written test and/or interview. Use the latest PhD admission notice for dates, fees, and exact eligibility."
+  }
+};
+
+export const PHD_RESEARCH_AREAS = [
+  { unit: "CAIR", areas: "AI-based robotics, multi-agent robotics, haptics/teleoperation, underwater and medical robotics, core AI, healthcare AI, AI systems, AI for society/environment, drone technology" },
+  { unit: "SBBE", areas: "tissue engineering, regenerative medicine, biomaterials, cell and molecular biology, neuroscience, aging, nanomedicine, metabolomics, phytochemistry, computational/systems biology, microbiome and immunology" },
+  { unit: "SCS", areas: "flow synthesis, theoretical/computational chemistry, organic and polymer synthesis, applied/polymer chemistry, nanomaterials, electrocatalysis, batteries, renewable energy, catalysis and spectroscopy" },
+  { unit: "SCENE", areas: "geotechnical, water resources, environmental and structural engineering" },
+  { unit: "SCEE", areas: "theoretical CS, computer systems, intelligent systems, signal processing, communications, power engineering, control/automation, VLSI design and fabrication" },
+  { unit: "SHSS", areas: "economics, literature, translation studies, sociology, Himalayan studies, history, development studies and demography" },
+  { unit: "IKSMHA", areas: "Indian knowledge systems, mind/body/consciousness, yoga/meditation neuroscience, Ayurveda/Samkhya, performing arts and cognition, cognitive science, human factors, VR/sensors and mental health applications" },
+  { unit: "SM", areas: "entrepreneurship, consumer behavior, technology adoption, marketing communication, business analytics, machine learning and AI" },
+  { unit: "SMSS", areas: "differential equations, deep learning, control problems, computing, computational finance, mathematical/statistical modelling and related areas" },
+  { unit: "SMME", areas: "mechanical design, fluid-thermal engineering, manufacturing, additive manufacturing, composites, solar/energy systems, materials engineering, nanostructures, thin films and materials science" },
+  { unit: "SPS", areas: "experimental condensed matter, nanomaterials and quantum transport, soft matter, theoretical atomic physics, quantum optics/nanophotonics, high-energy physics, gravitation and cosmology" }
+];
+
+export const IPHD_PHYSICS = {
+  overview: "Integrated PhD (I-PhD) Physics awards M.Sc Physics + Ph.D. on successful completion. Selection is through JAM as per the SPS programme page.",
+  creditsNote: "I-PhD students should complete at least 80 credits by the end of Sem IV and 89 credits by the end of Sem VI. Fellowship norms can change, so check the latest SPS/admission notice before quoting amounts.",
+  semesters: [
+    { sem: "Sem 1", courses: ["PH 511 Mathematical Physics (4)", "PH 512 Classical Mechanics (4)", "PH 513 Quantum Mechanics (3)", "PH 514 Electronics (3)", "PH 515P Physics Laboratory (3)", "HS-241 Technical Communications (1)", "PH 516 Research Project I (2)", "PH 517 Research Project II - Winter (4)"] },
+    { sem: "Sem 2", courses: ["PH 521 Electromagnetic Theory (4)", "PH 522 Statistical Mechanics (4)", "PH 523 Condensed Matter Physics (3)", "PH 524 Atomic and Molecular Physics (3)", "PH 621 Computational Methods in Physics (4)", "PH 526 Research Project III (3)", "PH 527 Research Project IV - Summer (3)", "Discipline Elective (3)"] },
+    { sem: "Sem 3", courses: ["PH 525P Electronics Laboratory Practicum (3)", "PH 614 Seminar and Report (2)", "PH 613 Special Topics in Quantum Mechanics (3)", "PH 615P Mini Thesis-I (3)", "Discipline Elective (3)", "Discipline Elective (3)", "Discipline/Free Elective (3)"] },
+    { sem: "Sem 4", courses: ["PH 611P Experimental Research Techniques (4)", "PH 622 Mini Thesis-II (8)", "Discipline Elective (3)", "Discipline Elective (3)"] }
+  ]
 };
 
 export const FACILITIES = [
@@ -165,14 +194,18 @@ export const STATS = {
   nirfRemark: "NIRF 2025: 26th in Engineering (score 62.08), 9th in Innovation. NIRF 2024: 31st in Engineering.",
   intake2023: { ug: 520, pg: 248 },
   placement2025: {
+    label:       "Latest (2025 batch)",
     btechPlaced: "95.04% of the B.Tech batch placed",
     medianUG:    "₹17.00 LPA",
     medianPG:    "₹17.00 LPA",
     recruiters:  215,
     note:        "266 companies hosted in the placement season. 211 UG and 127 PG students placed (NIRF 2026 report)."
   },
+  // 2024 figures kept for comparison. Always label as historical when surfacing,
+  // so the LLM and cards don't accidentally present old highs as current.
   placement2024: {
-    highest: "₹52 LPA (Zomato)",
+    label:    "Historical (2024 batch)",
+    highest:  "₹52 LPA (Zomato)",
     avgBtech: "₹22.38 LPA",
     avgCse:   "₹26.55 LPA",
     median:   "₹18.5 LPA",
@@ -279,6 +312,21 @@ function researchHtml() {
   `;
 }
 
+function phdHtml() {
+  const p = PROGRAMS.phd;
+  const iphd = IPHD_PHYSICS;
+  return `
+    <p>${escapeHtml(p.summary)}</p>
+    ${sub("Ph.D disciplines")}${listHtml(p.disciplines)}
+    ${sub("Research areas")}${listHtml(PHD_RESEARCH_AREAS.map(r => `${r.unit}: ${r.areas}`))}
+    ${sub("Admission process")}
+    <p style="margin:4px 0 0">${escapeHtml(p.admissions)}</p>
+    ${sub("Integrated Ph.D Physics")}
+    <p style="margin:4px 0 0">${escapeHtml(iphd.overview)} ${escapeHtml(iphd.creditsNote)}</p>
+    ${iphd.semesters.map(s => `${sub(s.sem)}${listHtml(s.courses)}`).join("")}
+  `;
+}
+
 function programsHtml() {
   const p = PROGRAMS;
   return `
@@ -287,7 +335,8 @@ function programsHtml() {
     ${sub("Dual / Integrated")}${listHtml(p.dual)}
     ${sub("M.Tech specialisations")}${listHtml(p.mtech)}
     ${sub("M.Sc / M.A / M.S")}${listHtml([...p.msc.map(s => `M.Sc · ${s}`), ...p.ma.map(s => `M.A · ${s}`), ...p.ms.map(s => `M.S · ${s}`)])}
-    ${sub("Ph.D")}<p style="margin:4px 0 0">${escapeHtml(p.phd)}</p>
+    ${sub("Ph.D")}<p style="margin:4px 0 0">${escapeHtml(p.phd.summary)}</p>
+    <p style="margin:8px 0 0"><em>Ask "phd research areas" or "iphd physics courses" for the detailed PhD/I-PhD card.</em></p>
   `;
 }
 
@@ -333,8 +382,8 @@ function statsHtml() {
     <p><strong>Rankings:</strong> ${escapeHtml(s.nirfRemark)}</p>
     ${sub("Placements 2025 (latest)")}
     <p style="margin:4px 0 0"><strong>${escapeHtml(p25.btechPlaced)}</strong>. UG median <strong>${escapeHtml(p25.medianUG)}</strong>, PG median <strong>${escapeHtml(p25.medianPG)}</strong>. ${p25.recruiters} recruiters.<br>${escapeHtml(p25.note)}</p>
-    ${sub("Placements 2024 (B.Tech)")}
-    <p style="margin:4px 0 0">Highest: <strong>${escapeHtml(p.highest)}</strong>. Avg: <strong>${escapeHtml(p.avgBtech)}</strong>. CSE Avg: <strong>${escapeHtml(p.avgCse)}</strong>. Median: <strong>${escapeHtml(p.median)}</strong>.<br>${p.ppos} PPOs, ${p.recruiters} recruiters.</p>
+    ${sub("Placements 2024 (B.Tech, historical)")}
+    <p style="margin:4px 0 0"><em>For comparison, not current.</em> Highest: <strong>${escapeHtml(p.highest)}</strong>. Avg: <strong>${escapeHtml(p.avgBtech)}</strong>. CSE Avg: <strong>${escapeHtml(p.avgCse)}</strong>. Median: <strong>${escapeHtml(p.median)}</strong>.<br>${p.ppos} PPOs, ${p.recruiters} recruiters.</p>
     ${sub(s.catalyst.label)}
     <p style="margin:4px 0 0">${escapeHtml(s.catalyst.note)}</p>
   `;
@@ -407,7 +456,10 @@ export function answerKnowledge(q) {
   if (any("research centre", "research center", "centres", "centers", "lab", "labs", "amrc", "c4dfed", "cair", "iksmha", "bioxc", "cqst")) {
     return { title: "Research & innovation centres", html: researchHtml(), actions: [] };
   }
-  if (any("program", "programs", "programme", "course", "courses", "btech", "b.tech", "mtech", "m.tech", "msc", "m.sc", "phd", "ph.d", "branch", "branches", "degree")) {
+  if (any("phd", "ph.d", "doctoral", "research scholar", "iphd", "i-phd", "integrated phd")) {
+    return { title: "Ph.D and I-Ph.D at IIT Mandi", html: phdHtml(), actions: [{ kind: "ask", ask: "programs", label: "All programs" }] };
+  }
+  if (any("program", "programs", "programme", "course", "courses", "btech", "b.tech", "mtech", "m.tech", "msc", "m.sc", "branch", "branches", "degree")) {
     return { title: "Academic programs", html: programsHtml(), actions: [] };
   }
   if (any("department", "departments", "school", "schools", "discipline", "disciplines")) {

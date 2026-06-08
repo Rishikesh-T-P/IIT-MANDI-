@@ -324,7 +324,7 @@ function renderTrending() {
   if (!list) return;
   const top5 = allSubs.slice(0, 5); // already sorted by memberCount desc
   if (top5.length === 0) {
-    list.innerHTML = `<div class="empty-state"><span class="empty-state-icon">🌱</span><div class="empty-state-text">No communities yet</div><button class="btn-primary" onclick="document.getElementById('createModal')?.classList.add('open')">Create a community</button></div>`;
+    list.innerHTML = `<div class="empty-state"><span class="empty-state-icon">🌱</span><div class="empty-state-text">It's quiet in here. Be the first.</div><button class="btn-primary" onclick="document.getElementById('createModal')?.classList.add('open')">Start a community</button></div>`;
     return;
   }
   list.innerHTML = "";
@@ -440,7 +440,7 @@ async function loadHotFeed() {
     }
 
     if (top.length === 0) {
-      feed.innerHTML = `<div class="empty-state">Hot feed is warming up — new and recently synced posts will appear here soon.</div>`;
+      feed.innerHTML = `<div class="empty-state">Nothing hot yet — posts land here as people start talking. Check back soon. 🔥</div>`;
       return;
     }
 
@@ -506,8 +506,8 @@ function renderJoined() {
   if (joinedSubs.length === 0) {
     if (count) count.textContent = "";
     grid.innerHTML = `<div class="loading-state" style="grid-column:1/-1">
-      You haven't joined any communities yet.<br>
-      <a href="#" onclick="switchTab('communities')" style="color:#FF4500;text-decoration:none">Browse all communities →</a>
+      Nothing here yet. Tap ⭐ on a community and it'll show up here.<br>
+      <a href="#" onclick="switchTab('communities')" style="color:var(--accent);text-decoration:none">Browse all communities →</a>
     </div>`;
     return;
   }
@@ -538,13 +538,13 @@ function showAdminBadge() {
   if (!document.getElementById("adminBadge")) {
     const badge = document.createElement("div");
     badge.id = "adminBadge";
-    badge.style.cssText = "font-size:12px;font-weight:700;color:#FF4500;text-align:center;padding:6px 0";
+    badge.style.cssText = "font-size:12px;font-weight:700;color:var(--accent);text-align:center;padding:6px 0";
     badge.textContent = "👑 Admin Mode Active";
     btn?.parentNode?.appendChild(badge);
 
     const dashBtn = document.createElement("a");
     dashBtn.href = "admin.html";
-    dashBtn.style.cssText = "display:block;margin:6px 0 0;text-align:center;font-size:13px;font-weight:600;color:#FF4500;text-decoration:none;padding:6px 10px;border:1px solid #FF4500;border-radius:6px;";
+    dashBtn.style.cssText = "display:block;margin:6px 0 0;text-align:center;font-size:13px;font-weight:600;color:var(--accent);text-decoration:none;padding:6px 10px;border:1px solid var(--accent);border-radius:6px;";
     dashBtn.textContent = "📊 Admin Dashboard";
     btn?.parentNode?.appendChild(dashBtn);
   }
@@ -588,7 +588,7 @@ window.submitAdminLogin = async function() {
       renderGrid(allSubs);
     } else {
       sessionStorage.removeItem("adminToken");
-      showToast("Wrong password.", "error");
+      showToast("That password didn't match — try again.", "error");
     }
   } catch (err) {
     if (err.message === "function_not_found") {
@@ -625,7 +625,7 @@ window.deleteCommunity = async function(e, subId, subName) {
 function renderGridInto(grid, subs) {
   grid.innerHTML = "";
   if (subs.length === 0) {
-    grid.innerHTML = `<div class="empty-state"><span class="empty-state-icon">🔍</span><div class="empty-state-text">No communities found</div></div>`;
+    grid.innerHTML = `<div class="empty-state"><span class="empty-state-icon">🔍</span><div class="empty-state-text">No match — try a shorter search, or start it yourself.</div></div>`;
     return;
   }
   const joined = JSON.parse(localStorage.getItem("joinedSubs") || "[]");
@@ -676,7 +676,7 @@ window.toggleJoin = function(e, subId, btn) {
     joined.push(subId);
     btn.textContent = "Joined";
     btn.classList.add("joined");
-    showToast("Community joined! ⭐");
+    showToast("You're in! ⭐ New posts will show in your Joined tab.");
     updateDoc(doc(db, "subreddits", subId), { memberCount: increment(1) }).catch(() => {});
   } else {
     joined.splice(idx, 1);

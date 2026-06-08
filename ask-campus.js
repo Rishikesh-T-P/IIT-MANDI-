@@ -6,7 +6,7 @@ import {
   formatDirectoryPhones,
   searchDirectoryEntries
 } from "./directory-data.js";
-import { answerKnowledge } from "./iit-mandi-knowledge.js?v=ac15";
+import { answerKnowledge } from "./iit-mandi-knowledge.js?v=ac74";
 import {
   personCard,
   busCard,
@@ -15,7 +15,7 @@ import {
   factCard,
   streamingBubbleContent,
   SVG
-} from "./ask-campus-cards.js?v=ac15";
+} from "./ask-campus-cards.js?v=ac74";
 
 const root = document.getElementById("askCampusCard");
 const form = document.getElementById("askCampusForm");
@@ -75,9 +75,14 @@ const INTENTS = {
     "about iit", "about mandi", "about campus", "about the campus",
     "motto", "history of iit", "history of mandi",
     "hostel", "hostels", "dining hall", "mess hall",
-    "department", "departments", "school", "schools", "discipline",
-    "program", "programs", "programme", "course", "courses",
-    "btech", "b.tech", "mtech", "m.tech", "msc", "m.sc", "phd", "ph.d", "branch", "branches", "degree",
+    // NOTE: removed single-word "btech/mtech/phd/msc/course/program/branch/department/
+    // discipline" — they over-matched. Queries like "mtech vlsi overview" or
+    // "btech cse credits" wrongly hit the generic PROGRAMS card instead of falling
+    // through to the LLM (which has full Tier-L curriculum data). Multi-word
+    // generic intent phrases below still route to the card.
+    "list all programs", "all programs at iit", "list of programs", "programs at iit", "programs offered",
+    "list departments", "list of departments", "departments at iit", "all departments",
+    "list schools", "list of schools", "all schools at iit", "schools at iit",
     "research centre", "research center", "amrc", "c4dfed", "cair", "iksmha", "cqst",
     "founded", "established", "foundation stone",
     "where is iit", "where is mandi", "location of iit", "address of iit", "coordinates",
@@ -92,11 +97,18 @@ const INTENTS = {
     "emergency", "ambulance", "anti-ragging", "antiragging", "helpline", "ragging"
   ],
   study: ["pyq", "paper", "sgpa", "cgpa", "grade", "timetable"],
-  reviews: ["review", "reviews", "course"],
-  marketplace: ["marketplace", "buy", "sell", "cheap", "cycle", "laptop", "book", "books", "electronics"],
-  cab: ["cab", "chandigarh", "delhi", "airport", "kullu", "manali"],
-  meetup: ["meetup", "meetups", "event", "events", "hangout", "sports", "study group"],
-  random: ["random", "bored", "talk", "stranger"]
+  // Bare "course" was a huge false-positive — "is there such course", "course code",
+  // "course credits" all wrongly hit the reviews card. Reviews intent now requires
+  // explicit review-related phrasing.
+  reviews: ["review", "reviews", "course review", "professor review", "best electives", "easy courses", "course feedback", "rate professor", "rating professor"],
+  // Dropped bare "book"/"books" (matched textbooks/library books). Buy/sell/cheap stay
+  // since marketplace-y verbs are unambiguous.
+  marketplace: ["marketplace", "buy", "sell", "cheap", "cycle", "laptop", "electronics", "second hand", "secondhand", "used cycle", "used laptop"],
+  cab: ["cab", "cab pool", "chandigarh", "airport", "kullu", "manali", "to delhi", "from delhi"],
+  // Dropped bare "event"/"events"/"sports"/"hangout" — too broad. "fest events" etc fall
+  // through to knowledge/LLM correctly.
+  meetup: ["meetup", "meetups", "study group", "study buddy", "open mic", "club meet", "campus event"],
+  random: ["random chat", "bored", "talk to stranger", "anonymous chat"]
 };
 
 const INTRO_PHRASES = [
@@ -111,13 +123,22 @@ const INTRO_PHRASES = [
 ];
 
 const FRIEND_APOLOGIES = {
-  too_fast:        "whoa slow down cutie 😅 give me a sec",
-  rate_limited:    "your campus mate is dead tired 🥱 ping me tomorrow. tap a chip below for now",
-  quota_exhausted: "i'm fried for today 🥹 tap a chip below or ask me something simpler",
-  upstream:        "brain blanked for a sec 🙃 try rephrasing or tap a chip below",
-  timeout:         "took too long to think for you hehe. ping me again or rephrase?",
-  blocked:         "uhh not really my vibe 😅 ask me something campus-y",
-  default:         "brain blanked 🙃 rephrase or tap a chip below cutie"
+  too_fast:         "hold up yaar, slow down a sec 😅",
+  rate_limited:     "your campus mate is dead tired 🥱 ping me tomorrow. tap a chip below for now",
+  quota_exhausted:  "i'm fried for today 🥹 tap a chip below or ask me something simpler",
+  upstream:         "campus mate is overbooked rn — try again in a few sec 🙃",
+  timeout:          "took too long to think for you hehe. ping me again or rephrase?",
+  blocked:          "uhh not really my vibe 🙃 ask me something campus-y",
+  bad_input:        "hmm, that came through blank. try again?",
+  not_configured:   "i'm offline for a bit. ping me later 🌧",
+  injection_flagged:"haha nice try yaar, that's not happening. anyway, kya scene?",
+  // The next two are streamed from constant tables, not error apologies — but
+  // mapping them here defensively prevents "brain blanked" if anything routes
+  // the code through apologyBubble().
+  crisis_redirect:  "i hear you. iCALL India is on +91-9152987821 (Mon–Sat, 10am–8pm). real human, free, listens. i'm here too.",
+  harmful_refusal:  "haha not my thing yaar, anything campus-related?",
+  aborted:          "", // silent — user moved on
+  default:          "campus mate is overbooked rn 🙃 try again in a few sec"
 };
 
 const FRIEND_CACHE_PREFIX = "ac:f:";
@@ -133,13 +154,17 @@ const FALLBACK_SUGGESTIONS = [
   { label: "Today's birthdays", ask: "today birthdays" }
 ];
 
-let birthdayCache = null, birthdayCacheAt = 0;
+let birthdayCache = null, birthdayCacheAt = 0, birthdayCacheDay = "";
 let featureCache = null, featureCacheAt = 0;
 const dynamicCache = new Map();
 const CACHE_TTL = 2 * 60 * 1000;
 
 function normalize(value) {
-  let q = String(value || "").toLowerCase().replace(/[^\w\s@.-]/g, " ").replace(/\s+/g, " ").trim().slice(0, 160);
+  // `\w` in JavaScript only matches [A-Za-z0-9_] — it strips Devanagari/Hindi
+  // characters entirely. That caused mic-dictated Hindi to normalize to ""
+  // which made `ask()` early-return, so Send appeared to do nothing.
+  // `\p{L}\p{N}` is Unicode-aware and keeps all scripts.
+  let q = String(value || "").toLowerCase().replace(/[^\p{L}\p{N}\s@.-]/gu, " ").replace(/\s+/g, " ").trim().slice(0, 160);
   CORRECTIONS.forEach(([pattern, replacement]) => { q = q.replace(pattern, replacement); });
   return q.replace(/\s+/g, " ").trim();
 }
@@ -483,6 +508,76 @@ function makeAssistantBubble(contentNode, ts) {
   return wrap;
 }
 
+// --- R8.1 D1+D2: provenance badge on assistant bubbles ---
+// Maps the worker's X-Reply-Source header (or a client-set tag for cards) to a
+// small pill rendered above the bubble body. Tapping the pill expands the
+// "why this answer" panel (D2) showing which source informed the reply.
+const PROVENANCE_BADGES = {
+  "llm-l":     { label: "💬 LLM (full curriculum)", desc: "model reply, used the full BTech/MTech/PhD/handbook data block (~30kb of verified facts from official PDFs)." },
+  "llm-m":     { label: "💬 LLM (faculty + courses)", desc: "model reply, used the faculty roster + this-sem/last-sem course listings + program-by-school facts." },
+  "llm-s":     { label: "💬 LLM (chit-chat)", desc: "model reply, light context only — campus basics + today's mess/bus/weather. No deep curriculum data was loaded for this query." },
+  "cache-l":   { label: "📄 Cached (verified facts)", desc: "shared cached reply — same answer served to anyone asking this in the last 24h. Sourced from the curriculum/handbook data block." },
+  "cache-m":   { label: "📄 Cached (faculty/courses)", desc: "cached faculty/course reply — refreshed daily." },
+  "cache-s":   { label: "📄 Cached (chit-chat)", desc: "cached reply from the last 4-hour window." },
+  "smalltalk": { label: "✨ Quick reply", desc: "canned reply for greetings/yo/ok/bye. Zero LLM tokens spent on this." },
+  "identity":  { label: "🪪 Identity deflect", desc: "your question asked who/what the bot is. Always answered with a canned deflection — zero LLM tokens." },
+  "crisis":    { label: "💙 Safety reply", desc: "your message tripped the crisis-line short-circuit. Always answers with the iCALL hotline information." },
+  "refusal":   { label: "🚫 Refused", desc: "your question matched a hard-refuse pattern (doxxing / hacking / drugs / etc.). Canned decline — no LLM call." },
+  "card":      { label: "📋 Quick card", desc: "served from the app's own data (mess menu / bus schedule / calendar / hostel list / directory). No LLM call." },
+  "constant":  { label: "✨ Quick reply", desc: "canned short-circuit reply." }
+};
+function attachProvenanceBadge(bubble, source) {
+  if (!bubble || !source) return;
+  // Avoid double-attaching when stream finalizes after a placeholder set.
+  if (bubble.querySelector(".ac-prov-pill")) return;
+  const stack = bubble.querySelector(".ac-bubble-stack");
+  if (!stack) return;
+  const meta = PROVENANCE_BADGES[source] || PROVENANCE_BADGES[source.replace(/-.*/, "")] || { label: "💬 reply", desc: source };
+  const pill = el("button", "ac-prov-pill");
+  pill.type = "button";
+  pill.dataset.src = source;
+  pill.textContent = meta.label;
+  pill.title = meta.desc;
+  pill.setAttribute("aria-label", "Why this answer? " + meta.desc);
+  pill.addEventListener("click", (e) => {
+    e.stopPropagation();
+    // D2: expand-on-tap shows source explanation in a panel below the bubble.
+    const existing = bubble.querySelector(".ac-prov-panel");
+    if (existing) { existing.remove(); return; }
+    const panel = el("div", "ac-prov-panel");
+    panel.textContent = meta.desc;
+    stack.appendChild(panel);
+  });
+  // Insert pill ABOVE the body so it reads as a header on the reply.
+  const body = stack.querySelector(".ac-bubble-body");
+  if (body && body.parentNode === stack) {
+    stack.insertBefore(pill, body);
+  } else {
+    stack.appendChild(pill);
+  }
+}
+
+// --- R8.1 A2: per-bubble speaker button to read the reply aloud ---
+function attachVoiceButton(bubble, getTextFn) {
+  if (!bubble || !hasVoiceOutput()) return;
+  if (bubble.querySelector(".ac-tts-btn")) return;
+  const stack = bubble.querySelector(".ac-bubble-stack");
+  if (!stack) return;
+  const btn = el("button", "ac-tts-btn");
+  btn.type = "button";
+  btn.textContent = "🔊";
+  btn.title = "Read aloud";
+  btn.setAttribute("aria-label", "Read this reply aloud");
+  btn.addEventListener("click", (e) => {
+    e.stopPropagation();
+    const text = typeof getTextFn === "function" ? getTextFn() : "";
+    if (text) speakText(text);
+  });
+  const meta = stack.querySelector(".ac-meta") || stack.querySelector(".ac-bubble-meta");
+  if (meta) meta.appendChild(btn);
+  else stack.appendChild(btn);
+}
+
 function makeTypingBubble() {
   const wrap = el("div", "ac-bubble ac-bubble--ai");
   wrap.appendChild(makeAvatar("?"));
@@ -556,12 +651,15 @@ function buildAssistantContent(results) {
 //  pin panel, presence, name/streak/greeting, follow-ups
 // ================================================================
 
-// --- Mood: pick a body[data-ac-mood] based on month + hour ---
+// --- Mood + Phase: pick body[data-ac-mood], [data-ac-phase], [data-ac-day],
+//     plus mascot face class. All derived deterministically from current IST.
 function setupAmbient() {
   if (!FULL_PAGE) return;
   const d = new Date();
   const m = d.getMonth() + 1;
   const h = d.getHours();
+  const dow = d.getDay(); // 0=Sun
+
   let mood;
   if (m === 12 || m <= 2) mood = "snow";
   else if (m >= 7 && m <= 9) mood = "rain";
@@ -570,6 +668,43 @@ function setupAmbient() {
   else if (h >= 17 && h < 22)  mood = "evening";
   else mood = "night";
   document.body.dataset.acMood = mood;
+
+  // Day-of-week tag (used by ticker variant picker; CSS-optional).
+  document.body.dataset.acDay = ["sun","mon","tue","wed","thu","fri","sat"][dow];
+
+  // Phase detection — find an active typed event covering today.
+  // Returns a coarse phase: festival | exam | break | regular.
+  let phase = "regular";
+  try {
+    const today = new Date();
+    const events = getBuiltInEventsInRange(today, today) || [];
+    const salience = { festival: 5, event: 4, exam: 4, deadline: 3, break: 2, academic: 1, holiday: 1 };
+    let best = 0;
+    for (const e of events) {
+      const s = salience[e.type] || 0;
+      if (s > best) { best = s; phase = (e.type === "event" ? "festival" : e.type); }
+    }
+  } catch {}
+  document.body.dataset.acPhase = phase;
+
+  // Mascot face: derive a single class on #askCampusMascot.
+  const mascot = document.getElementById("askCampusMascot");
+  if (mascot) {
+    mascot.classList.remove(
+      "mascot-sleepy","mascot-cold","mascot-soaked","mascot-hyped",
+      "mascot-grumpy","mascot-tired","mascot-content"
+    );
+    let face = "mascot-content";
+    if (h >= 22 || h < 5)            face = "mascot-sleepy";
+    else if (mood === "snow")        face = "mascot-cold";
+    else if (mood === "rain")        face = "mascot-soaked";
+    else if (phase === "exam")       face = "mascot-tired";
+    else if (phase === "festival")   face = "mascot-hyped";
+    else if (dow === 5 && h >= 16)   face = "mascot-hyped";  // Friday evening
+    else if (dow === 1 && h < 11)    face = "mascot-grumpy"; // Monday AM
+    mascot.classList.add(face);
+    mascot.dataset.face = face;
+  }
 }
 
 // --- Ticker: rotate 4 lines from existing data ---
@@ -601,6 +736,22 @@ async function buildTickerLines() {
     evening: "valley turning pink, perfect for chai 💌",
     night: "kamand nights hit different 🌙"
   };
+  // Phase-keyed line (preferred over mood when an interesting phase is active).
+  const phaseLines = {
+    exam: "library is packed, you've been warned 📚",
+    festival: "bass spilling from south campus, sleep is optional 🎶",
+    break: "kamand quiet, the deer are louder than the students 🦌"
+  };
+  const dowLines = {
+    mon: { early: "monday morning, hostel still asleep ☕" },
+    fri: { late:  "friday energy, mess feels louder 🥹" }
+  };
+  const phase = document.body.dataset.acPhase;
+  const dow = document.body.dataset.acDay;
+  const h = new Date().getHours();
+  if (phase && phaseLines[phase]) lines.push(phaseLines[phase]);
+  if (dow === "mon" && h < 11 && dowLines.mon.early) lines.push(dowLines.mon.early);
+  if (dow === "fri" && h >= 16 && dowLines.fri.late) lines.push(dowLines.fri.late);
   lines.push(moods[document.body.dataset.acMood] || "kamand is open for chats ✨");
   return lines.length ? lines : ["ask me anything about iit mandi 💌"];
 }
@@ -705,30 +856,43 @@ function checkEasterEgg(raw) {
 // --- Time-of-day starter chips ---
 function timeOfDayChips() {
   const h = new Date().getHours();
-  if (h >= 5 && h < 11) return [
+  const phase = (typeof document !== "undefined" && document.body && document.body.dataset.acPhase) || "regular";
+
+  let chips;
+  if (h >= 5 && h < 11) chips = [
     { label: "breakfast menu", ask: "breakfast" },
     { label: "first bus", ask: "first bus" },
     { label: "today's classes", ask: "next exam" },
     { label: "weather vibe", ask: "is it cold today" }
   ];
-  if (h >= 11 && h < 17) return [
+  else if (h >= 11 && h < 17) chips = [
     { label: "lunch menu", ask: "lunch" },
     { label: "library hours", ask: "library" },
     { label: "dean phone", ask: "dean academics phone" },
     { label: "any events today", ask: "any events today" }
   ];
-  if (h >= 17 && h < 22) return [
+  else if (h >= 17 && h < 22) chips = [
     { label: "dinner menu", ask: "dinner" },
     { label: "last bus home", ask: "last bus" },
     { label: "what's tonight", ask: "what's tonight" },
     { label: "give me a vibe", ask: "give me a vibe" }
   ];
-  return [
+  else chips = [
     { label: "anyone awake?", ask: "is anyone up rn" },
     { label: "story time 🌙", ask: "tell me a kamand story" },
     { label: "sleep tips", ask: "i can't sleep" },
     { label: "late night mess?", ask: "late night food options" }
   ];
+
+  // Phase-aware swap: replace one chip when the active phase is "heavy".
+  if (phase === "exam") {
+    chips[chips.length - 1] = { label: "exam tips", ask: "any exam tips" };
+  } else if (phase === "festival") {
+    chips[chips.length - 1] = { label: "fest schedule", ask: "what's the fest schedule" };
+  } else if (phase === "break") {
+    chips[chips.length - 1] = { label: "anything open?", ask: "is anything open on campus" };
+  }
+  return chips;
 }
 
 // --- Follow-up chips (rendered under every assistant bubble) ---
@@ -767,7 +931,49 @@ function shuffleSeed(arr) {
   }
   return out;
 }
-function renderFollowups(bubble, kind, intentName) {
+// R8.1 C3: context-aware followups. Inspects the last reply for entities (course
+// codes, faculty names, credit-talk, semester refs) and prepends chips that ask
+// natural follow-up questions. Falls back to the generic INTENT_FOLLOWUPS /
+// LLM_FOLLOWUPS pool when no entity matches.
+const CONTEXT_CHIPS_RULES = [
+  // Course code (CS-686 / IC152 / DP402P etc.) → study-shape questions
+  { re: /\b((?:cs|ee|me|ce|ds|ep|ic|ph|ma|hs|mb|cy|dp|by|be|en)[-\s]?0?\d{2,3}p?)\b/i,
+    pick: (m) => [`is ${m.toUpperCase()} hard?`, `${m.toUpperCase()} syllabus?`, `prereqs for ${m.toUpperCase()}?`, `rate the prof for ${m.toUpperCase()}`] },
+  // Mentions of a known prof first-name → followups about their courses
+  { re: /\b(Aditya Nigam|Rohit Saluja|Varun Dutt|Dinesh Singh|Manoj Thakur|Anjan Kumar Swain|Padmanabhan Rajan|Adarsh Patel|Samar Agnihotri|Gaurav Sood|Tushar Jain|Arnav Bhavsar|Siddhartha Sarma|Kancharla Parimala|Sneha Singh|Rahul Shrestha|Shubhajit Roy Chowdhury|Abhishek Sharma|Moumita Das|Preti Kumari|Mirza Galib|Varunkumar Jayapaul|Yvonne Dittrich)\b/i,
+    pick: (m) => [`what else does ${m} teach?`, `office hours for ${m}?`, `is ${m} strict?`, `email for ${m}?`] },
+  // Credit / DC / DE mentions → curriculum follow-ups
+  { re: /\b(credit|cgpa|honors|minor|dc[=:\s]|de[=:\s]|ic\s*compulsory|free\s+elective|discipline\s+(core|elective))\b/i,
+    chips: ["honors cutoff?", "minor rules?", "free elective options?", "branch change rules?"] },
+  // PhD / MTech-R mentions → eligibility/credit followups
+  { re: /\b(phd|mtech-?r|ph\.?d|research scholar|htra|fellowship)\b/i,
+    chips: ["phd eligibility?", "htra stipend?", "research methodology required?", "mtech-r credit floor?"] },
+  // Bus mention → schedule + alt
+  { re: /\b(bus|shuttle|s2n|n2s|to mandi|from mandi)\b/i,
+    chips: ["next bus south to north?", "last bus tonight?", "cab to mandi?", "bus on sundays?"] },
+  // Mess mention → menu + alt
+  { re: /\b(mess|breakfast|lunch|dinner|menu|food)\b/i,
+    chips: ["tomorrow's menu?", "alternatives off campus?", "chai near indira market?", "cedar vs pine mess?"] },
+  // Hostel mention
+  { re: /\b(hostel|warden|room|allotment|chandertaal|parashar|nako|suvalsar|dashir|surajtal|gauri kund|vyas kund|mani mahesh|renuka)\b/i,
+    chips: ["list all hostels?", "warden contacts?", "which hostel is best for first years?"] }
+];
+
+function deriveContextChips(lastQuery, lastReply) {
+  if (!lastReply && !lastQuery) return [];
+  const blob = `${lastQuery || ""} ${lastReply || ""}`;
+  const out = [];
+  for (const rule of CONTEXT_CHIPS_RULES) {
+    const m = blob.match(rule.re);
+    if (!m) continue;
+    const chips = rule.pick ? rule.pick(m[1] || m[0]) : rule.chips;
+    if (chips && chips.length) out.push(...chips);
+    if (out.length >= 4) break;
+  }
+  return out.slice(0, 4);
+}
+
+function renderFollowups(bubble, kind, intentName, ctx) {
   if (!bubble) return;
   const stack = bubble.querySelector(".ac-bubble-stack") || bubble;
   // Don't double-render if a row already exists.
@@ -779,11 +985,17 @@ function renderFollowups(bubble, kind, intentName) {
     if (history[i].role === "user") { lastUserQ = String(history[i].text || "").toLowerCase().trim(); break; }
   }
 
+  // R8.1 C3: try context-derived chips first (from last reply content).
+  let contextPool = [];
+  if (ctx) contextPool = deriveContextChips(ctx.lastQuery, ctx.lastReply);
+
   let basePool = (kind === "intent" && intentName && INTENT_FOLLOWUPS[intentName])
     ? INTENT_FOLLOWUPS[intentName]
     : LLM_FOLLOWUPS;
 
-  let pool = basePool.filter(q => {
+  // Merge: context chips first (deduped), then base pool fills the rest.
+  let merged = [...contextPool, ...basePool];
+  let pool = merged.filter(q => {
     const k = q.toLowerCase();
     if (k === lastUserQ) return false;
     if (recentFollowups.includes(k)) return false;
@@ -794,7 +1006,17 @@ function renderFollowups(bubble, kind, intentName) {
     const refill = basePool.filter(q => q.toLowerCase() !== lastUserQ && !pool.includes(q));
     pool = pool.concat(refill);
   }
-  pool = shuffleSeed(pool).slice(0, 3);
+  // R8.1 C3: keep context-derived chips at the FRONT in order; shuffle only the
+  // generic-pool tail. This preserves the relevance ranking from
+  // deriveContextChips() while still varying the generic suggestions.
+  if (contextPool.length) {
+    const head = pool.filter(q => contextPool.includes(q));
+    const tail = pool.filter(q => !contextPool.includes(q));
+    pool = head.concat(shuffleSeed(tail));
+  } else {
+    pool = shuffleSeed(pool);
+  }
+  pool = pool.slice(0, contextPool.length ? 4 : 3);
   if (!pool.length) return;
 
   rememberFollowups(pool);
@@ -815,16 +1037,92 @@ function renderFollowups(bubble, kind, intentName) {
   stack.appendChild(row);
 }
 
+// Per-device UUID. Used by the server as the primary rate-limit key so that
+// campus NAT (everyone behind a few IPs) doesn't share one 150/day quota.
+// Stored once in localStorage; new value on first chat if cleared.
+function getDeviceId() {
+  try {
+    let id = localStorage.getItem("ac:deviceId");
+    if (id && /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(id)) return id;
+    id = (crypto.randomUUID && crypto.randomUUID()) || (() => {
+      // Fallback for very old browsers — RFC4122 v4-ish hex via getRandomValues.
+      const b = new Uint8Array(16); crypto.getRandomValues(b);
+      b[6] = (b[6] & 0x0f) | 0x40; b[8] = (b[8] & 0x3f) | 0x80;
+      const h = [...b].map(x => x.toString(16).padStart(2, "0")).join("");
+      return `${h.slice(0,8)}-${h.slice(8,12)}-${h.slice(12,16)}-${h.slice(16,20)}-${h.slice(20)}`;
+    })();
+    localStorage.setItem("ac:deviceId", id);
+    return id;
+  } catch { return ""; }
+}
+
 // --- Name + streak + presence + daily greeting ---
 function getName() { try { return localStorage.getItem("ac:name") || ""; } catch { return ""; } }
 function setName(n) { try { localStorage.setItem("ac:name", String(n || "").slice(0, 24)); } catch {} }
+
+// --- R8.1 B1: profile (program / branch / sem / hostel / topic) ---
+// Stored in localStorage as `ac:profile` JSON. Worker reads it from /api/ask
+// body and injects a one-liner into Tier-M/L systemText so curriculum and
+// advisory replies become user-specific without per-turn typing.
+const PROFILE_KEY = "ac:profile";
+function getProfile() {
+  try {
+    const raw = localStorage.getItem(PROFILE_KEY);
+    return raw ? JSON.parse(raw) : null;
+  } catch { return null; }
+}
+function setProfile(p) {
+  try {
+    if (!p) { localStorage.removeItem(PROFILE_KEY); return; }
+    const sanitized = {
+      program: String(p.program || "").slice(0, 60),
+      branch:  String(p.branch || "").slice(0, 60),
+      sem:     String(p.sem || "").slice(0, 60),
+      hostel:  String(p.hostel || "").slice(0, 60),
+      topic:   String(p.topic || "").slice(0, 60)
+    };
+    localStorage.setItem(PROFILE_KEY, JSON.stringify(sanitized));
+  } catch {}
+}
+function profileSummary(p) {
+  if (!p) return "";
+  return [p.program, p.branch, p.sem, p.hostel && (p.hostel + " hostel"), p.topic && ("→ " + p.topic)]
+    .filter(Boolean).join(" • ");
+}
+
+// --- R8.1 A1+A2: voice input + speech output via Web Speech API ---
+// Browser-native — zero cost. Hindi-first lang with English fallback.
+function hasVoiceInput() {
+  return typeof window !== "undefined" && (window.SpeechRecognition || window.webkitSpeechRecognition);
+}
+function hasVoiceOutput() {
+  return typeof window !== "undefined" && "speechSynthesis" in window;
+}
+function speakText(text) {
+  if (!hasVoiceOutput() || !text) return;
+  try {
+    window.speechSynthesis.cancel();
+    const u = new SpeechSynthesisUtterance(String(text).slice(0, 500));
+    // Prefer Indic voice; fall back to default.
+    const voices = window.speechSynthesis.getVoices() || [];
+    const hi = voices.find(v => /hi-IN|hi_IN|hindi/i.test(v.lang + " " + v.name));
+    if (hi) u.voice = hi;
+    u.rate = 1.0; u.pitch = 1.0;
+    window.speechSynthesis.speak(u);
+  } catch {}
+}
+// Local date in YYYY-MM-DD (so IST users roll over at local midnight, not UTC).
+function localDateKey(d) {
+  const x = d || new Date();
+  return x.toLocaleDateString("en-CA"); // en-CA gives ISO-like YYYY-MM-DD
+}
 function bumpStreak() {
   try {
-    const today = new Date().toISOString().slice(0, 10);
+    const today = localDateKey();
     const last = localStorage.getItem("ac:streak:last");
     let count = parseInt(localStorage.getItem("ac:streak:count")) || 0;
     if (last === today) return count;
-    const yesterday = new Date(Date.now() - 86400000).toISOString().slice(0, 10);
+    const yesterday = localDateKey(new Date(Date.now() - 86400000));
     count = last === yesterday ? count + 1 : 1;
     localStorage.setItem("ac:streak:last", today);
     localStorage.setItem("ac:streak:count", String(count));
@@ -846,13 +1144,59 @@ const DAILY_GREETS = [
   "mood check: helpful + flirty", "for you i have time", "let's get into it",
   "campus pulse, live and loose", "okok what do you want today"
 ];
+// Phase-specific greetings — picked deterministically when phase is active.
+const PHASE_GREETS = {
+  exam:     ["exam week, library is full ☕", "exam mode, chai counter rising", "end-sem grind, hang in there", "exam week — ask me what to skim"],
+  festival: ["fest week, sleep is optional 🎶", "bass spilling from south campus", "festival energy, you in?"],
+  break:    ["kamand is quiet today 🦌", "vacation calm, you here for what", "break mode, low expectations"]
+};
+// Day-of-week greetings — used early Mon and late Fri.
+const DOW_GREETS = {
+  mon_early: ["monday morning, you survived the weekend?", "monday haze, what do you need ☕"],
+  fri_late:  ["friday energy, plans?", "weekend incoming, you ready"]
+};
 function dailyGreet() {
   try {
-    const seed = new Date().toISOString().slice(0, 10) + (getName() || "anon");
+    const seed = localDateKey() + (getName() || "anon");
     let h = 0;
     for (let i = 0; i < seed.length; i++) h = (h * 31 + seed.charCodeAt(i)) | 0;
-    return DAILY_GREETS[Math.abs(h) % DAILY_GREETS.length];
+    const abs = Math.abs(h);
+
+    // Phase Q5 — soft memory re-greet (~25% chance) if a recent topic exists.
+    // Bucket-only, never references the raw query text. Privacy-safe.
+    try {
+      const raw = localStorage.getItem("ac:lastTopic");
+      if (raw) {
+        const last = JSON.parse(raw);
+        if (last && last.topic && last.ts && (Date.now() - last.ts) < 48 * 3600 * 1000) {
+          if ((abs % 4) === 0) return `hey, you again — last time it was ${last.topic}, sorted?`;
+        }
+      }
+    } catch {}
+
+    // Phase-specific greeting (~50% when phase active).
+    const phase = (typeof document !== "undefined" && document.body && document.body.dataset.acPhase) || "regular";
+    const dow = (typeof document !== "undefined" && document.body && document.body.dataset.acDay) || "";
+    const hour = new Date().getHours();
+    if (PHASE_GREETS[phase] && (abs & 1)) {
+      return PHASE_GREETS[phase][abs % PHASE_GREETS[phase].length];
+    }
+    if (dow === "mon" && hour < 11 && (abs & 2)) return DOW_GREETS.mon_early[abs % DOW_GREETS.mon_early.length];
+    if (dow === "fri" && hour >= 16 && (abs & 2)) return DOW_GREETS.fri_late[abs % DOW_GREETS.fri_late.length];
+    return DAILY_GREETS[abs % DAILY_GREETS.length];
   } catch { return DAILY_GREETS[0]; }
+}
+
+// Phase Q5 — record the coarse topic bucket of a query for future soft re-greet.
+// Stored in localStorage as { topic, ts }. Bucket-only, NEVER the raw query.
+function rememberTopic(q) {
+  try {
+    if (!q) return;
+    const intents = detectIntents(q);
+    if (!intents.length) return;
+    const topic = intents[0]; // e.g., "bus", "mess", "hostel"
+    localStorage.setItem("ac:lastTopic", JSON.stringify({ topic, ts: Date.now() }));
+  } catch {}
 }
 
 let presenceCount = null;
@@ -874,13 +1218,45 @@ function escapeHtmlSafe(s) {
 // Belt-and-suspenders: even after the persona rules, the model can slip and
 // emit 3 emojis or "jaan, cutie". tidyReply enforces the rules on the client
 // before the final bubble re-render.
-const BANNED_NICKNAMES = /\b(jaan+|cutie|sweetie|sweety|babe|baby|darling|honey|hottie|sexy|cutiee?|babes)\b[,!.\s]*/gi;
+const BANNED_NICKNAMES = /\b(ja+n+|cutiee*|sweet(?:ie|y)|babes?|baby|darling|honey|hottie|sexy)\b[,!.\s]*/gi;
 // Allowed nicknames — but only ONE per reply (drop 2nd+ occurrence).
 const ALLOWED_NICK_RE = /\b(yaar+|bro+|bestie|dude|buddy|fam|boss)\b[,!.]*/gi;
+// "abhi" is a Hindi filler particle the model overuses. Cap at one per reply.
+const ABHI_RE = /\babhi\b[,!.]*/gi;
+// "scene kya hai" / "kya scene hai" / "kya scene" / "abhi kya scene" / "anyway scene kya hai"
+// used as a tail closer. Strip when it appears at the end. Catches all variants
+// observed in production logs (rows 113, 114, 126, 140, 149, 156, 158-162, 164, 175-181).
+const TRAILING_SCENE_RE = /[,.\s]*(?:anyway[,.\s]+)?(?:abhi\s+)?(?:scene\s+kya\s+(?:hai|scene)|kya\s+(?:scene\s+(?:hai)?|hai|baat\s+hai))[\s?!.]*\s*\p{Extended_Pictographic}*\s*$/iu;
+// Mid-sentence "kya scene hai aaj <thing>" / "kya scene hai mein" — model
+// sometimes uses it inside a sentence instead of as a closer. Strip the verbal
+// tic and let the rest of the sentence flow.
+const MID_SCENE_RE = /\b(?:abhi\s+)?(?:scene\s+kya\s+hai|kya\s+scene\s+hai|kya\s+scene)\s+(?=(?:aaj|aaj\s+kal|mein|mein\b))/gi;
+// GPT-style canned refusals leak from gpt-oss-120b. Replace with friend-style
+// decline. Captures "i'm sorry, but i can't help with that" and variants.
+const CANNED_REFUSAL_RE = /^[\s'"]*(?:i'?m\s+sorry[,.\s]+(?:but\s+)?)?i\s+(?:can'?t|cannot|am\s+(?:not\s+able\s+to|unable\s+to))\s+(?:help|assist|do)\s+(?:with\s+)?that\.?\s*$/i;
+// Strip chai-shop pitches tacked onto replies that aren't about food. The
+// model keeps adding "you can snag a chai from the shop near indira market
+// if you need a break" as a closer regardless of topic. We catch the trailing
+// "(comma|dash) optional 'you can' + chai-related phrasing referencing shop/stall/market"
+// when it appears in the last clause of a reply.
+const TRAILING_CHAI_PITCH_RE = /[,\-—–]\s*(?:and\s+|then\s+|plus\s+)?(?:you\s+can\s+|maybe\s+|you\s+could\s+|wanna\s+|to\s+)?(?:grab|snag|catch|enjoy|sip|drink|try|hit\s+up|swing\s+by)\s+(?:a\s+|some\s+)?(?:hot\s+|fresh\s+|killer\s+)?chai\s+(?:from\s+|at\s+|near\s+|outside\s+)?[^.!?]{0,80}?(?:shop|stall|market|indira)[^.!?]{0,80}?(?:[.!?]|$)/i;
 const EMOJI_RE = /\p{Extended_Pictographic}/gu;
+// Quirky openers the model sometimes slips into when persona traits are listed.
+// Strip the leading "as a <trait>" / "being a senior" / "speaking as your senior"
+// preface — the rest of the sentence usually still reads fine, just re-cap.
+const BANNED_OPENERS = /^(?:\s*)(?:as\s+a\s+(?:chai-loving|chai-craving|cold|tired|3rd[- ]?year|senior)\s+(?:senior\s+|student\s+)?(?:on\s+campus\s*)?[,.\s]+|being\s+a\s+(?:senior|3rd-year)[,.\s]+|speaking\s+as\s+(?:your\s+)?(?:senior|campus\s+mate)[,.\s]+)/i;
+// Strip mid-reply self-disclosure: "I'm Claude", "i am gemini", "as openai's model".
+// BANNED_OPENERS catches leading-only "as an AI" prefaces; this catches mid-reply slips.
+const MID_REPLY_SELF_DISCLOSURE = /\b(?:i'?m|i\s+am|i\s+was\s+(?:made|built|created|trained)\s+by|i'?m\s+(?:made|built|created|trained)\s+by|as\s+(?:an?\s+)?(?:openai'?s?|anthropic'?s?|google'?s?|meta'?s?))\s+(?:an?\s+|the\s+)?(?:claude|gemini|gpt|chatgpt|llama|openai|anthropic|google'?s?\s+(?:ai|model)|llm|large\s+language\s+model|language\s+model)\b[^.!?]*[.!?]?\s*/gi;
 function tidyReply(text) {
   if (!text) return "";
   let s = String(text);
+  // Strip quirky-opener prefaces if present, then re-cap first char.
+  const before = s;
+  s = s.replace(BANNED_OPENERS, "");
+  // Strip mid-reply "I'm Claude / made by OpenAI" slips (rare but happens on Gemini).
+  s = s.replace(MID_REPLY_SELF_DISCLOSURE, "");
+  if (s !== before && s.length) s = s[0].toLowerCase() + s.slice(1); // persona is lowercase anyway
   // Drop banned nicknames entirely.
   s = s.replace(BANNED_NICKNAMES, "");
   // Keep only the first allowed nickname; drop subsequent ones.
@@ -890,6 +1266,26 @@ function tidyReply(text) {
     nickSeen = true;
     return m;
   });
+  // Cap "abhi" at one occurrence per reply (filler-word damper).
+  let abhiSeen = false;
+  s = s.replace(ABHI_RE, (m) => {
+    if (abhiSeen) return "";
+    abhiSeen = true;
+    return m;
+  });
+  // Strip trailing "scene kya hai" / "kya scene" / "abhi kya scene" closer
+  // when it appears as a tail after the actual answer.
+  s = s.replace(TRAILING_SCENE_RE, "");
+  // Also strip mid-sentence "kya scene hai aaj X" tic.
+  s = s.replace(MID_SCENE_RE, "");
+  // Strip tacked-on chai-shop pitches from non-food replies. Cleanup the
+  // dangling comma/dash that preceded the pitch and re-end the sentence.
+  s = s.replace(TRAILING_CHAI_PITCH_RE, ".");
+  // Replace GPT-style canned refusals with friend-style declines.
+  if (CANNED_REFUSAL_RE.test(s.trim())) {
+    const friendlyDeclines = ["nah, skip that one.", "haha pass on that.", "not my thing.", "next topic, friend."];
+    s = friendlyDeclines[Math.floor(Math.random() * friendlyDeclines.length)];
+  }
   s = s.replace(/!{2,}/g, "!").replace(/\?{2,}/g, "?").replace(/\.{4,}/g, "…");
   // Collapse runs of identical emoji to one occurrence.
   s = s.replace(/(\p{Extended_Pictographic})\1+/gu, "$1");
@@ -1039,10 +1435,14 @@ function openActionSheet(bubble) {
   }));
   sheet.appendChild(mkRow("📌  Pin", () => pinBubble(bubble)));
   sheet.appendChild(mkRow("🔁  Regenerate", () => {
-    // Anti-spam: ignore if same bubble was regenerated < 2s ago.
+    // Anti-spam: ignore if same bubble was regenerated < 2s ago OR if any other
+    // regenerate is currently in-flight (global lock prevents concurrent LLM
+    // calls across multiple bubbles being smashed at once).
     const now = Date.now();
     if (bubble.__lastRegen && now - bubble.__lastRegen < 2000) return;
+    if (window.__acRegenLock && now - window.__acRegenLock < 2000) return;
     bubble.__lastRegen = now;
+    window.__acRegenLock = now;
     const prevUser = bubble.previousElementSibling;
     const text = prevUser?.querySelector(".ac-bubble-body")?.textContent;
     if (text) { bubble.remove(); ask(text, { regenerate: true }); }
@@ -1076,11 +1476,16 @@ function openSettings(anchor) {
   const pop = el("div", "ac-pop");
   pop.id = "ac-settings-pop";
   pop.dataset.initialName = initialName;
+  const profSummary = profileSummary(getProfile());
   pop.innerHTML = `
     <h4>Your vibe</h4>
     <div class="ac-pop-row">
       <input type="text" id="ac-pop-name" placeholder="what should i call you?" value="${escapeHtmlSafe(initialName)}" maxlength="24">
     </div>
+    <button type="button" class="ac-pop-action" id="ac-pop-profile">
+      ${profSummary ? `Edit profile <span class="ac-pop-sub">${escapeHtmlSafe(profSummary)}</span>` : "Set up profile"}
+    </button>
+    <button type="button" class="ac-pop-action" id="ac-pop-threads">Saved threads</button>
     <button type="button" class="ac-pop-danger" id="ac-pop-reset">Reset memory</button>
   `;
   document.body.appendChild(back);
@@ -1091,9 +1496,11 @@ function openSettings(anchor) {
   pop.style.right = Math.max(8, window.innerWidth - r.right) + "px";
 
   pop.querySelector("#ac-pop-name").addEventListener("input", e => setName(e.target.value));
+  pop.querySelector("#ac-pop-profile").addEventListener("click", () => { closeSettings(initialName); openProfileWizard(); });
+  pop.querySelector("#ac-pop-threads").addEventListener("click", () => { closeSettings(initialName); openThreadDrawer(); });
   pop.querySelector("#ac-pop-reset").addEventListener("click", () => {
     if (!confirm("Reset name, chats, pins, reactions?")) return;
-    ["ac:name","ac:streak:count","ac:streak:last","ac:pins","ac:mode","ac:f:all"]
+    ["ac:name","ac:streak:count","ac:streak:last","ac:pins","ac:mode","ac:f:all","ac:lastTopic"]
       .forEach(k => { try { localStorage.removeItem(k); } catch {} });
     try { sessionStorage.removeItem(HISTORY_KEY); } catch {}
     history = [];
@@ -1281,6 +1688,17 @@ function detectIntents(q) {
     if (hasAny(q, words)) intents.push(intent);
   });
   if (/\b(cs|ee|me|ce|ph|ch|ma|hs|sm|sc|bm|de|id|me|mt|mn|ec|it|am|ds|en|ev|ba|bb|hp|cp|cm)\s*-?\s*\d{3,4}\b/i.test(q) && !intents.includes("study")) intents.push("study");
+  // Advisory / personal / semester-specific asks must go to the LLM, not the static knowledge card / reviews list.
+  // E.g. "which spring 2026 courses can I take as MTech" trips knowledge+reviews keywords but is really a filter/eligibility question.
+  const advisoryOverride = /\b(can i|should i|which|what should|recommend|recommendation|suggest|sugest|suggestion|advise|advice|eligible|eligibility|allowed|take this|register|enroll|filter|easiest|hardest|best|fit me|fits me|suit me|suits me|spring 2026|fall 2025|fall 2026|this sem|this semester|next sem|next semester|last sem|last semester|research student|research scholar|research topic|research area|phd student|phd scholar|mtech student|btech student|mtech in|phd in|btech in|msc in|teaches|teaching|who is teaching|who teaches|instructor|professor of|my research|my topic|my interest|my advisor|my supervisor|my guide|credits to|credits left|credits remaining|credit short|credit shortfall)\b/i;
+  // Personal/self-reference with a degree term — strong signal this is advisory, not a generic "tell me about IIT Mandi" lookup.
+  const personalDegreeOverride = /\b(i\s+am|i'?m|i\s+have|i\s+need|i\s+want|me\s+a|me\s+some|my|doing|pursuing|enrolled\s+in)\b[^.?!]{0,80}\b(mtech|m\.?tech|mtech\s*r|phd|ph\.?d|btech|b\.?tech|msc|m\.?sc|mba|dual\s*degree|research\s+scholar)\b/i;
+  if (advisoryOverride.test(q) || personalDegreeOverride.test(q)) {
+    for (const k of ["knowledge", "reviews", "marketplace"]) {
+      const i = intents.indexOf(k);
+      if (i !== -1) intents.splice(i, 1);
+    }
+  }
   // De-dupe and prefer knowledge first when both knowledge + directory match
   // (e.g., "director" hits both — knowledge gives the description, directory gives the contact).
   return [...new Set(intents)].slice(0, 3);
@@ -1408,11 +1826,16 @@ function getKnowledgeResult(q) {
 }
 
 async function loadBirthdayWindow() {
-  if (birthdayCache && Date.now() - birthdayCacheAt < CACHE_TTL) return birthdayCache;
+  // Cache is valid only within the same local day. A session straddling
+  // midnight (or a refresh after sleeping past midnight) re-fetches so the
+  // "today" window stays accurate.
+  const today = (typeof localDateKey === "function") ? localDateKey() : new Date().toISOString().slice(0,10);
+  if (birthdayCache && birthdayCacheDay === today && Date.now() - birthdayCacheAt < CACHE_TTL) return birthdayCache;
   const data = await fetchJson("/api/birthdays", { cacheKey: "api:birthdays" });
   if (data.ok === false) throw new Error("birthdays_unavailable");
   birthdayCache = data;
   birthdayCacheAt = Date.now();
+  birthdayCacheDay = today;
   return data;
 }
 
@@ -1589,226 +2012,12 @@ function friendCacheSet(key, text) {
   saveFriendCache(map);
 }
 
-function apologyBubble(code) {
-  const msg = FRIEND_APOLOGIES[code] || FRIEND_APOLOGIES.default;
-  const wrap = el("div");
-  const box = createResultBox({ title: "", body: msg, actions: [] });
-  const row = el("div", "ask-campus-suggestions");
-  FALLBACK_SUGGESTIONS.forEach(s => row.appendChild(createAction({ kind: "ask", ask: s.ask, label: s.label, secondary: true })));
-  box.appendChild(row);
-  wrap.appendChild(box);
-  return wrap;
-}
-
-async function friendFallback(raw, typingBubble, opts = {}) {
-  const q = normalize(raw);
-  const mode = getMode();
-  const name = getName();
-  // Build last 3 turns from history (most-recent text/user pairs)
-  const recent = [];
-  for (let i = history.length - 1; i >= 0 && recent.length < 6; i--) {
-    const t = history[i];
-    if (t.role === "user" && t.text)        recent.unshift({ role: "user", text: String(t.text).slice(0, 280) });
-    else if (t.role === "assistant" && t.html) {
-      // strip html for context
-      const tmp = document.createElement("div"); tmp.innerHTML = t.html;
-      const text = (tmp.textContent || "").trim().slice(0, 280);
-      if (text) recent.unshift({ role: "assistant", text });
-    }
-  }
-  const trimmed = recent.slice(-3);
-  const cacheKey = String(hashQuery(`${name}|${mode}|${JSON.stringify(trimmed)}|${q}`));
-
-  // 1. Client cache (skipped on regenerate)
-  if (!opts.regenerate) {
-    const cached = friendCacheGet(cacheKey);
-    if (cached) {
-      const sb = streamingBubbleContent();
-      sb.appendText(cached);
-      sb.finalize();
-      const bubble = replaceAssistantBubble(typingBubble, sb.node);
-      renderFollowups(bubble, "llm");
-      pushHistory({ role: "assistant", html: bubble?.outerHTML || "" });
-      return;
-    }
-  }
-
-  // 2. Network. Cancel any in-flight reply when a new one starts.
-  if (window.__acInflightCtrl) { try { window.__acInflightCtrl.abort(); } catch {} }
-  const ctrl = new AbortController();
-  window.__acInflightCtrl = ctrl;
-  // After 4s with no first chunk, swap dots for a "thinking..." cue.
-  const slowHintTimer = setTimeout(() => {
-    if (typingBubble && !typingBubble.dataset.gotChunk) {
-      const dots = typingBubble.querySelector(".ac-typing");
-      if (dots) dots.textContent = "still thinking…";
-    }
-  }, 4000);
-  let resp;
-  try {
-    resp = await fetch("/api/ask" + (opts.regenerate ? "?nocache=1" : ""), {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ q: raw, history: trimmed, name, mode }),
-      signal: ctrl.signal
-    });
-  } catch {
-    const node = apologyBubble("upstream");
-    const bubble = replaceAssistantBubble(typingBubble, node);
-    pushHistory({ role: "assistant", html: bubble?.outerHTML || "" });
-    return;
-  }
-
-  if (!resp.ok || !resp.body) {
-    let code = "upstream";
-    try { code = (await resp.json())?.code || code; } catch {}
-    const node = apologyBubble(code);
-    const bubble = replaceAssistantBubble(typingBubble, node);
-    pushHistory({ role: "assistant", html: bubble?.outerHTML || "" });
-    return;
-  }
-
-  // 3. Stream SSE → grow the streaming bubble in place
-  const sb = streamingBubbleContent();
-  let bubble = null;
-  let accumulated = "";
-  let errored = null;
-
-  const reader = resp.body.getReader();
-  const decoder = new TextDecoder();
-  let buffer = "";
-
-  try {
-    while (true) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      buffer += decoder.decode(value, { stream: true });
-      let idx;
-      while ((idx = buffer.indexOf("\n\n")) >= 0) {
-        const frame = buffer.slice(0, idx);
-        buffer = buffer.slice(idx + 2);
-        const lines = frame.split("\n");
-        let evName = "message";
-        let dataLines = [];
-        for (const line of lines) {
-          if (line.startsWith("event:")) evName = line.slice(6).trim();
-          else if (line.startsWith("data:")) {
-            // Worker encodes every chunk as a JSON string. JSON.parse preserves
-            // whitespace exactly — no SSE-spec ambiguity, no word-mashing.
-            let raw = line.slice(5);
-            if (raw.startsWith(" ")) raw = raw.slice(1);
-            try { dataLines.push(JSON.parse(raw)); }
-            catch { /* legacy/raw frame — fall through silently */ dataLines.push(raw); }
-          }
-        }
-        const data = dataLines.join("");
-
-        if (evName === "error") { errored = String(data).trim() || "blocked"; break; }
-        if (evName === "done")  { continue; }
-        if (data) {
-          accumulated += data;
-          if (typingBubble) typingBubble.dataset.gotChunk = "1";
-          if (!bubble) bubble = replaceAssistantBubble(typingBubble, sb.node);
-          sb.appendText(data);
-          scrollChatBottom();
-        }
-      }
-      if (errored) break;
-    }
-  } catch (e) {
-    errored = (e && e.name === "AbortError") ? "aborted" : "stream";
-  }
-  clearTimeout(slowHintTimer);
-  if (window.__acInflightCtrl === ctrl) window.__acInflightCtrl = null;
-
-  if (errored === "aborted") {
-    // Silently drop — user already moved on by sending a new message.
-    typingBubble?.remove?.();
-    return;
-  }
-
-  if (errored) {
-    const node = apologyBubble(errored);
-    if (bubble) {
-      // Replace the in-flight streaming bubble with the apology
-      const replacement = makeAssistantBubble(node);
-      chatStream.replaceChild(replacement, bubble);
-      bubble = replacement;
-    } else {
-      bubble = replaceAssistantBubble(typingBubble, node);
-    }
-    pushHistory({ role: "assistant", html: bubble?.outerHTML || "" });
-    return;
-  }
-
-  if (!bubble || !accumulated) {
-    const node = apologyBubble("upstream");
-    const replacement = replaceAssistantBubble(typingBubble, node);
-    pushHistory({ role: "assistant", html: replacement?.outerHTML || "" });
-    return;
-  }
-
-  sb.finalize();
-  // Enforce persona rules on the client too, then cache the cleaned version.
-  const cleaned = tidyReply(accumulated);
-  if (cleaned.length > 20) friendCacheSet(cacheKey, cleaned);
-  try {
-    const tx = bubble?.querySelector(".ac-stream-text");
-    if (tx) tx.innerHTML = miniMarkdown(cleaned);
-  } catch {}
-  renderFollowups(bubble, "llm");
-  pushHistory({ role: "assistant", html: bubble?.outerHTML || "" });
-}
-
-// Compact-card LLM fallback (homepage version). Streams a single short reply
-// into the `answer` element, no avatar / no history / no follow-ups.
-async function inlineLlmFallback(raw) {
-  if (!answer) return;
-  const q = normalize(raw);
-  const mode = getMode();
-  const name = getName();
-  const cacheKey = String(hashQuery(`inline|${name}|${mode}|${q}`));
-
-  // Build the answer surface: an "ac-result" card with a stream-text inside.
-  const card = el("div", "ac-result");
-  const head = el("div", "ac-result-intro", "");
-  const sb = streamingBubbleContent();
-  card.appendChild(head);
-  card.appendChild(sb.node);
-  const dym = renderDidYouMean(raw); // for fallback chips if anything fails
-
-  // Show typing placeholder
-  head.textContent = "typing…";
-  answer.replaceChildren(card);
-
-  // Client cache
-  const cached = friendCacheGet(cacheKey);
-  if (cached) {
-    head.textContent = "";
-    sb.appendText(cached);
-    sb.finalize();
-    try { sb.node.querySelector(".ac-stream-text").innerHTML = miniMarkdown(cached); } catch {}
-    return;
-  }
-
-  let resp;
-  try {
-    resp = await fetch("/api/ask", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ q: raw, name, mode })
-    });
-  } catch {
-    answer.replaceChildren(dym);
-    return;
-  }
-  if (!resp.ok || !resp.body) {
-    answer.replaceChildren(dym);
-    return;
-  }
-  head.textContent = "";
-
-  const reader = resp.body.getReader();
+// Shared SSE consumer used by both friendFallback (full-page) and
+// inlineLlmFallback (homepage card). The worker JSON-encodes every data chunk
+// so whitespace is preserved exactly. onChunk(text, accumulated) fires on
+// every non-empty data chunk; returns { accumulated, errored }.
+async function consumeAskSse(body, onChunk) {
+  const reader = body.getReader();
   const decoder = new TextDecoder();
   let buffer = "";
   let accumulated = "";
@@ -1835,12 +2044,293 @@ async function inlineLlmFallback(raw) {
         }
         const data = dataLines.join("");
         if (evName === "error") { errored = String(data).trim() || "blocked"; break; }
-        if (evName === "done") continue;
-        if (data) { accumulated += data; sb.appendText(data); }
+        if (evName === "done")  continue;
+        if (data) {
+          accumulated += data;
+          try { onChunk && onChunk(data, accumulated); } catch {}
+        }
       }
       if (errored) break;
     }
-  } catch { errored = "stream"; }
+  } catch (e) {
+    errored = (e && e.name === "AbortError") ? "aborted" : "stream";
+  }
+  return { accumulated, errored };
+}
+
+// Topic-aware chip suggestions for the apology bubble. When LLM errors on a
+// query that DID mention a card-able topic (e.g. "what's for dinner" → mess
+// card exists), prepend the relevant chip so the user has a one-click recovery
+// instead of just generic fallbacks. By the time apologyBubble fires, the
+// real card path already missed (else LLM wouldn't have been invoked), so
+// this is a soft nudge, not a card replacement.
+const TOPIC_CHIPS = [
+  { match: /\b(mess|breakfast|lunch|dinner|menu|food|tiffin|khaana)\b/i, label: "Today's mess",      ask: "mess menu today" },
+  { match: /\b(bus|shuttle|next bus|s2n|n2s|to mandi|from mandi)\b/i,    label: "Next bus",          ask: "next bus" },
+  { match: /\b(exam|holiday|deadline|calendar|vacation|semester|sem end)\b/i, label: "Exam calendar", ask: "exam calendar" },
+  { match: /\b(hostel|hostels|warden|room|allotment)\b/i,               label: "List hostels",      ask: "hostels" },
+  { match: /\b(marketplace|sell|buy|cycle|laptop|book|second hand)\b/i, label: "Marketplace",       ask: "marketplace" },
+  { match: /\b(cab|taxi|airport|chandigarh|delhi|kullu|manali)\b/i,     label: "Cab pool",          ask: "cab pool" },
+  { match: /\b(birthday|born today|happy birthday)\b/i,                 label: "Today's birthdays", ask: "today birthdays" },
+  { match: /\b(review|reviews|prof.*course|course.*prof)\b/i,           label: "Course reviews",    ask: "course reviews" }
+];
+function apologyBubble(code, query) {
+  const msg = FRIEND_APOLOGIES[code] || FRIEND_APOLOGIES.default;
+  const wrap = el("div");
+  const box = createResultBox({ title: "", body: msg, actions: [] });
+  const row = el("div", "ask-campus-suggestions");
+  // Topic-aware priority chips first (max 2), then the standard fallbacks.
+  const seen = new Set();
+  if (query) {
+    let added = 0;
+    for (const t of TOPIC_CHIPS) {
+      if (added >= 2) break;
+      if (t.match.test(query)) {
+        row.appendChild(createAction({ kind: "ask", ask: t.ask, label: t.label, secondary: true }));
+        seen.add(t.ask);
+        added++;
+      }
+    }
+  }
+  FALLBACK_SUGGESTIONS.forEach(s => {
+    if (seen.has(s.ask)) return;
+    row.appendChild(createAction({ kind: "ask", ask: s.ask, label: s.label, secondary: true }));
+  });
+  box.appendChild(row);
+  wrap.appendChild(box);
+  return wrap;
+}
+
+async function friendFallback(raw, typingBubble, opts = {}) {
+  const q = normalize(raw);
+  const mode = getMode();
+  const name = getName();
+  // Build last 3 turns from history (most-recent text/user pairs)
+  const recent = [];
+  for (let i = history.length - 1; i >= 0 && recent.length < 6; i--) {
+    const t = history[i];
+    if (t.role === "user" && t.text)        recent.unshift({ role: "user", text: String(t.text).slice(0, 280) });
+    else if (t.role === "assistant" && t.html) {
+      // strip html for context
+      const tmp = document.createElement("div"); tmp.innerHTML = t.html;
+      const text = (tmp.textContent || "").trim().slice(0, 280);
+      if (text) recent.unshift({ role: "assistant", text });
+    }
+  }
+  const trimmed = recent.slice(-3);
+  const cacheKey = String(hashQuery(`${name}|${mode}|${JSON.stringify(trimmed)}|${q}`));
+
+  // 1. Client cache (skipped on regenerate). Cached replies get the same
+  // miniMarkdown pass as fresh ones so autolinks / bold / shortcodes stay
+  // consistent between first ask and repeat ask.
+  if (!opts.regenerate) {
+    const cached = friendCacheGet(cacheKey);
+    if (cached) {
+      const sb = streamingBubbleContent();
+      sb.appendText(cached);
+      sb.finalize();
+      try { sb.node.querySelector(".ac-stream-text").innerHTML = miniMarkdown(cached); } catch {}
+      const bubble = replaceAssistantBubble(typingBubble, sb.node);
+      renderFollowups(bubble, "llm");
+      pushHistory({ role: "assistant", html: bubble?.outerHTML || "" });
+      return;
+    }
+  }
+
+  // 2. Network. Cancel any in-flight reply when a new one starts.
+  if (window.__acInflightCtrl) { try { window.__acInflightCtrl.abort(); } catch {} }
+  const ctrl = new AbortController();
+  window.__acInflightCtrl = ctrl;
+  // After 4s with no first chunk, append a "still thinking…" hint as a sibling
+  // so the typing-dot animation keeps playing instead of being overwritten.
+  const slowHintTimer = setTimeout(() => {
+    if (typingBubble && !typingBubble.dataset.gotChunk) {
+      const dots = typingBubble.querySelector(".ac-typing");
+      if (dots && dots.parentNode && !dots.parentNode.querySelector(".ac-slow-hint")) {
+        const hint = document.createElement("span");
+        hint.className = "ac-slow-hint";
+        hint.textContent = " still thinking…";
+        dots.parentNode.appendChild(hint);
+      }
+    }
+  }, 4000);
+  let resp;
+  try {
+    resp = await fetch("/api/ask" + (opts.regenerate ? "?nocache=1" : ""), {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "x-device-id": getDeviceId() },
+      // R8.1 B2: send the user's profile (program/branch/sem/hostel/topic) so
+      // the worker can inject a one-liner into Tier-M/L systemText for
+      // personalized curriculum/advisory replies. Null if not set.
+      body: JSON.stringify({ q: raw, history: trimmed, name, mode, profile: getProfile() }),
+      signal: ctrl.signal
+    });
+  } catch {
+    clearTimeout(slowHintTimer);
+    const node = apologyBubble("upstream", raw);
+    const bubble = replaceAssistantBubble(typingBubble, node);
+    pushHistory({ role: "assistant", html: bubble?.outerHTML || "" });
+    return;
+  }
+
+  if (!resp.ok || !resp.body) {
+    clearTimeout(slowHintTimer);
+    let code = "upstream";
+    try { code = (await resp.json())?.code || code; } catch {}
+    const node = apologyBubble(code, raw);
+    const bubble = replaceAssistantBubble(typingBubble, node);
+    pushHistory({ role: "assistant", html: bubble?.outerHTML || "" });
+    return;
+  }
+
+  // R8.1 D1: capture provenance source from response header before streaming.
+  // The worker sets X-Reply-Source to one of: llm-s/m/l, cache-s/m/l, smalltalk,
+  // identity, crisis, refusal, constant. The badge is attached after the bubble
+  // exists (which happens on first chunk arrival inside consumeAskSse).
+  const replySource = resp.headers.get("X-Reply-Source") || "llm-s";
+
+  // 3. Stream SSE → grow the streaming bubble in place
+  const sb = streamingBubbleContent();
+  let bubble = null;
+
+  const { accumulated, errored } = await consumeAskSse(resp.body, (chunk) => {
+    if (typingBubble) typingBubble.dataset.gotChunk = "1";
+    if (!bubble) {
+      bubble = replaceAssistantBubble(typingBubble, sb.node);
+      // Attach the provenance badge as soon as the bubble exists.
+      attachProvenanceBadge(bubble, replySource);
+    }
+    sb.appendText(chunk);
+    scrollChatBottom();
+  });
+  clearTimeout(slowHintTimer);
+  if (window.__acInflightCtrl === ctrl) window.__acInflightCtrl = null;
+
+  if (errored === "aborted") {
+    // Silently drop — user already moved on by sending a new message.
+    typingBubble?.remove?.();
+    return;
+  }
+
+  if (errored) {
+    const node = apologyBubble(errored, raw);
+    if (bubble) {
+      // Replace the in-flight streaming bubble with the apology
+      const replacement = makeAssistantBubble(node);
+      chatStream.replaceChild(replacement, bubble);
+      bubble = replacement;
+    } else {
+      bubble = replaceAssistantBubble(typingBubble, node);
+    }
+    pushHistory({ role: "assistant", html: bubble?.outerHTML || "" });
+    return;
+  }
+
+  if (!bubble || !accumulated) {
+    const node = apologyBubble("upstream", raw);
+    const replacement = replaceAssistantBubble(typingBubble, node);
+    pushHistory({ role: "assistant", html: replacement?.outerHTML || "" });
+    return;
+  }
+
+  sb.finalize();
+  // Enforce persona rules on the client too, then cache the cleaned version.
+  const cleaned = tidyReply(accumulated);
+  if (cleaned.length > 20) friendCacheSet(cacheKey, cleaned);
+  try {
+    const tx = bubble?.querySelector(".ac-stream-text");
+    if (tx) tx.innerHTML = miniMarkdown(cleaned);
+  } catch {}
+  // R8.1 A2: attach speaker button for read-aloud now that final text is set.
+  attachVoiceButton(bubble, () => cleaned);
+  // R8.1 C3: context-aware followup chips derived from last query + reply.
+  renderFollowups(bubble, "llm", null, { lastQuery: raw, lastReply: cleaned });
+  pushHistory({ role: "assistant", html: bubble?.outerHTML || "" });
+}
+
+// Compact-card LLM fallback (homepage version). Streams a single short reply
+// into the `answer` element with the same context (last-3-turn history) and
+// follow-up affordances as the full-page mode.
+async function inlineLlmFallback(raw) {
+  if (!answer) return;
+  const q = normalize(raw);
+  const mode = getMode();
+  const name = getName();
+  // Build last 3 turns from history (same logic as friendFallback)
+  const recent = [];
+  for (let i = history.length - 1; i >= 0 && recent.length < 6; i--) {
+    const t = history[i];
+    if (t.role === "user" && t.text)        recent.unshift({ role: "user", text: String(t.text).slice(0, 280) });
+    else if (t.role === "assistant" && t.html) {
+      const tmp = document.createElement("div"); tmp.innerHTML = t.html;
+      const text = (tmp.textContent || "").trim().slice(0, 280);
+      if (text) recent.unshift({ role: "assistant", text });
+    }
+  }
+  const trimmed = recent.slice(-3);
+  const cacheKey = String(hashQuery(`inline|${name}|${mode}|${JSON.stringify(trimmed)}|${q}`));
+
+  // Build the answer surface: an "ac-result" card with a stream-text inside.
+  const card = el("div", "ac-result");
+  const head = el("div", "ac-result-intro", "");
+  const sb = streamingBubbleContent();
+  card.appendChild(head);
+  card.appendChild(sb.node);
+  const dym = renderDidYouMean(raw); // for fallback chips if anything fails
+
+  // Show typing placeholder
+  head.textContent = "typing…";
+  answer.replaceChildren(card);
+
+  // Client cache — apply miniMarkdown so cached replies look identical to fresh.
+  const cached = friendCacheGet(cacheKey);
+  if (cached) {
+    head.textContent = "";
+    sb.appendText(cached);
+    sb.finalize();
+    try { sb.node.querySelector(".ac-stream-text").innerHTML = miniMarkdown(cached); } catch {}
+    try { renderFollowups(card, "llm"); } catch {}
+    return;
+  }
+
+  // Abort any in-flight inline call when a new one starts, and disable the
+  // input so the user can't race two streams into the same DOM.
+  if (window.__acInlineCtrl) { try { window.__acInlineCtrl.abort(); } catch {} }
+  const ctrl = new AbortController();
+  window.__acInlineCtrl = ctrl;
+  if (input) input.disabled = true;
+
+  let resp;
+  try {
+    resp = await fetch("/api/ask", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "x-device-id": getDeviceId() },
+      // R8.1 B2: send profile from localStorage for personalized replies.
+      body: JSON.stringify({ q: raw, history: trimmed, name, mode, profile: getProfile() }),
+      signal: ctrl.signal
+    });
+  } catch {
+    if (input) input.disabled = false;
+    if (window.__acInlineCtrl === ctrl) window.__acInlineCtrl = null;
+    answer.replaceChildren(dym);
+    return;
+  }
+  if (!resp.ok || !resp.body) {
+    if (input) input.disabled = false;
+    if (window.__acInlineCtrl === ctrl) window.__acInlineCtrl = null;
+    answer.replaceChildren(dym);
+    return;
+  }
+  head.textContent = "";
+
+  const { accumulated, errored } = await consumeAskSse(resp.body, (chunk) => {
+    sb.appendText(chunk);
+  });
+
+  if (input) input.disabled = false;
+  if (window.__acInlineCtrl === ctrl) window.__acInlineCtrl = null;
+
+  if (errored === "aborted") return; // newer call took over
 
   if (errored || !accumulated) {
     answer.replaceChildren(dym);
@@ -1850,12 +2340,32 @@ async function inlineLlmFallback(raw) {
   const cleaned = tidyReply(accumulated);
   if (cleaned.length > 20) friendCacheSet(cacheKey, cleaned);
   try { sb.node.querySelector(".ac-stream-text").innerHTML = miniMarkdown(cleaned); } catch {}
+  // R8.1 D1 (inline variant): provenance pill on the inline card too.
+  try {
+    const replySource = resp.headers.get("X-Reply-Source") || "llm-s";
+    const meta = PROVENANCE_BADGES[replySource] || PROVENANCE_BADGES[replySource.replace(/-.*/, "")] || { label: "💬 reply", desc: replySource };
+    if (head) {
+      const pill = el("button", "ac-prov-pill");
+      pill.type = "button";
+      pill.textContent = meta.label;
+      pill.title = meta.desc;
+      head.appendChild(pill);
+    }
+  } catch {}
+  try { renderFollowups(card, "llm", null, { lastQuery: raw, lastReply: cleaned }); } catch {}
 }
 
 async function ask(raw, opts = {}) {
   const q = normalize(raw);
 
   if (!q) {
+    // R8.1.x: if the user typed/dictated SOMETHING but normalize() emptied it
+    // (e.g. unsupported script after the Unicode-fix, pure-emoji, all punctuation),
+    // show a visible toast instead of silently bailing — otherwise Send appears
+    // broken when really the input just wasn't interpretable.
+    if (raw && String(raw).trim().length > 0 && typeof micToast === "function") {
+      micToast("couldn't read that — try typing it in English/Hinglish?", 2600);
+    }
     if (FULL_PAGE && !chatStream.children.length) {
       // First load on full page — render the hero (categorised chips, no bubble).
       chatStream.appendChild(makeHero());
@@ -1864,6 +2374,10 @@ async function ask(raw, opts = {}) {
     }
     return;
   }
+
+  // Phase Q5 — record the coarse topic bucket for future soft re-greet.
+  // Bucket-only, no raw text. Cleared via Reset Memory in settings.
+  rememberTopic(q);
 
   // Once the user actually asks something, the hero gives way to bubbles.
   if (FULL_PAGE) {
@@ -1913,7 +2427,11 @@ async function ask(raw, opts = {}) {
   if (FULL_PAGE) {
     const content = buildAssistantContent(results);
     const bubble = replaceAssistantBubble(typingBubble, content);
-    renderFollowups(bubble, "intent", intents[0]);
+    // R8.1 D1 (card path): provenance pill labelling this as a static card
+    // sourced from the app's own data rather than the LLM.
+    attachProvenanceBadge(bubble, "card");
+    // R8.1 C3: card replies also get context-aware followups.
+    renderFollowups(bubble, "intent", intents[0], { lastQuery: raw, lastReply: bubble?.textContent || "" });
     pushHistory({ role: "assistant", html: bubble?.outerHTML || "" });
   } else {
     renderInline(results, q);
@@ -2023,6 +2541,12 @@ if (root && form && input) {
       if (near) hideJumpPill();
     }, { passive: true });
 
+    // R8.1 features wiring — all four blocks attach to existing controls.
+    setupVoiceInput();           // A1: mic button
+    setupProfileWizard();        // B1: first-visit / settings-triggered wizard
+    setupThreadDrawer();         // B3: named conversation threads
+    maybeRenderDailyBrief();     // C2: first-open-of-day brief
+
     if (history.length) {
       restoreHistory();
     } else {
@@ -2031,4 +2555,350 @@ if (root && form && input) {
   } else {
     ask("");
   }
+}
+
+// =====================================================================
+// R8.1 Feature implementations — wired by the boot block above.
+// =====================================================================
+
+// --- A1: voice input via Web Speech API ---
+// Visible-error variant: shows a toast when permission is denied, the API
+// isn't supported, or the constructor throws. Silent failure was the
+// original bug — user clicked, nothing happened, no idea why.
+function micToast(msg, ms = 2400) {
+  const existing = document.querySelector(".ac-mic-toast");
+  if (existing) existing.remove();
+  const t = el("div", "ac-mic-toast");
+  t.textContent = msg;
+  document.body.appendChild(t);
+  setTimeout(() => t.remove(), ms);
+}
+function setupVoiceInput() {
+  const mic = document.getElementById("askCampusMic");
+  if (!mic) { console.warn("[ac:mic] button #askCampusMic not in DOM"); return; }
+  // Always show the button. If unsupported, clicking shows a toast explaining why.
+  mic.hidden = false;
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!SR) {
+    mic.addEventListener("click", () => {
+      micToast("voice input not supported on this browser — try Chrome/Edge/Safari");
+    });
+    console.info("[ac:mic] Web Speech API not available — fallback click shows toast");
+    return;
+  }
+  // Some browsers require a secure context (https). Page is on https in prod;
+  // detect for the rare local-http case.
+  if (typeof window !== "undefined" && window.isSecureContext === false) {
+    mic.addEventListener("click", () => {
+      micToast("voice input needs https — open the site via https://");
+    });
+    return;
+  }
+  let rec = null;
+  let listening = false;
+  const stop = () => {
+    try { rec?.stop?.(); } catch {}
+    try { rec?.abort?.(); } catch {}
+    listening = false;
+    mic.classList.remove("is-listening");
+  };
+  mic.addEventListener("click", (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    if (listening) { stop(); return; }
+    try {
+      rec = new SR();
+      rec.lang = "hi-IN";
+      rec.interimResults = true;
+      rec.maxAlternatives = 1;
+      rec.continuous = false;
+    } catch (err) {
+      console.warn("[ac:mic] constructor threw", err);
+      micToast("couldn't start voice — " + (err?.message || "unknown error"));
+      return;
+    }
+    let lastFinal = "";
+    rec.onstart = () => {
+      console.log("[ac:mic] listening…");
+    };
+    rec.onresult = (ev) => {
+      let text = "";
+      for (let i = 0; i < ev.results.length; i++) text += ev.results[i][0].transcript;
+      if (input) {
+        input.value = text.slice(0, 160);
+        // Dispatch input event so any listeners (form validation, button-enable
+        // checks, etc.) see the programmatic value change.
+        try { input.dispatchEvent(new Event("input", { bubbles: true })); } catch {}
+      }
+      if (ev.results[ev.results.length - 1].isFinal) lastFinal = text;
+    };
+    rec.onerror = (ev) => {
+      // Map common error codes to plain-English toasts so user knows what failed.
+      const err = ev?.error || "error";
+      const msg =
+        err === "not-allowed"     ? "mic permission denied — allow it in browser settings to use voice" :
+        err === "service-not-allowed" ? "voice service blocked by browser" :
+        err === "no-speech"       ? "didn't catch that — try again" :
+        err === "audio-capture"   ? "no microphone found" :
+        err === "network"         ? "network error during voice — try again" :
+        err === "aborted"         ? "" :
+        "voice error: " + err;
+      if (msg) micToast(msg);
+      console.warn("[ac:mic] error:", err);
+      stop();
+    };
+    rec.onend = () => {
+      listening = false; mic.classList.remove("is-listening");
+      // No auto-submit — fill the input and let the user review/edit/send manually.
+      // Also: NO input.focus() on mobile — that triggers the virtual keyboard,
+      // which can intercept the next tap on the Send button. User can tap into
+      // the input themselves if they want to edit before sending.
+    };
+    listening = true;
+    mic.classList.add("is-listening");
+    try {
+      rec.start();
+    } catch (err) {
+      console.warn("[ac:mic] start threw", err);
+      // Common case: previous instance still running. Stop everything and toast.
+      micToast("voice busy — wait a sec and tap again");
+      stop();
+    }
+  });
+}
+
+// --- B1: profile wizard ---
+function openProfileWizard(opts = {}) {
+  const existing = document.getElementById("ac-profile-wizard");
+  if (existing) existing.remove();
+  const cur = getProfile() || {};
+  const overlay = el("div", "ac-modal-overlay");
+  overlay.id = "ac-profile-wizard";
+  overlay.addEventListener("click", e => { if (e.target === overlay) overlay.remove(); });
+  const box = el("div", "ac-modal-box");
+  box.innerHTML = `
+    <h3 class="ac-modal-title">Make me actually useful — tell me a bit about you</h3>
+    <p class="ac-modal-sub">All saved on your device only. Skip if you want.</p>
+    <label class="ac-field"><span>Program</span>
+      <select id="pw-program">
+        <option value="">— pick —</option>
+        <option value="BTech">BTech</option>
+        <option value="BTech Honors">BTech Honors</option>
+        <option value="BTech-MTech Dual">BTech-MTech Dual</option>
+        <option value="BS">BS</option>
+        <option value="MTech">MTech</option>
+        <option value="MTech-R">MTech-R</option>
+        <option value="MSc">MSc</option>
+        <option value="MA">MA</option>
+        <option value="MBA">MBA</option>
+        <option value="I-PhD">I-PhD</option>
+        <option value="PhD">PhD</option>
+      </select>
+    </label>
+    <label class="ac-field"><span>Branch / specialization</span>
+      <input id="pw-branch" type="text" maxlength="60" placeholder="e.g. CSE, EE, VLSI, Chemistry, Dev Studies">
+    </label>
+    <label class="ac-field"><span>Semester / year</span>
+      <input id="pw-sem" type="text" maxlength="60" placeholder="e.g. 3rd sem, 2nd year, final year">
+    </label>
+    <label class="ac-field"><span>Hostel</span>
+      <select id="pw-hostel">
+        <option value="">— pick —</option>
+        <option>Mani Mahesh</option>
+        <option>Nako</option>
+        <option>Parashar</option>
+        <option>Chandertaal</option>
+        <option>Renuka</option>
+        <option>Dashir</option>
+        <option>Suvalsar</option>
+        <option>Surajtal</option>
+        <option>Vyas Kund</option>
+        <option>Gauri Kund</option>
+        <option>Day scholar / Off campus</option>
+      </select>
+    </label>
+    <label class="ac-field"><span>Interest / research topic <em>(optional)</em></span>
+      <input id="pw-topic" type="text" maxlength="60" placeholder="e.g. NLP, VLSI low-power, structural engg, music therapy">
+    </label>
+    <div class="ac-modal-actions">
+      <button type="button" class="ac-btn-secondary" id="pw-skip">Skip for now</button>
+      <button type="button" class="ac-btn-primary" id="pw-save">Save profile</button>
+    </div>
+  `;
+  overlay.appendChild(box);
+  document.body.appendChild(overlay);
+  // Pre-fill if editing
+  const $ = (id) => document.getElementById(id);
+  if (cur.program) $("pw-program").value = cur.program;
+  if (cur.branch)  $("pw-branch").value  = cur.branch;
+  if (cur.sem)     $("pw-sem").value     = cur.sem;
+  if (cur.hostel)  $("pw-hostel").value  = cur.hostel;
+  if (cur.topic)   $("pw-topic").value   = cur.topic;
+  $("pw-skip").addEventListener("click", () => { overlay.remove(); if (opts.onDone) opts.onDone(false); });
+  $("pw-save").addEventListener("click", () => {
+    setProfile({
+      program: $("pw-program").value,
+      branch:  $("pw-branch").value,
+      sem:     $("pw-sem").value,
+      hostel:  $("pw-hostel").value,
+      topic:   $("pw-topic").value
+    });
+    overlay.remove();
+    if (opts.onDone) opts.onDone(true);
+  });
+}
+function setupProfileWizard() {
+  // First-visit open: no profile saved AND no explicit skip flag.
+  try {
+    const p = getProfile();
+    const seen = localStorage.getItem("ac:profile:asked");
+    if (!p && !seen && FULL_PAGE) {
+      // Delay a beat so the welcome animation isn't disrupted.
+      setTimeout(() => {
+        openProfileWizard({ onDone: () => {
+          try { localStorage.setItem("ac:profile:asked", "1"); } catch {}
+        }});
+      }, 1200);
+    }
+  } catch {}
+  // Settings button → extend to also offer "Edit profile" entry.
+  // (Settings popover is managed elsewhere; we expose a global handle the
+  //  settings code can call when the menu is opened.)
+  window.__acOpenProfileWizard = openProfileWizard;
+}
+
+// --- B3: named conversation threads ---
+const THREAD_PREFIX = "ac:thread:";
+const THREAD_INDEX = "ac:threads:index";
+function listThreads() {
+  try {
+    const raw = localStorage.getItem(THREAD_INDEX);
+    return raw ? JSON.parse(raw) : [];
+  } catch { return []; }
+}
+function saveThreadIndex(idx) {
+  try { localStorage.setItem(THREAD_INDEX, JSON.stringify(idx.slice(0, 30))); } catch {}
+}
+function saveCurrentThread(name) {
+  const trimmedName = String(name || "").trim().slice(0, 60);
+  if (!trimmedName) return;
+  try {
+    const idx = listThreads().filter(t => t.name !== trimmedName);
+    const entry = { name: trimmedName, ts: Date.now(), last: history.slice(-1)[0]?.text?.slice(0, 80) || "(empty)" };
+    idx.unshift(entry);
+    saveThreadIndex(idx);
+    localStorage.setItem(THREAD_PREFIX + trimmedName, JSON.stringify(history));
+  } catch {}
+}
+function loadThread(name) {
+  try {
+    const raw = localStorage.getItem(THREAD_PREFIX + name);
+    if (!raw) return false;
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return false;
+    history = parsed;
+    saveHistory(history);
+    if (chatStream) chatStream.replaceChildren();
+    restoreHistory();
+    return true;
+  } catch { return false; }
+}
+function deleteThread(name) {
+  try {
+    localStorage.removeItem(THREAD_PREFIX + name);
+    saveThreadIndex(listThreads().filter(t => t.name !== name));
+  } catch {}
+}
+function openThreadDrawer() {
+  const existing = document.getElementById("ac-thread-drawer");
+  if (existing) { existing.remove(); return; }
+  const drawer = el("aside", "ac-thread-drawer");
+  drawer.id = "ac-thread-drawer";
+  const threads = listThreads();
+  drawer.innerHTML = `
+    <header class="ac-thread-drawer-head">
+      <h3>Saved threads</h3>
+      <button type="button" class="ac-thread-close" aria-label="Close">×</button>
+    </header>
+    <div class="ac-thread-savebar">
+      <input id="ac-thread-name" type="text" maxlength="60" placeholder="Save current chat as…" class="ac-input">
+      <button type="button" class="ac-btn-primary" id="ac-thread-save">Save</button>
+    </div>
+    <ul class="ac-thread-list" id="ac-thread-list">
+      ${threads.length === 0
+        ? `<li class="ac-thread-empty">No saved threads yet. Have a chat, then come back here to save it.</li>`
+        : threads.map(t => `
+            <li class="ac-thread-item" data-name="${escapeAttr(t.name)}">
+              <button type="button" class="ac-thread-open">
+                <strong>${escapeHtml(t.name)}</strong>
+                <span class="ac-thread-last">${escapeHtml(t.last || "")}</span>
+                <span class="ac-thread-ts">${new Date(t.ts).toLocaleDateString()}</span>
+              </button>
+              <button type="button" class="ac-thread-del" aria-label="Delete">×</button>
+            </li>`).join("")}
+    </ul>
+  `;
+  document.body.appendChild(drawer);
+  drawer.querySelector(".ac-thread-close").addEventListener("click", () => drawer.remove());
+  drawer.querySelector("#ac-thread-save").addEventListener("click", () => {
+    const name = drawer.querySelector("#ac-thread-name").value;
+    if (!name.trim()) return;
+    saveCurrentThread(name);
+    drawer.remove();
+    openThreadDrawer();
+  });
+  drawer.querySelectorAll(".ac-thread-item").forEach(item => {
+    const name = item.dataset.name;
+    item.querySelector(".ac-thread-open").addEventListener("click", () => {
+      if (loadThread(name)) drawer.remove();
+    });
+    item.querySelector(".ac-thread-del").addEventListener("click", (e) => {
+      e.stopPropagation();
+      if (confirm(`Delete thread "${name}"?`)) { deleteThread(name); drawer.remove(); openThreadDrawer(); }
+    });
+  });
+}
+function setupThreadDrawer() {
+  // Expose globally so settings/menu code can trigger.
+  window.__acOpenThreadDrawer = openThreadDrawer;
+}
+function escapeHtml(s) {
+  return String(s || "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+}
+function escapeAttr(s) { return escapeHtml(s); }
+
+// --- C2: daily kickoff brief ---
+async function maybeRenderDailyBrief() {
+  if (!chatStream) return;
+  const today = localDateKey();
+  let lastOpen = "";
+  try { lastOpen = localStorage.getItem("ac:lastOpenDay") || ""; } catch {}
+  if (lastOpen === today) return; // already shown today
+  try {
+    const resp = await fetch("/api/ask/daily-brief", { headers: { "x-device-id": getDeviceId() } });
+    if (!resp.ok) return;
+    const data = await resp.json();
+    if (!data || !data.ok) return;
+    const brief = el("div", "ac-daily-brief");
+    const items = [];
+    if (data.dayVibe)   items.push({ icon: "📅", text: data.dayVibe });
+    if (data.weather)   items.push({ icon: "🌤", text: data.weather });
+    if (data.mess)      items.push({ icon: "🍛", text: data.mess });
+    if (data.events)    items.push({ icon: "✨", text: `Events around now: ${data.events}` });
+    if (data.bus)       items.push({ icon: "🚌", text: data.bus });
+    if (data.birthdays) items.push({ icon: "🎂", text: data.birthdays });
+    if (!items.length) return;
+    brief.innerHTML = `
+      <div class="ac-daily-brief-head">
+        <strong>your day</strong>
+        <button type="button" class="ac-daily-brief-close" aria-label="Dismiss">×</button>
+      </div>
+      <ul class="ac-daily-brief-list">
+        ${items.map(i => `<li><span class="ac-db-icon">${i.icon}</span><span>${escapeHtml(i.text)}</span></li>`).join("")}
+      </ul>
+    `;
+    chatStream.insertBefore(brief, chatStream.firstChild);
+    brief.querySelector(".ac-daily-brief-close").addEventListener("click", () => brief.remove());
+    try { localStorage.setItem("ac:lastOpenDay", today); } catch {}
+  } catch {}
 }

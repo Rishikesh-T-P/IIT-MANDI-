@@ -7,7 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&display=swap">
-  <link rel="stylesheet" href="style.css?v=ac16">
+  <link rel="stylesheet" href="style.css?v=ac75">
   <link rel="stylesheet" href="micro/micro.css">
   <link rel="stylesheet" href="midnight.css">
   <link rel="manifest" href="manifest.json">
@@ -16,7 +16,12 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="IIT Mandi">
-  <link rel="apple-touch-icon" href="icon.svg">
+  <link rel="apple-touch-icon" href="apple-touch-icon.png">
+  <link rel="apple-touch-icon" sizes="152x152" href="apple-touch-icon-152.png">
+  <link rel="apple-touch-icon" sizes="167x167" href="apple-touch-icon-167.png">
+  <link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png">
+  <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
+  <link rel="icon" type="image/png" sizes="512x512" href="icon-512.png">
 <script>
   (function(){var s=localStorage.getItem('theme')||'auto',t=s;if(s==='auto'){var h=new Date().getHours();t=(h>=22||h<6)?'dark':'light'}else if(s==='oled'){t='oled'}document.documentElement.setAttribute('data-theme',t);var fs=localStorage.getItem('iitmandi_font_size');if(fs)document.documentElement.setAttribute('data-font',fs);var ac=localStorage.getItem('iitmandi_accent');if(ac){var ds=document.documentElement.style;ds.setProperty('--accent',ac);var a2=localStorage.getItem('iitmandi_accent2');if(a2)ds.setProperty('--accent2',a2);var ab=localStorage.getItem('iitmandi_accent_bg');if(ab)ds.setProperty('--accent-bg',ab)};document.addEventListener('DOMContentLoaded',function(){var b=document.getElementById('themeToggle');if(b)b.textContent=s==='auto'?'🔄':s==='oled'?'⚫':t==='light'?'🌙':'☀️'})})();
 </script>
@@ -104,8 +109,11 @@
   <div class="home-hero-content">
     <div class="home-hero-icon">🏔️</div>
     <h1 class="home-hero-title">IIT Mandi Campus</h1>
-    <p class="home-hero-sub">Your anonymous campus life hub — find your community, post freely, connect with fellow students.</p>
-    <button class="btn-primary btn-lg" onclick="openCreateModal()">+ Create a Community</button>
+    <p class="home-hero-sub">Your corner of campus — anonymous, judgment-free. Find your people and say what you actually think.</p>
+    <div style="display:flex;gap:10px;flex-wrap:wrap;justify-content:center;margin-bottom:6px">
+      <button class="btn-primary btn-lg" onclick="openCreateModal()">+ Create a Community</button>
+      <button class="btn-primary btn-lg" id="heroInstallBtn" onclick="window.showInstallOverlay && window.showInstallOverlay(true)" style="background:#d4704a;display:none">📲 Install App</button>
+    </div>
     <div class="streak-badge" id="streakBadge" style="display:none" tabindex="0"
          title="You earn a streak by posting or commenting at least once a day. Miss a day and it resets!"
          aria-label="Daily streak: post or comment once a day to keep it growing">
@@ -113,7 +121,7 @@
     </div>
     <div class="live-activity">
       <span class="live-dot"></span>
-      <span><strong id="onlineCount">42</strong> students online now</span>
+      <span><strong id="onlineCount">52</strong> students online now</span>
     </div>
   </div>
 </div>
@@ -315,26 +323,23 @@
           <div class="stat"><strong>100%</strong><span>Anonymous</span></div>
           <div class="stat"><strong>∞</strong><span>Communities</span></div>
         </div>
-        <hr class="sidebar-divider">
-        <button class="btn-primary full-width" onclick="openCreateModal()">+ Create Community</button>
-        <button class="btn-ghost full-width btn-surprise" onclick="surpriseMe()">🎲 Surprise Me</button>
       </div>
     </div>
     <div class="sidebar-card">
       <div class="sidebar-card-body">
-        <a href="bus.html" id="sidebarBusLink" style="display:block;text-align:center;padding:9px 0;font-size:14px;font-weight:600;color:var(--text);text-decoration:none;border:1px solid var(--border);border-radius:var(--radius);margin-bottom:8px" class="btn-ghost full-width">🚌 Bus Tracker</a>
-        <a href="cab.html" id="sidebarCabPoolLink" style="display:block;text-align:center;padding:9px 0;font-size:14px;font-weight:600;color:var(--text);text-decoration:none;border:1px solid var(--border);border-radius:var(--radius);margin-bottom:8px" class="btn-ghost full-width">&#128661; Cab Pool</a>
-        <a href="directory.html" id="sidebarDirectoryLink" style="display:block;text-align:center;padding:9px 0;font-size:14px;font-weight:600;color:var(--text);text-decoration:none;border:1px solid var(--border);border-radius:var(--radius);margin-bottom:8px" class="btn-ghost full-width">📞 Campus Directory</a>
-        <a href="birthday.html" id="sidebarBirthdayLink" style="display:block;text-align:center;padding:9px 0;font-size:14px;font-weight:600;color:var(--text);text-decoration:none;border:1px solid var(--border);border-radius:var(--radius);margin-bottom:8px" class="btn-ghost full-width">&#127874; Campus Birthdays</a>
-        <a href="calendar.html" id="sidebarCalendarLink" style="display:block;text-align:center;padding:9px 0;font-size:14px;font-weight:600;color:var(--text);text-decoration:none;border:1px solid var(--border);border-radius:var(--radius);margin-bottom:8px" class="btn-ghost full-width">📅 Campus Calendar</a>
-        <a href="random.html" id="sidebarRandomLink" style="display:block;text-align:center;padding:9px 0;font-size:14px;font-weight:600;color:var(--text);text-decoration:none;border:1px solid var(--border);border-radius:var(--radius);margin-bottom:8px" class="btn-ghost full-width">🎲 Random Chat</a>
-        <a href="marketplace.html" style="display:block;text-align:center;padding:9px 0;font-size:14px;font-weight:600;color:var(--text);text-decoration:none;border:1px solid var(--border);border-radius:var(--radius);margin-bottom:8px" class="btn-ghost full-width">🛒 Campus Marketplace</a>
-        <a href="/hook" id="sidebarMatrimonyLink" style="display:block;text-align:center;padding:9px 0;font-size:14px;font-weight:600;color:var(--text);text-decoration:none;border:1px solid var(--border);border-radius:var(--radius);margin-bottom:8px" class="btn-ghost full-width">&#9825; Campus Hook</a>
-        <a href="reviews.html" style="display:block;text-align:center;padding:9px 0;font-size:14px;font-weight:600;color:var(--text);text-decoration:none;border:1px solid var(--border);border-radius:var(--radius);margin-bottom:8px" class="btn-ghost full-width">📚 Course Reviews</a>
-        <a href="meetup.html" id="sidebarMeetupLink" style="display:block;text-align:center;padding:9px 0;font-size:14px;font-weight:600;color:var(--text);text-decoration:none;border:1px solid var(--border);border-radius:var(--radius);margin-bottom:8px" class="btn-ghost full-width">🤝 Campus Meetups</a>
-        <a href="study/timetable.html" style="display:block;text-align:center;padding:9px 0;font-size:14px;font-weight:600;color:var(--text);text-decoration:none;border:1px solid var(--border);border-radius:var(--radius);margin-bottom:8px" class="btn-ghost full-width">🗓️ My Timetable</a>
-        <a href="study/grades.html" style="display:block;text-align:center;padding:9px 0;font-size:14px;font-weight:600;color:var(--text);text-decoration:none;border:1px solid var(--border);border-radius:var(--radius);margin-bottom:8px" class="btn-ghost full-width">🧮 SGPA / CGPA</a>
-        <a href="study/papers.html" style="display:block;text-align:center;padding:9px 0;font-size:14px;font-weight:600;color:var(--text);text-decoration:none;border:1px solid var(--border);border-radius:var(--radius);margin-bottom:8px" class="btn-ghost full-width">📄 PYQs</a>
+        <a href="bus.html" id="sidebarBusLink" class="sidebar-quick-link">🚌 Bus Tracker</a>
+        <a href="cab.html" id="sidebarCabPoolLink" class="sidebar-quick-link">&#128661; Cab Pool</a>
+        <a href="directory.html" id="sidebarDirectoryLink" class="sidebar-quick-link">📞 Campus Directory</a>
+        <a href="birthday.html" id="sidebarBirthdayLink" class="sidebar-quick-link">&#127874; Campus Birthdays</a>
+        <a href="calendar.html" id="sidebarCalendarLink" class="sidebar-quick-link">📅 Campus Calendar</a>
+        <a href="random.html" id="sidebarRandomLink" class="sidebar-quick-link">🎲 Random Chat</a>
+        <a href="marketplace.html" class="sidebar-quick-link">🛒 Campus Marketplace</a>
+        <a href="/hook" id="sidebarMatrimonyLink" class="sidebar-quick-link">&#9825; Campus Hook</a>
+        <a href="reviews.html" class="sidebar-quick-link">📚 Course Reviews</a>
+        <a href="meetup.html" id="sidebarMeetupLink" class="sidebar-quick-link">🤝 Campus Meetups</a>
+        <a href="study/timetable.html" class="sidebar-quick-link">🗓️ My Timetable</a>
+        <a href="study/grades.html" class="sidebar-quick-link">🧮 SGPA / CGPA</a>
+        <a href="study/papers.html" class="sidebar-quick-link">📄 PYQs</a>
         <button class="btn-ghost full-width" id="adminLoginBtn" onclick="adminLogin()" style="font-size:12px;color:var(--text3)" aria-label="Admin login">🛡️ Admin Login</button>
       </div>
     </div>
@@ -480,8 +485,8 @@
 <div class="welcome-overlay" id="welcomeOverlay" style="display:none" onclick="dismissWelcome()">
   <div class="welcome-card" onclick="event.stopPropagation()">
     <div class="welcome-card-icon">🏔️</div>
-    <h2>Welcome to IIT Mandi Campus!</h2>
-    <p>Your completely anonymous campus life hub — no logins, no tracking, no identity.</p>
+    <h2>Welcome to IIT Mandi Campus 🏔️</h2>
+    <p>This is your corner of campus — completely anonymous. No logins, no tracking, no identity. Just you and your people.</p>
     <div class="welcome-features">
       <div class="welcome-feature"><span class="welcome-feature-icon">🏘️</span><span>Join communities and post freely</span></div>
       <div class="welcome-feature"><span class="welcome-feature-icon">💬</span><span>Chat directly with other students</span></div>
@@ -526,6 +531,38 @@
     document.getElementById("pwaInstallBanner").style.display = "flex";
   });
 
+  // PWA install tracking — writes once per device to Firestore "pwa_installs/{deviceId}"
+  async function _logPwaInstall(source) {
+    try {
+      if (localStorage.getItem("iitmandi_pwa_install_logged") === "1") return;
+      const [{ db, getDeviceId }, { doc, setDoc, serverTimestamp }] = await Promise.all([
+        import("./firebase-config.js"),
+        import("https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js")
+      ]);
+      const id = getDeviceId();
+      const ua = navigator.userAgent || "";
+      const platform = /iphone|ipad|ipod/i.test(ua) ? "ios"
+                     : /android/i.test(ua) ? "android"
+                     : "desktop";
+      await setDoc(doc(db, "pwa_installs", id), {
+        deviceId: id,
+        platform,
+        source,            // "appinstalled" | "standalone_first_load"
+        userAgent: ua.slice(0, 200),
+        installedAt: serverTimestamp()
+      }, { merge: true });
+      localStorage.setItem("iitmandi_pwa_install_logged", "1");
+    } catch (e) { /* ignore — best effort */ }
+  }
+
+  // Android / Chrome: fires when the user completes install
+  window.addEventListener("appinstalled", () => _logPwaInstall("appinstalled"));
+
+  // iOS / any platform: page loaded as a standalone PWA = it's installed
+  if (window.matchMedia("(display-mode: standalone)").matches || window.navigator.standalone) {
+    _logPwaInstall("standalone_first_load");
+  }
+
   window.installPWA = async function() {
     if (!_deferredPrompt) return;
     _deferredPrompt.prompt();
@@ -538,16 +575,128 @@
     document.getElementById("pwaInstallBanner").style.display = "none";
   };
 
-  // Also show iOS/Safari install hint
-  const isIos = /iphone|ipad|ipod/i.test(navigator.userAgent);
-  const isInStandaloneMode = window.matchMedia("(display-mode: standalone)").matches || window.navigator.standalone;
-  if (isIos && !isInStandaloneMode) {
-    const banner = document.getElementById("pwaInstallBanner");
-    banner.style.display = "flex";
-    banner.querySelector(".pwa-text strong").textContent = "Install IIT Mandi Campus";
-    banner.querySelector(".pwa-text span").textContent = "Tap Share → Add to Home Screen for the full app experience";
-    banner.querySelector("#pwaInstallBtn").style.display = "none";
-  }
+  // Unified install overlay — shows on first visit for ALL platforms
+  (function(){
+    const ua = navigator.userAgent || "";
+    const isIos = /iphone|ipad|ipod/i.test(ua);
+    const isAndroid = /android/i.test(ua);
+    const isStandalone = window.matchMedia("(display-mode: standalone)").matches || window.navigator.standalone;
+    const inApp = /(FBAN|FBAV|Instagram|Line|MicroMessenger|WhatsApp|Snapchat|Twitter|TikTok|LinkedInApp)/i.test(ua);
+    const iosNonSafari = isIos && /CriOS|FxiOS|EdgiOS|OPiOS/i.test(ua);
+
+    // Reveal the "Install App" button in the hero unless already installed
+    if (!isStandalone) {
+      const btn = document.getElementById("heroInstallBtn");
+      if (btn) btn.style.display = "inline-flex";
+    }
+
+    window.showInstallOverlay = function(forced){
+      if (isStandalone) {
+        alert("You've already installed IIT Mandi Campus! Look for it on your home screen.");
+        return;
+      }
+      if (document.getElementById("iosInstallOverlay")) return; // already open
+      const o = document.createElement("div");
+      o.id = "iosInstallOverlay";
+      o.style.cssText = "position:fixed;inset:0;z-index:999998;background:rgba(10,12,18,.86);display:flex;align-items:flex-end;justify-content:center;padding:0;animation:fadeIn .2s ease;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif";
+      let body = "";
+      if (inApp) {
+        body = `
+          <div style="background:#1a1c24;color:#dde1f0;border-radius:20px 20px 0 0;padding:22px 22px 28px;max-width:480px;width:100%;box-shadow:0 -8px 40px rgba(0,0,0,.5)">
+            <div style="text-align:center;font-size:40px;margin-bottom:6px">🚫📱</div>
+            <h3 style="margin:0 0 8px;font-size:18px;text-align:center">Open in your browser</h3>
+            <p style="margin:0 0 16px;font-size:14px;color:#a0a5bf;text-align:center;line-height:1.5">
+              You're viewing this inside ${/Instagram/i.test(ua)?'Instagram':/FBAN|FBAV/i.test(ua)?'Facebook':/WhatsApp/i.test(ua)?'WhatsApp':'an in-app browser'}.
+              To install the app, tap <strong style="color:#dde1f0">⋯</strong> or <strong style="color:#dde1f0">Share</strong> and choose
+              <strong style="color:#d4704a">"Open in ${isIos?'Safari':'Browser'}"</strong>.
+            </p>
+            <button id="iosOverlayClose" style="width:100%;background:transparent;color:#a0a5bf;border:1px solid #2c2f3f;border-radius:12px;padding:12px;font-size:14px;font-weight:600;cursor:pointer">Got it</button>
+          </div>`;
+      } else if (iosNonSafari) {
+        body = `
+          <div style="background:#1a1c24;color:#dde1f0;border-radius:20px 20px 0 0;padding:22px 22px 28px;max-width:480px;width:100%;box-shadow:0 -8px 40px rgba(0,0,0,.5)">
+            <div style="text-align:center;font-size:40px;margin-bottom:6px">🧭</div>
+            <h3 style="margin:0 0 8px;font-size:18px;text-align:center">Open in Safari to install</h3>
+            <p style="margin:0 0 16px;font-size:14px;color:#a0a5bf;text-align:center;line-height:1.5">
+              On iPhone, only <strong style="color:#dde1f0">Safari</strong> can install web apps.
+              Copy the link and paste it in Safari, then tap <strong style="color:#d4704a">Share → Add to Home Screen</strong>.
+            </p>
+            <button id="iosOverlayCopy" style="width:100%;background:#d4704a;color:#fff;border:0;border-radius:12px;padding:12px;font-size:14px;font-weight:700;cursor:pointer;margin-bottom:8px">📋 Copy link</button>
+            <button id="iosOverlayClose" style="width:100%;background:transparent;color:#a0a5bf;border:1px solid #2c2f3f;border-radius:12px;padding:12px;font-size:14px;font-weight:600;cursor:pointer">Close</button>
+          </div>`;
+      } else if (isIos) {
+        body = `
+          <div style="background:#1a1c24;color:#dde1f0;border-radius:20px 20px 0 0;padding:22px 22px 28px;max-width:480px;width:100%;box-shadow:0 -8px 40px rgba(0,0,0,.5)">
+            <div style="display:flex;align-items:center;gap:12px;margin-bottom:14px">
+              <img src="apple-touch-icon.png" alt="" width="44" height="44" style="border-radius:10px">
+              <div style="flex:1">
+                <div style="font-weight:700;font-size:16px">Install IIT Mandi Campus</div>
+                <div style="font-size:12px;color:#a0a5bf">Works offline. No App Store needed.</div>
+              </div>
+            </div>
+            <ol style="margin:0 0 18px;padding-left:0;list-style:none;font-size:14px;line-height:1.6">
+              <li style="display:flex;gap:10px;margin-bottom:10px"><span style="background:#d4704a;color:#fff;width:22px;height:22px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font-size:12px;font-weight:700;flex-shrink:0">1</span><span>Tap the <strong>Share</strong> button <span style="display:inline-block;background:#2c2f3f;border-radius:6px;padding:1px 7px;font-size:12px">⬆️</span> at the bottom of Safari</span></li>
+              <li style="display:flex;gap:10px;margin-bottom:10px"><span style="background:#d4704a;color:#fff;width:22px;height:22px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font-size:12px;font-weight:700;flex-shrink:0">2</span><span>Scroll down and tap <strong>"Add to Home Screen"</strong> <span style="display:inline-block;background:#2c2f3f;border-radius:6px;padding:1px 7px;font-size:12px">➕</span></span></li>
+              <li style="display:flex;gap:10px"><span style="background:#d4704a;color:#fff;width:22px;height:22px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font-size:12px;font-weight:700;flex-shrink:0">3</span><span>Tap <strong>Add</strong> — the app appears on your home screen</span></li>
+            </ol>
+            <button id="iosOverlayClose" style="width:100%;background:transparent;color:#a0a5bf;border:1px solid #2c2f3f;border-radius:12px;padding:12px;font-size:14px;font-weight:600;cursor:pointer">Maybe later</button>
+          </div>`;
+      } else {
+        // Android / desktop
+        const hasPrompt = !!_deferredPrompt;
+        body = `
+          <div style="background:#1a1c24;color:#dde1f0;border-radius:20px 20px 0 0;padding:22px 22px 28px;max-width:480px;width:100%;box-shadow:0 -8px 40px rgba(0,0,0,.5)">
+            <div style="display:flex;align-items:center;gap:12px;margin-bottom:14px">
+              <img src="apple-touch-icon.png" alt="" width="44" height="44" style="border-radius:10px">
+              <div style="flex:1">
+                <div style="font-weight:700;font-size:16px">Install IIT Mandi Campus</div>
+                <div style="font-size:12px;color:#a0a5bf">Works offline. No Play Store needed.</div>
+              </div>
+            </div>
+            <p style="margin:0 0 16px;font-size:14px;color:#a0a5bf;line-height:1.55">
+              ${hasPrompt
+                ? 'Tap <strong style="color:#d4704a">Install</strong> below to add IIT Mandi Campus to your home screen — one tap, no Play Store.'
+                : (isAndroid
+                  ? 'Open the browser menu <strong style="color:#dde1f0">⋮</strong> at the top right and tap <strong style="color:#d4704a">"Install app"</strong> or <strong style="color:#d4704a">"Add to Home screen"</strong>.'
+                  : 'In your browser address bar, look for an <strong style="color:#d4704a">install icon</strong> (⊕ or 🖥️) and click it to install IIT Mandi Campus as a desktop app.')}
+            </p>
+            ${hasPrompt ? '<button id="iosOverlayInstall" style="width:100%;background:#d4704a;color:#fff;border:0;border-radius:12px;padding:14px;font-size:15px;font-weight:700;cursor:pointer;margin-bottom:8px">📲 Install Now</button>' : ''}
+            <button id="iosOverlayClose" style="width:100%;background:transparent;color:#a0a5bf;border:1px solid #2c2f3f;border-radius:12px;padding:12px;font-size:14px;font-weight:600;cursor:pointer">Maybe later</button>
+          </div>`;
+      }
+      o.innerHTML = body;
+      document.body.appendChild(o);
+      const close = function(){
+        if (!forced) localStorage.setItem("iitmandi_install_dismissed", String(Date.now()));
+        o.remove();
+      };
+      o.addEventListener("click", function(e){ if (e.target === o) close(); });
+      document.getElementById("iosOverlayClose")?.addEventListener("click", close);
+      document.getElementById("iosOverlayCopy")?.addEventListener("click", function(){
+        navigator.clipboard?.writeText(location.href);
+        this.textContent = "✓ Copied — now open Safari";
+      });
+      document.getElementById("iosOverlayInstall")?.addEventListener("click", async function(){
+        if (_deferredPrompt) {
+          _deferredPrompt.prompt();
+          await _deferredPrompt.userChoice;
+          _deferredPrompt = null;
+        }
+        close();
+      });
+    };
+
+    if (isStandalone) return;
+
+    // Auto-popup on first visit (suppressed for 7 days if dismissed)
+    const dismissed = localStorage.getItem("iitmandi_install_dismissed");
+    if (dismissed && (Date.now() - parseInt(dismissed,10)) < 7*24*60*60*1000) return;
+
+    if (true) {
+      // Defer slightly so it doesn't fight the boot splash
+      setTimeout(function(){ window.showInstallOverlay(false); }, 1500);
+    }
+  })();
 </script>
 <script src="app-config.js"></script>
 <script src="midnight-gate.js" defer></script>
@@ -556,8 +705,8 @@
 <script src="micro/interactions-a.js"></script>
 <script src="micro/interactions-b.js"></script>
 <script src="micro/init.js"></script>
-<script type="module" src="ask-campus.js?v=ac16"></script>
-<script type="module" src="home.js"></script>
+<script type="module" src="ask-campus.js?v=ac75"></script>
+<script type="module" src="home.js?v=ac75"></script>
 <script type="module" src="notifications.js"></script>
 </body>
 </html>

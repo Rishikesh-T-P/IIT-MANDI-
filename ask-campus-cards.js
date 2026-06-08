@@ -382,10 +382,11 @@ export function streamingBubbleContent() {
     node,
     appendText(chunk) {
       if (!chunk) return;
-      stream.textContent += String(chunk);
+      stream.appendChild(document.createTextNode(String(chunk)));
     },
     finalize() {
       node.classList.remove("ac-streaming");
+      stream.normalize();
     }
   };
 }

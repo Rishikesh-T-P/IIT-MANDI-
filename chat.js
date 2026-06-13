@@ -1,10 +1,12 @@
 import {
   getDeviceId, getMyNickname, escapeHtml, timeAgo,
-  showToast, trackEvent, loadFilterSetting, checkDailyLimit
+  showToast, trackEvent, loadFilterSetting, checkDailyLimit, trackFeatureOpen
 } from "./firebase-config.js";
+trackFeatureOpen("dm");
 import { containsNSFW, setFilterEnabled } from "./filter.js";
 import { openPicker } from "./picker.js";
 import {
+  createTypingChannel,
   fetchConversationByKey,
   fetchConversationMessages,
   fetchInboxRows,
@@ -14,7 +16,7 @@ import {
   subscribeConversationMessages,
   subscribeInbox,
   toTimeAgoTimestamp
-} from "./dm.js";
+} from "./dm-2.js";
 
 loadFilterSetting(setFilterEnabled).catch(() => {});
 
@@ -50,6 +52,30 @@ let messageUnsub = null;
 let bootstrapUnsub = null;
 let inboxUnsub = null;
 let inboxRows = [];
+let chatSearchQuery = "";
+let inboxSearchQuery = "";
+let typingChannel = null;
+let typingHideTimer = null;
+let lastTypingSentAt = 0;
+
+/* ── HIDDEN CONVERSATIONS (per-device "delete"; auto-unhides on a new message) ── */
+function getHiddenConvos() {
+  try { return JSON.parse(localStorage.getItem("hiddenConversations") || "{}"); }
+  catch { return {}; }
+}
+
+function isConvoHidden(row) {
+  const hiddenAt = getHiddenConvos()[row.conversation_id];
+  if (!hiddenAt) return false;
+  const lastMs = new Date(row.last_message_at || 0).getTime();
+  return lastMs <= new Date(hiddenAt).getTime();
+}
+
+function hideConversation(row) {
+  const hidden = getHiddenConvos();
+  hidden[row.conversation_id] = row.last_message_at || new Date().toISOString();
+  localStorage.setItem("hiddenConversations", JSON.stringify(hidden));
+}
 
 if (toId && toId !== myId) {
   initChat().catch(() => {
@@ -93,10 +119,14 @@ function sortMessages(messages) {
   });
 }
 
-function renderMessages(messages) {
+function renderMessages(allMessages) {
   const list = document.getElementById("messagesList");
   const empty = document.getElementById("chatEmpty");
   if (!list || !empty) return;
+
+  const messages = chatSearchQuery
+    ? allMessages.filter(m => (m.message || "").toLowerCase().includes(chatSearchQuery))
+    : allMessages;
 
   if (!messages.length) {
     empty.style.display = "block";
@@ -230,6 +260,44 @@ async function initChat() {
     }
   });
 
+  // Typing indicator — ephemeral broadcast, throttled to one ping per 1.5s
+  typingChannel = createTypingChannel(conversationKey, myId, () => {
+    const sub = document.getElementById("recipientSub");
+    if (!sub) return;
+    sub.textContent = "typing…";
+    if (typingHideTimer) clearTimeout(typingHideTimer);
+    typingHideTimer = setTimeout(() => { sub.textContent = "Anonymous · IIT Mandi"; }, 3000);
+  });
+  chatInput.addEventListener("input", () => {
+    const now = Date.now();
+    if (now - lastTypingSentAt < 1500) return;
+    lastTypingSentAt = now;
+    typingChannel?.sendTyping();
+  });
+  window.addEventListener("beforeunload", () => { typingChannel?.cleanup(); });
+
+  // In-conversation message search
+  const searchBtn = document.getElementById("chatSearchBtn");
+  const searchBar = document.getElementById("chatSearchBar");
+  const searchInput = document.getElementById("chatSearchInput");
+  if (searchBtn && searchBar && searchInput) {
+    searchBtn.addEventListener("click", () => {
+      const open = searchBar.style.display !== "none";
+      searchBar.style.display = open ? "none" : "";
+      if (open) {
+        chatSearchQuery = "";
+        searchInput.value = "";
+        renderMessages(currentMessages);
+      } else {
+        searchInput.focus();
+      }
+    });
+    searchInput.addEventListener("input", () => {
+      chatSearchQuery = searchInput.value.trim().toLowerCase();
+      renderMessages(currentMessages);
+    });
+  }
+
   await syncConversationState();
   watchConversationBootstrap();
 }
@@ -287,6 +355,11 @@ async function initInbox() {
   document.getElementById("inboxView").style.display = "block";
   document.title = "Messages — IIT Mandi Campus";
   document.getElementById("inboxLoading").style.display = "block";
+  const searchInput = document.getElementById("inboxSearchInput");
+  searchInput?.addEventListener("input", () => {
+    inboxSearchQuery = searchInput.value.trim().toLowerCase();
+    renderInbox();
+  });
   await refreshInbox();
   inboxUnsub = subscribeInbox(myId, payload => {
     const row = payload.new || payload.record;
@@ -356,11 +429,16 @@ function renderInbox() {
 
   empty.style.display = "none";
   const blockedIds = JSON.parse(localStorage.getItem("blockedUserIds") || "[]");
-  const visibleRows = _inboxUnreadOnly
-    ? inboxRows.filter(r => Number(r.unread_count || 0) > 0)
-    : inboxRows;
+  let visibleRows = inboxRows.filter(r => !isConvoHidden(r));
+  if (_inboxUnreadOnly) visibleRows = visibleRows.filter(r => Number(r.unread_count || 0) > 0);
+  if (inboxSearchQuery) {
+    visibleRows = visibleRows.filter(r =>
+      (r.other_nick || "").toLowerCase().includes(inboxSearchQuery) ||
+      (r.last_message_text || "").toLowerCase().includes(inboxSearchQuery)
+    );
+  }
   if (!visibleRows.length) {
-    list.innerHTML = `<div class="empty-state" style="margin:24px"><span class="empty-state-icon">📬</span><div>No unread conversations.</div></div>`;
+    list.innerHTML = `<div class="empty-state" style="margin:24px"><span class="empty-state-icon">📬</span><div>${inboxSearchQuery ? "No conversations match your search." : "No unread conversations."}</div></div>`;
     return;
   }
 
@@ -385,12 +463,21 @@ function renderInbox() {
           data-user-id="${escapeHtml(row.other_device_id || "")}"
           data-user-nick="${escapeHtml(otherNick)}"
         >${isBlocked ? "🔓" : "🚫"}</button>
+        <button class="convo-block-btn convo-hide-btn" title="Hide conversation">🗑</button>
       </div>`;
 
     const blockBtn = div.querySelector(".convo-block-btn");
     blockBtn.addEventListener("click", e => {
       e.stopPropagation();
       toggleInboxBlock(blockBtn.dataset.userId, blockBtn.dataset.userNick);
+    });
+    const hideBtn = div.querySelector(".convo-hide-btn");
+    hideBtn.addEventListener("click", e => {
+      e.stopPropagation();
+      if (!confirm(`Hide your conversation with "${otherNick}"? It comes back if they message you again.`)) return;
+      hideConversation(row);
+      renderInbox();
+      showToast("Conversation hidden.");
     });
     div.onclick = e => {
       if (e.target.closest(".convo-block-btn")) return;
@@ -410,6 +497,11 @@ function toggleInboxBlock(userId, userNick) {
   if (idx === -1) {
     if (!confirm(`Block "${userNick}"? You won't receive their messages.`)) return;
     blocked.push(userId);
+    try {
+      const nicks = JSON.parse(localStorage.getItem("blockedUserNicks") || "{}");
+      nicks[userId] = userNick;
+      localStorage.setItem("blockedUserNicks", JSON.stringify(nicks));
+    } catch (_) {}
     showToast(`🚫 ${userNick} blocked.`);
   } else {
     blocked.splice(idx, 1);

@@ -1,4 +1,5 @@
-import { getDeviceId, getMyNickname, escapeHtml, showToast, loadFeatureToggle, verifyAdminSession, checkDailyLimit } from "./firebase-config.js";
+import { getDeviceId, getMyNickname, escapeHtml, showToast, loadFeatureToggle, verifyAdminSession, checkDailyLimit, trackFeatureOpen } from "./firebase-config.js";
+trackFeatureOpen("cabPool");
 import { getSupabase } from "./supabase-config.js";
 import { containsNSFWStrict } from "./filter.js";
 
@@ -194,6 +195,11 @@ async function loadCabPools() {
     }
 
     allPools = (pools || []).map(p => ({ ...p, participantCount: counts[p.id] || 0, isJoined: joined.has(p.id) }));
+    // Cache my pool ids so notifications.js can alert me about joins/messages site-wide
+    const myPoolIds = allPools
+      .filter(p => p.isJoined || p.creator_device_id === myId)
+      .map(p => p.id);
+    localStorage.setItem("my_cab_pool_ids", JSON.stringify(myPoolIds));
     renderCabGrid();
   } catch {
     document.getElementById("cabGrid").innerHTML = `<div class="cab-empty">Could not load cab pools. Please try again.</div>`;
@@ -340,11 +346,20 @@ function renderCabDetail() {
   document.getElementById("cabChatPanel").style.display = (joined || isAdmin) ? "" : "none";
 }
 
+function updateMyPoolIdCache(poolId, add) {
+  try {
+    const ids = new Set(JSON.parse(localStorage.getItem("my_cab_pool_ids") || "[]"));
+    if (add) ids.add(poolId); else ids.delete(poolId);
+    localStorage.setItem("my_cab_pool_ids", JSON.stringify([...ids]));
+  } catch (_) {}
+}
+
 window.joinCabPool = async function() {
   if (!currentPool) return;
   try {
     const { error } = await supabase.from("cab_pool_participants").insert({ pool_id: currentPool.id, device_id: myId, nickname: myNick, role: "member" });
     if (error) throw error;
+    updateMyPoolIdCache(currentPool.id, true);
     showToast("Joined cab pool.");
     await openCabDetail(currentPool.id);
   } catch (e) {
@@ -356,6 +371,7 @@ window.leaveCabPool = async function() {
   if (!currentPool || !confirm("Leave this cab pool?")) return;
   try {
     await supabase.from("cab_pool_participants").delete().eq("pool_id", currentPool.id).eq("device_id", myId);
+    updateMyPoolIdCache(currentPool.id, false);
     showToast("Left cab pool.");
     await openCabDetail(currentPool.id);
   } catch {
@@ -639,6 +655,7 @@ window.submitCabPool = async function() {
     }
     const { error: joinError } = await supabase.from("cab_pool_participants").insert({ pool_id: data.id, device_id: myId, nickname: myNick, role: "creator" });
     if (joinError) throw joinError;
+    updateMyPoolIdCache(data.id, true);
     window.closeCabModal();
     resetCabForm();
     showToast("Cab pool created.");

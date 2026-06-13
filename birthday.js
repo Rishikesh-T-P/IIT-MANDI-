@@ -1,4 +1,5 @@
-import { getDeviceId, escapeHtml, showToast, loadFeatureToggle } from "./firebase-config.js";
+import { getDeviceId, escapeHtml, showToast, loadFeatureToggle, trackFeatureOpen } from "./firebase-config.js";
+trackFeatureOpen("birthday");
 
 const myId = getDeviceId();
 let birthdayDays = [];

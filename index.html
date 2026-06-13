@@ -7,7 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&display=swap">
-  <link rel="stylesheet" href="style.css?v=ac75">
+  <link rel="stylesheet" href="style.css?v=bdce8a9f92">
   <link rel="stylesheet" href="micro/micro.css">
   <link rel="stylesheet" href="midnight.css">
   <link rel="manifest" href="manifest.json">
@@ -190,59 +190,97 @@
       <div class="ask-campus-answer" id="askCampusAnswer" aria-live="polite"></div>
     </section>
 
-    <!-- QUICK LINKS (visible on mobile since sidebar is hidden) -->
-    <a href="bus.html" class="marketplace-strip bus-strip" id="busStrip">
-      🚌 <strong>Bus Tracker</strong><span class="marketplace-strip-sub"> — Next bus &amp; live tracking</span>
-      <span class="marketplace-strip-arrow">→</span>
+    <!-- FEEDBACK — inline glass card (opens shared modal) -->
+    <section class="feedback-card" id="feedbackInlineCard" aria-labelledby="feedbackInlineTitle">
+      <div class="feedback-card-head">
+        <span class="feedback-card-emoji" aria-hidden="true">💛</span>
+        <div class="feedback-card-copy">
+          <h2 id="feedbackInlineTitle">How's your experience?</h2>
+          <p>Tell us what to fix or build next takes five seconds.</p>
+        </div>
+        <div class="feedback-stars" id="feedbackInlineStars" role="radiogroup" aria-label="Rate your experience">
+          <button type="button" class="fb-star" data-val="1" role="radio" aria-checked="false" aria-label="1 star">★</button>
+          <button type="button" class="fb-star" data-val="2" role="radio" aria-checked="false" aria-label="2 stars">★</button>
+          <button type="button" class="fb-star" data-val="3" role="radio" aria-checked="false" aria-label="3 stars">★</button>
+          <button type="button" class="fb-star" data-val="4" role="radio" aria-checked="false" aria-label="4 stars">★</button>
+          <button type="button" class="fb-star" data-val="5" role="radio" aria-checked="false" aria-label="5 stars">★</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- QUICK LINKS — bento feature grid (visible on mobile/tablet since sidebar is hidden) -->
+    <div class="feature-grid" id="featureGrid">
+    <a href="bus.html" class="feature-tile bus-strip" id="busStrip">
+      <span class="feature-tile-icon">🚌</span>
+      <strong>Bus Tracker</strong><span class="feature-tile-sub">Next bus &amp; live tracking</span>
+      <span class="feature-tile-arrow">→</span>
     </a>
-    <a href="cab.html" class="marketplace-strip" id="cabPoolStrip">
-      &#128661; <strong>Cab Pool</strong><span class="marketplace-strip-sub"> - Share rides to Mandi, Delhi, Chandigarh &amp; more</span>
-      <span class="marketplace-strip-arrow">-&gt;</span>
+    <a href="cab.html" class="feature-tile" id="cabPoolStrip">
+      <span class="feature-tile-icon">&#128661;</span>
+      <strong>Cab Pool</strong><span class="feature-tile-sub">Share rides to Mandi, Delhi, Chandigarh &amp; more</span>
+      <span class="feature-tile-arrow">→</span>
     </a>
-    <a href="directory.html" class="marketplace-strip" id="directoryStrip">
-      📞 <strong>Campus Directory</strong><span class="marketplace-strip-sub"> — Search people, offices &amp; numbers</span>
-      <span class="marketplace-strip-arrow">→</span>
+    <a href="directory.html" class="feature-tile" id="directoryStrip">
+      <span class="feature-tile-icon">📞</span>
+      <strong>Campus Directory</strong><span class="feature-tile-sub">Search people, offices &amp; numbers</span>
+      <span class="feature-tile-arrow">→</span>
     </a>
-    <a href="birthday.html" class="marketplace-strip" id="birthdayStrip">
-      &#127874; <strong>Campus Birthdays</strong><span class="marketplace-strip-sub"> - Wish students celebrating this week</span>
-      <span class="marketplace-strip-arrow">-&gt;</span>
+    <a href="lost.html" class="feature-tile lostfound-strip" id="lostFoundStrip">
+      <span class="feature-tile-icon">🧳</span>
+      <strong>Lost &amp; Found</strong><span class="feature-tile-sub">Reunite lost items with their owners</span>
+      <span class="feature-tile-arrow">→</span>
     </a>
-    <a href="calendar.html" class="marketplace-strip calendar-strip" id="calendarStrip">
-      📅 <strong>Campus Calendar</strong><span class="marketplace-strip-sub"> — Academic dates, exams &amp; plan your own events</span>
-      <span class="marketplace-strip-arrow">→</span>
+    <a href="birthday.html" class="feature-tile" id="birthdayStrip">
+      <span class="feature-tile-icon">&#127874;</span>
+      <strong>Campus Birthdays</strong><span class="feature-tile-sub">Wish students celebrating this week</span>
+      <span class="feature-tile-arrow">→</span>
     </a>
-    <a href="random.html" class="marketplace-strip random-strip" id="randomStrip">
-      🎲 <strong>Random Chat</strong><span class="marketplace-strip-sub"> — Meet someone anonymous on campus</span>
-      <span class="marketplace-strip-arrow">→</span>
+    <a href="calendar.html" class="feature-tile calendar-strip" id="calendarStrip">
+      <span class="feature-tile-icon">📅</span>
+      <strong>Campus Calendar</strong><span class="feature-tile-sub">Academic dates, exams &amp; your own events</span>
+      <span class="feature-tile-arrow">→</span>
     </a>
-    <a href="marketplace.html" class="marketplace-strip" id="marketplaceStrip">
-      🛒 <strong>Campus Marketplace</strong><span class="marketplace-strip-sub"> — Buy &amp; sell books, electronics &amp; more</span>
-      <span class="marketplace-strip-arrow">→</span>
+    <a href="random.html" class="feature-tile random-strip" id="randomStrip">
+      <span class="feature-tile-icon">🎲</span>
+      <strong>Random Chat</strong><span class="feature-tile-sub">Meet someone anonymous on campus</span>
+      <span class="feature-tile-arrow">→</span>
     </a>
-    <a href="/hook" class="marketplace-strip" id="matrimonyStrip">
-      &#9825; <strong>Campus Hook</strong><span class="marketplace-strip-sub"> - Profiles, roses &amp; respectful campus chats</span>
-      <span class="marketplace-strip-arrow">-&gt;</span>
+    <a href="marketplace.html" class="feature-tile" id="marketplaceStrip">
+      <span class="feature-tile-icon">🛒</span>
+      <strong>Campus Marketplace</strong><span class="feature-tile-sub">Buy &amp; sell books, electronics &amp; more</span>
+      <span class="feature-tile-arrow">→</span>
     </a>
-    <a href="reviews.html" class="marketplace-strip reviews-strip" id="reviewsStrip">
-      📚 <strong>Course Reviews</strong><span class="marketplace-strip-sub"> — Rate courses &amp; professors</span>
-      <span class="marketplace-strip-arrow">→</span>
+    <a href="/hook" class="feature-tile" id="matrimonyStrip">
+      <span class="feature-tile-icon">&#9825;</span>
+      <strong>Campus Hook</strong><span class="feature-tile-sub">Profiles, roses &amp; respectful campus chats</span>
+      <span class="feature-tile-arrow">→</span>
     </a>
-    <a href="meetup.html" class="marketplace-strip meetup-strip" id="meetupStrip">
-      🤝 <strong>Campus Meetups</strong><span class="marketplace-strip-sub"> — Join events &amp; meet fellow students</span>
-      <span class="marketplace-strip-arrow">→</span>
+    <a href="reviews.html" class="feature-tile reviews-strip" id="reviewsStrip">
+      <span class="feature-tile-icon">📚</span>
+      <strong>Course Reviews</strong><span class="feature-tile-sub">Rate courses &amp; professors</span>
+      <span class="feature-tile-arrow">→</span>
     </a>
-    <a href="study/timetable.html" class="marketplace-strip" id="timetableStrip">
-      🗓️ <strong>My Timetable</strong><span class="marketplace-strip-sub"> — Build your weekly grid &amp; spot conflicts</span>
-      <span class="marketplace-strip-arrow">→</span>
+    <a href="meetup.html" class="feature-tile meetup-strip" id="meetupStrip">
+      <span class="feature-tile-icon">🤝</span>
+      <strong>Campus Meetups</strong><span class="feature-tile-sub">Join events &amp; meet fellow students</span>
+      <span class="feature-tile-arrow">→</span>
     </a>
-    <a href="study/grades.html" class="marketplace-strip" id="gradesStrip">
-      🧮 <strong>SGPA / CGPA</strong><span class="marketplace-strip-sub"> — IIT Mandi 10-point grading calculator</span>
-      <span class="marketplace-strip-arrow">→</span>
+    <a href="study/timetable.html" class="feature-tile" id="timetableStrip">
+      <span class="feature-tile-icon">🗓️</span>
+      <strong>My Timetable</strong><span class="feature-tile-sub">Build your weekly grid &amp; spot conflicts</span>
+      <span class="feature-tile-arrow">→</span>
     </a>
-    <a href="study/papers.html" class="marketplace-strip" id="papersStrip">
-      📄 <strong>PYQs</strong><span class="marketplace-strip-sub"> — Previous-year questions, sorted by course</span>
-      <span class="marketplace-strip-arrow">→</span>
+    <a href="study/grades.html" class="feature-tile" id="gradesStrip">
+      <span class="feature-tile-icon">🧮</span>
+      <strong>SGPA / CGPA</strong><span class="feature-tile-sub">IIT Mandi 10-point grading calculator</span>
+      <span class="feature-tile-arrow">→</span>
     </a>
+    <a href="study/papers.html" class="feature-tile" id="papersStrip">
+      <span class="feature-tile-icon">📄</span>
+      <strong>PYQs</strong><span class="feature-tile-sub">Previous-year questions, sorted by course</span>
+      <span class="feature-tile-arrow">→</span>
+    </a>
+    </div>
 
     <!-- DAILY PROMPT CARD (hidden until subs load) -->
     <div id="dailyPromptCard" class="daily-prompt-card" style="display:none"></div>
@@ -330,6 +368,7 @@
         <a href="bus.html" id="sidebarBusLink" class="sidebar-quick-link">🚌 Bus Tracker</a>
         <a href="cab.html" id="sidebarCabPoolLink" class="sidebar-quick-link">&#128661; Cab Pool</a>
         <a href="directory.html" id="sidebarDirectoryLink" class="sidebar-quick-link">📞 Campus Directory</a>
+        <a href="lost.html" id="sidebarLostFoundLink" class="sidebar-quick-link">🧳 Lost &amp; Found</a>
         <a href="birthday.html" id="sidebarBirthdayLink" class="sidebar-quick-link">&#127874; Campus Birthdays</a>
         <a href="calendar.html" id="sidebarCalendarLink" class="sidebar-quick-link">📅 Campus Calendar</a>
         <a href="random.html" id="sidebarRandomLink" class="sidebar-quick-link">🎲 Random Chat</a>
@@ -477,6 +516,52 @@
 
 <!-- FAB — mobile create community button -->
 <button type="button" class="fab" aria-label="Create a new community" onclick="openCreateModal()">+</button>
+
+<!-- FEEDBACK — floating pill (bottom-left, opens shared modal) -->
+<button type="button" class="feedback-fab" id="feedbackFab" onclick="openFeedback()" aria-label="Share your feedback">
+  👋 <span>Feedback</span>
+</button>
+
+<!-- FEEDBACK MODAL (shared by inline card + floating pill) -->
+<div class="modal-overlay" id="feedbackModal" style="display:none" role="dialog" aria-modal="true" aria-labelledby="feedbackModalTitle" onclick="closeFeedback()">
+  <div class="modal" style="max-width:460px" onclick="event.stopPropagation()">
+    <div class="modal-header">
+      <h2 id="feedbackModalTitle">Share your feedback</h2>
+      <button type="button" class="modal-close" onclick="closeFeedback()" aria-label="Close dialog">✕</button>
+    </div>
+    <div class="modal-body" style="gap:16px">
+      <div class="fb-field">
+        <label class="fb-label">Your rating</label>
+        <div class="feedback-stars feedback-stars-lg" id="feedbackModalStars" role="radiogroup" aria-label="Rating">
+          <button type="button" class="fb-star" data-val="1" role="radio" aria-checked="false" aria-label="1 star">★</button>
+          <button type="button" class="fb-star" data-val="2" role="radio" aria-checked="false" aria-label="2 stars">★</button>
+          <button type="button" class="fb-star" data-val="3" role="radio" aria-checked="false" aria-label="3 stars">★</button>
+          <button type="button" class="fb-star" data-val="4" role="radio" aria-checked="false" aria-label="4 stars">★</button>
+          <button type="button" class="fb-star" data-val="5" role="radio" aria-checked="false" aria-label="5 stars">★</button>
+        </div>
+      </div>
+      <div class="fb-field">
+        <label class="fb-label">What's this about?</label>
+        <div class="fb-chips" id="feedbackChips">
+          <button type="button" class="fb-chip" data-cat="bug">🐞 Bug</button>
+          <button type="button" class="fb-chip" data-cat="idea">💡 Idea</button>
+          <button type="button" class="fb-chip" data-cat="praise">💛 Praise</button>
+          <button type="button" class="fb-chip" data-cat="other">💬 Other</button>
+        </div>
+      </div>
+      <div class="fb-field">
+        <label class="fb-label" for="feedbackText">Tell us more <span class="fb-optional">(optional)</span></label>
+        <textarea id="feedbackText" class="form-textarea" maxlength="500" rows="3"
+          placeholder="What's working? What's not? What should we build next?"></textarea>
+        <div class="fb-counter"><span id="feedbackCount">0</span>/500</div>
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn-ghost" onclick="closeFeedback()">Cancel</button>
+      <button class="btn-primary" id="feedbackSubmitBtn" onclick="submitFeedback()">Send feedback</button>
+    </div>
+  </div>
+</div>
 
 <!-- Toast container (was missing on home page — service worker tries to append here) -->
 <div id="toastContainer" class="toast-container" aria-live="polite" aria-atomic="true"></div>
@@ -705,8 +790,9 @@
 <script src="micro/interactions-a.js"></script>
 <script src="micro/interactions-b.js"></script>
 <script src="micro/init.js"></script>
-<script type="module" src="ask-campus.js?v=ac75"></script>
-<script type="module" src="home.js?v=ac75"></script>
-<script type="module" src="notifications.js"></script>
+<script type="module" src="ask-campus.js?v=278c5e2f71"></script>
+<script type="module" src="home.js?v=6b3c246056"></script>
+<script type="module" src="feedback.js?v=d31c633dfe"></script>
+<script type="module" src="notifications-2.js"></script>
 </body>
 </html>

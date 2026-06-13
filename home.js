@@ -1,4 +1,4 @@
-import { db, getDeviceId, getMyNickname, hashPassword, showToast, timeAgo, escapeHtml, setAdminSession, verifyAdminSession, trackEvent, logAdminAction, loadFilterSetting, loadFeatureToggle, getStreak } from "./firebase-config.js";
+import { db, getDeviceId, getMyNickname, hashPassword, showToast, timeAgo, escapeHtml, setAdminSession, verifyAdminSession, trackEvent, logAdminAction, loadFilterSetting, loadFeatureToggle, getStreak, trackSearch } from "./firebase-config.js";
 import { containsNSFWStrict, isForbiddenCommunityName, setFilterEnabled } from "./filter.js";
 
 loadFilterSetting(setFilterEnabled).catch(() => {});
@@ -164,6 +164,12 @@ async function init() {
     if (!on) {
       document.getElementById("meetupStrip")?.remove();
       document.getElementById("sidebarMeetupLink")?.remove();
+    }
+  }).catch(() => {});
+  loadFeatureToggle("lostFoundEnabled", true).then(on => {
+    if (!on) {
+      document.getElementById("lostFoundStrip")?.remove();
+      document.getElementById("sidebarLostFoundLink")?.remove();
     }
   }).catch(() => {});
 }
@@ -651,15 +657,20 @@ function renderGridInto(grid, subs) {
         <div class="community-card-desc">${s.description}</div>
         <div class="community-card-footer">
           <span class="community-members">${(s.memberCount||0).toLocaleString()} members</span>
-          <button class="join-btn ${isJoined ? "joined" : ""}"
-            title="${isJoined ? "Leave this community (stops following posts)" : "Follow this community — it'll show in your Joined tab and counts toward member numbers"}"
-            aria-label="${isJoined ? "Leave " + s.name : "Join " + s.name}"
-            onclick="toggleJoin(event,'${s.id}',this)">${isJoined ? "Joined" : "Join"}</button>
+          <div class="community-card-actions">
+            <button class="share-btn" title="Share this community with friends"
+              aria-label="Share ${s.name}"
+              onclick="shareCommunity(event,'${s.slug}','${s.name}')">🔗</button>
+            <button class="join-btn ${isJoined ? "joined" : ""}"
+              title="${isJoined ? "Leave this community (stops following posts)" : "Follow this community — it'll show in your Joined tab and counts toward member numbers"}"
+              aria-label="${isJoined ? "Leave " + s.name : "Join " + s.name}"
+              onclick="toggleJoin(event,'${s.id}',this)">${isJoined ? "Joined" : "Join"}</button>
+          </div>
         </div>
       </div>
     `;
     card.addEventListener("click", e => {
-      if (!e.target.classList.contains("join-btn") && !e.target.classList.contains("admin-delete-btn")) {
+      if (!e.target.classList.contains("join-btn") && !e.target.classList.contains("admin-delete-btn") && !e.target.classList.contains("share-btn")) {
         localStorage.setItem(lastVisitKey, Date.now().toString());
         window.location.href = `r.html?sub=${s.slug}`;
       }
@@ -686,6 +697,28 @@ window.toggleJoin = function(e, subId, btn) {
   }
   localStorage.setItem("joinedSubs", JSON.stringify(joined));
   sessionStorage.removeItem("iitmandi_subs_v1");
+};
+
+/* ── SHARE A COMMUNITY ── native share sheet → clipboard → legacy fallback ── */
+window.shareCommunity = function(e, slug, name) {
+  if (e) e.stopPropagation();
+  const url = window.location.origin + "/r.html?sub=" + encodeURIComponent(slug);
+  const title = "r/" + name + " — IIT Mandi Campus";
+  const text = "Join r/" + name + " on IIT Mandi Campus 🏔️";
+  if (navigator.share) {
+    navigator.share({ title, text, url }).catch(() => {});
+  } else if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(url)
+      .then(() => showToast("📋 Link copied — paste it in any chat!"))
+      .catch(() => showToast("Couldn't copy link.", "error"));
+  } else {
+    const ta = document.createElement("textarea");
+    ta.value = url;
+    document.body.appendChild(ta);
+    ta.select();
+    try { document.execCommand("copy"); showToast("📋 Link copied!"); } catch (_) {}
+    ta.remove();
+  }
 };
 
 function handleSearchInput(q) {
@@ -853,6 +886,7 @@ async function runGlobalSearch(q) {
 
   const total = matchedSubs.length + matchedDirectory.length + matchedPosts.length;
   titleEl.textContent = `🔍 ${total} result${total !== 1 ? "s" : ""} for "${q}"`;
+  trackSearch(q, total > 0); // search-demand analytics (debounced query; logs gaps when 0 results)
 }
 
 function exitGlobalSearch() {

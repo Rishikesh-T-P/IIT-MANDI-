@@ -1,13 +1,14 @@
 import {
   db, getDeviceId, getMyNickname, escapeHtml, showToast, timeAgo,
-  loadFeatureToggle, checkDailyLimit, trackEvent
+  loadFeatureToggle, checkDailyLimit, trackEvent, trackFeatureOpen
 } from "./firebase-config.js";
+trackFeatureOpen("matrimony");
 import { containsNSFWStrict } from "./filter.js";
 import { compressAndUpload } from "./upload.js";
-import { sendDm } from "./dm.js";
+import { sendDm } from "./dm-2.js";
 import {
   collection, getDoc, getDocs, query, orderBy, limit,
-  setDoc, updateDoc, doc, serverTimestamp
+  setDoc, updateDoc, doc, serverTimestamp, increment, arrayUnion
 } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js";
 
 const myId = getDeviceId();
@@ -186,6 +187,7 @@ async function init() {
     return;
   }
 
+  showSafetyBanner();
   await loadProfiles();
 }
 
@@ -345,6 +347,7 @@ function renderGrid() {
           <button class="mat-action rose" onclick="sendMatrimonyRose('${profile.id}', this)" aria-label="Send rose"><span class="mat-emoji">🌹</span> Rose</button>
           <button class="mat-action primary" onclick="openMatrimonyChat('${encodeURIComponent(profile.ownerId)}','${encodeURIComponent(name)}')"><span class="mat-emoji">💬</span> Chat</button>
           <button class="mat-action" onclick="toggleMatrimonySave('${profile.id}', this)" aria-label="Save profile"><span class="mat-emoji">${isSaved ? "♥" : "♡"}</span> ${isSaved ? "Saved" : "Save"}</button>
+          <button class="mat-action" onclick="reportMatrimonyProfile('${profile.id}')" aria-label="Report profile"><span class="mat-emoji">🚩</span> Report</button>
         `}
       </div>`;
     grid.appendChild(card);
@@ -634,6 +637,59 @@ window.deleteMatrimonyProfile = async function(profileId, btn) {
     btn.disabled = false;
   }
 };
+
+window.reportMatrimonyProfile = async function(profileId) {
+  const profile = allProfiles.find(p => p.id === profileId);
+  if (!profile || profile.ownerId === myId) return;
+  const key = "reported_hook_" + profileId;
+  if (localStorage.getItem(key)) {
+    showToast("You've already reported this profile.", "error");
+    return;
+  }
+  const reason = prompt(
+    "Why are you reporting this profile?\n\n" +
+    "1 = Fake / catfish\n2 = NSFW / Inappropriate\n3 = Harassment\n4 = Spam\n\nEnter number (1-4):"
+  );
+  if (!reason) return;
+  const reasonMap = { "1": "fake", "2": "nsfw", "3": "harassment", "4": "spam" };
+  const reasonKey = reasonMap[reason.trim()] || "other";
+  try {
+    await setDoc(doc(db, "reports", "hook_" + profileId), {
+      type: "campus_hook",
+      targetDeviceId: profile.ownerId,
+      postMessage: (profile.loveReason || profile.lookingFor || "[Campus Hook profile]").slice(0, 150),
+      postFrom: displayName(profile),
+      reportCount: increment(1),
+      reporterIds: arrayUnion(myId),
+      reasons: { [reasonKey]: increment(1) },
+      lastReportedAt: serverTimestamp()
+    }, { merge: true });
+    localStorage.setItem(key, "1");
+    showToast("🚩 Report submitted. Moderators will review it.");
+  } catch (_) {
+    showToast("Report failed. Please try again.", "error");
+  }
+};
+
+function showSafetyBanner() {
+  if (localStorage.getItem("mat_safety_seen")) return;
+  const grid = document.getElementById("matGrid");
+  if (!grid) return;
+  const banner = document.createElement("div");
+  banner.className = "mat-coach-card";
+  banner.style.cssText = "margin:0 0 14px;display:flex;align-items:center;gap:10px;justify-content:space-between";
+  banner.innerHTML = `
+    <div style="font-size:13px;line-height:1.5">
+      <strong>🛡️ Stay safe:</strong> profiles are not verified — never share your phone number, room, or money with someone you haven't met.
+      Meet first in public campus spots. Use 🚩 Report on anything sketchy.
+    </div>
+    <button class="mat-action" style="flex-shrink:0">Got it</button>`;
+  banner.querySelector("button").onclick = () => {
+    localStorage.setItem("mat_safety_seen", "1");
+    banner.remove();
+  };
+  grid.insertAdjacentElement("beforebegin", banner);
+}
 
 window.surpriseMatrimony = function() {
   const candidates = filteredProfiles().filter(p => p.ownerId !== myId && profileIsPublic(p));

@@ -39,6 +39,10 @@
     <p class="inbox-sub">Your anonymous conversations</p>
   </div>
 
+  <div style="padding:0 16px 8px;max-width:700px;margin:0 auto">
+    <input type="text" id="inboxSearchInput" class="chat-input" placeholder="🔍 Search conversations…" style="width:100%">
+  </div>
+
   <div id="inboxLoading" class="empty-state" style="padding:40px 20px">Loading…</div>
   <div id="inboxList" class="conversations-list"></div>
   <div id="inboxEmpty" class="empty-state" style="display:none;padding:60px 20px">
@@ -55,10 +59,15 @@
       <div class="chat-recipient-avatar" id="recipientAvatar">👤</div>
       <div class="chat-header-text">
         <div class="chat-recipient-name" id="recipientName">Anonymous</div>
-        <div class="chat-recipient-sub">Anonymous · IIT Mandi</div>
+        <div class="chat-recipient-sub" id="recipientSub">Anonymous · IIT Mandi</div>
       </div>
     </a>
+    <button type="button" class="picker-toggle-btn" id="chatSearchBtn" title="Search in this conversation" aria-label="Search messages">🔍</button>
   </header>
+
+  <div id="chatSearchBar" style="display:none;padding:8px 12px;border-bottom:1px solid var(--border);background:var(--surface)">
+    <input type="text" id="chatSearchInput" class="chat-input" placeholder="Search messages…" style="width:100%">
+  </div>
 
   <div class="chat-messages-list" id="messagesList">
     <div class="chat-day-label">Today</div>
@@ -90,7 +99,7 @@
   }
 </script>
 <script src="app-config.js"></script>
-<script type="module" src="chat.js"></script>
-<script type="module" src="notifications.js"></script>
+<script type="module" src="chat.js?v=50e31c9c91"></script>
+<script type="module" src="notifications-2.js"></script>
 </body>
 </html>

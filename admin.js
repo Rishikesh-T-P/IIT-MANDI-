@@ -5,7 +5,7 @@
  */
 
 import {
-  db, verifyAdminSession, timeAgo, escapeHtml
+  db, verifyAdminSession, timeAgo, escapeHtml, FEATURE_KEYS
 } from "./firebase-config.js";
 import { containsNSFWStrict } from "./filter.js";
 import { getSupabase } from "./supabase-config.js";
@@ -389,15 +389,23 @@ function setCache(data) {
 
 /* ── DATA FETCHING ── */
 async function fetchAll() {
-  const [overview, daily7, logs, blocked, reports] = await Promise.all([
+  const [overview, daily30, logs, blocked, reports, installs, feedback, askLogs, featureCounts, usage, searchStats, feedHistory] = await Promise.all([
     fetchOverview(),
-    fetchDaily7(),
+    fetchDailyN(30),
     fetchLogs(),
     fetchBlocked(),
-    fetchReports()
+    fetchReports(),
+    fetchInstalls(),
+    fetchFeedback(),
+    fetchAskLogs(),
+    fetchFeatureCounts(),
+    fetchUsageStats(),
+    fetchSearchStats(),
+    fetchFeedHistory()
   ]);
+  const daily7 = daily30.slice(-7);
   const communities = getCommunities();
-  return { overview, daily7, logs, blocked, communities, reports };
+  return { overview, daily7, daily30, logs, blocked, communities, reports, installs, feedback, askLogs, featureCounts, usage, searchStats, feedHistory };
 }
 
 async function fetchOverview() {
@@ -458,17 +466,31 @@ function getCommunities() {
 
 /* ── RENDER ── */
 function render(data) {
-  renderStatCards(data.overview, data.daily7);
+  renderStatCards(data.overview, data.daily7, data);
+  renderInstalls(data.installs, data.daily7);
+  renderMostUsed(data.usage, data.daily7, data.featureCounts, data.overview, data.feedHistory, data.installs, data.askLogs);
+  renderEngagement(data.daily30, data.usage);
+  renderGrowth(data.daily30, data.installs, data.usage, data.feedHistory);
+  renderFunnel(data.daily30, data.installs, data.usage, data.overview);
+  renderSearch(data.searchStats);
+  renderFeatureAdoption(data.featureCounts, data.overview, data.communities, data.askLogs);
+  renderModeration(data.reports, data.blocked, data.overview);
+  renderNotif(data.usage, data.installs);
+  renderLLM(data.askLogs);
+  renderFeedback(data.feedback);
+  renderDevice(data.installs);
+  renderPeak(data.askLogs);
   renderChart(data.daily7);
   renderQuota(data.overview, data.daily7);
   renderCommunities(data.communities);
   renderReports(data.reports);
   renderModLog(data.logs);
   renderBlocked(data.blocked);
+  wireExports(data);
 }
 
 /* ── STAT CARDS ── */
-function renderStatCards(overview, daily7) {
+function renderStatCards(overview, daily7, data = {}) {
   const today     = daily7?.[daily7.length - 1] || {};
   const yesterday = daily7?.[daily7.length - 2] || {};
 
@@ -483,19 +505,34 @@ function renderStatCards(overview, daily7) {
   const todayVisits = today.visits || 0;
   const visitDelta  = delta(todayVisits, yesterday.visits || 0);
 
+  // Derived headline metrics from the v2 data
+  const installs   = (data.installs || []).length;
+  const fb         = data.feedback || [];
+  const avgRating  = fb.length ? (fb.reduce((s, f) => s + (f.rating || 0), 0) / fb.length) : 0;
+  const askToday   = (data.askLogs || []).filter(l => isToday(l.created_at)).length;
+  const usg        = data.usage || { all: {}, daily: [] };
+  const todayUsage = (usg.daily || [])[(usg.daily || []).length - 1] || {};
+  const opensToday = Object.keys(FEATURE_KEYS).reduce((s, k) => s + (todayUsage[k] || 0), 0);
+  const wau        = (data.daily7 || []).reduce((s, d) => s + (d.visits || 0), 0);
+
   const cards = [
     { icon: "👥", value: todayVisits, label: "Visits Today", delta: visitDelta },
+    { icon: "🗓️", value: wau, label: "WAU (7d visits)", delta: null },
+    { icon: "📲", value: installs, label: "App Installs", delta: null },
+    { icon: "🔥", value: opensToday, label: "Feature Opens Today", delta: null },
+    { icon: "🤖", value: askToday, label: "Ask Calls Today", delta: null },
+    { icon: "⭐", value: avgRating ? avgRating.toFixed(1) : "–", label: `Avg Rating (${fb.length})`, delta: null, raw: true },
     { icon: "📝", value: overview.posts || 0, label: "Total Posts", delta: null },
-    { icon: "💬", value: overview.messages || 0, label: "Total Messages", delta: null },
-    { icon: "🚫", value: overview.blockedUsers || 0, label: "Blocked Users", delta: null },
-    { icon: "🌐", value: overview.communities || 0, label: "Communities", delta: null },
     { icon: "🗨️", value: overview.comments || 0, label: "Total Comments", delta: null },
+    { icon: "💬", value: overview.messages || 0, label: "Total Messages", delta: null },
+    { icon: "🌐", value: overview.communities || 0, label: "Communities", delta: null },
+    { icon: "🚫", value: overview.blockedUsers || 0, label: "Blocked Users", delta: null },
   ];
 
   document.getElementById("statCards").innerHTML = cards.map(c => `
     <div class="stat-card">
       <div class="stat-card-icon">${c.icon}</div>
-      <div class="stat-card-value">${Number(c.value || 0).toLocaleString()}</div>
+      <div class="stat-card-value">${c.raw ? c.value : Number(c.value || 0).toLocaleString()}</div>
       <div class="stat-card-label">${c.label}</div>
       ${c.delta ? `<div class="stat-card-delta ${c.delta.cls}">${c.delta.text}</div>` : ""}
     </div>
@@ -641,15 +678,19 @@ function renderReports(reports) {
     const preview = r.postMessage ? r.postMessage.slice(0, 120) + (r.postMessage.length > 120 ? "…" : "") : "[no preview]";
     const ago = r.lastReportedAt?.seconds ? timeAgo({ seconds: r.lastReportedAt.seconds }) : "–";
     const reasons = Object.entries(r.reasons || {}).map(([k, v]) => `${k}(${v})`).join(", ") || "–";
-    return `
-      <div class="report-item" id="report-${r.id}">
-        <div class="report-post-preview">"${escHtml(preview)}"</div>
-        <div class="report-meta">
-          By <strong>${escHtml(r.postFrom || "unknown")}</strong> · in r/${escHtml(r.subredditSlug || "?")}
-          · 🚩 ${r.reportCount || 1} report${r.reportCount !== 1 ? "s" : ""}
-          · Reasons: ${escHtml(reasons)} · ${ago}
-        </div>
-        <div class="report-actions">
+    const featureLabels = { campus_hook: "💘 Campus Hook", random_chat: "🎲 Random Chat" };
+    const isFeatureReport = Boolean(featureLabels[r.type]);
+    const sourceLabel = isFeatureReport ? featureLabels[r.type] : `r/${escHtml(r.subredditSlug || "?")}`;
+    const actions = isFeatureReport
+      ? `
+          <button class="btn-remove-report"
+            onclick="blockReportedUser('${r.id}','${escHtml(r.targetDeviceId || "")}','${escHtml(r.postFrom || "")}')">
+            🚫 Block User & Dismiss
+          </button>
+          <button class="btn-dismiss-report" onclick="dismissReport('${r.id}')">
+            ✓ Dismiss
+          </button>`
+      : `
           <button class="btn-remove-report"
             onclick="removeAndDismiss('${r.id}','${r.subredditId}','${r.postFrom || ""}')">
             🗑 Remove Post & Dismiss
@@ -660,7 +701,16 @@ function renderReports(reports) {
           <a href="r.html?sub=${encodeURIComponent(r.subredditSlug || '')}" target="_blank"
             style="font-size:12px;padding:4px 10px;border-radius:20px;border:1px solid var(--border);color:var(--text2);text-decoration:none;display:inline-block">
             👁 View Post
-          </a>
+          </a>`;
+    return `
+      <div class="report-item" id="report-${r.id}">
+        <div class="report-post-preview">"${escHtml(preview)}"</div>
+        <div class="report-meta">
+          By <strong>${escHtml(r.postFrom || "unknown")}</strong> · in ${sourceLabel}
+          · 🚩 ${r.reportCount || 1} report${r.reportCount !== 1 ? "s" : ""}
+          · Reasons: ${escHtml(reasons)} · ${ago}
+        </div>
+        <div class="report-actions">${actions}
         </div>
       </div>`;
   }).join("");
@@ -697,6 +747,23 @@ window.removeAndDismiss = async function(reportId, subredditId, postFrom) {
     document.getElementById("report-" + reportId)?.remove();
     sessionStorage.removeItem(CACHE_KEY);
   } catch { alert("Failed. The post may already have been removed."); }
+};
+
+window.blockReportedUser = async function(reportId, targetDeviceId, nickname) {
+  if (!targetDeviceId) { alert("No device ID on this report."); return; }
+  if (!confirm(`Block "${nickname || targetDeviceId}"? They won't be able to post.`)) return;
+  try {
+    await setDoc(doc(db, "blockedUsers", targetDeviceId), {
+      blockedAt: serverTimestamp(),
+      blockedBy: "admin",
+      nickname: nickname || targetDeviceId,
+      adminToken: sessionStorage.getItem("adminToken") || ""
+    });
+    await setDoc(doc(db, "analytics", "overview"), { blockedUsers: increment(1) }, { merge: true });
+    await deleteDoc(doc(db, "reports", reportId));
+    document.getElementById("report-" + reportId)?.remove();
+    sessionStorage.removeItem(CACHE_KEY);
+  } catch { alert("Block failed. Try again."); }
 };
 
 /* ── BROADCAST ── */
@@ -871,8 +938,761 @@ document.getElementById("saveMessMenuBtn")?.addEventListener("click", async () =
   }
 });
 
+/* ── BUS NOTICE + CALENDAR OVERRIDES (no-deploy data updates) ── */
+const CAL_TYPES = ["exam", "deadline", "academic", "event", "holiday", "festival", "break"];
+
+async function loadOverrideEditors() {
+  const busInput = document.getElementById("busNoticeInput");
+  if (busInput) {
+    try {
+      const snap = await getDoc(doc(db, "settings", "busNotice"));
+      if (snap.exists()) busInput.value = snap.data().notice || "";
+    } catch {}
+  }
+  const calInput = document.getElementById("calendarExtrasInput");
+  if (calInput) {
+    try {
+      const snap = await getDoc(doc(db, "settings", "calendarExtras"));
+      const events = snap.exists() ? (snap.data().events || []) : [];
+      calInput.value = events
+        .map(e => [e.date, e.type, e.title, e.note || ""].join(" | ").replace(/ \| $/, ""))
+        .join("\n");
+    } catch {}
+  }
+}
+
+document.getElementById("saveBusNoticeBtn")?.addEventListener("click", async () => {
+  const notice = document.getElementById("busNoticeInput").value.trim();
+  try {
+    await setDoc(doc(db, "settings", "busNotice"), {
+      notice,
+      updatedAt: serverTimestamp(),
+      updatedBy: "admin",
+      adminToken: sessionStorage.getItem("adminToken") || ""
+    }, { merge: true });
+    alert(notice ? "Bus notice saved." : "Bus notice cleared.");
+  } catch (e) {
+    alert("Save failed: " + (e.message || ""));
+  }
+});
+
+document.getElementById("saveCalendarExtrasBtn")?.addEventListener("click", async () => {
+  const lines = document.getElementById("calendarExtrasInput").value.split("\n").map(l => l.trim()).filter(Boolean);
+  const events = [];
+  for (const line of lines) {
+    const [date, type, title, note] = line.split("|").map(p => p.trim());
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date || "")) { alert(`Bad date in line: "${line}"\nUse YYYY-MM-DD | type | title | note`); return; }
+    if (!title) { alert(`Missing title in line: "${line}"`); return; }
+    events.push({
+      date,
+      type: CAL_TYPES.includes((type || "").toLowerCase()) ? type.toLowerCase() : "event",
+      title: title.slice(0, 80),
+      note: (note || "").slice(0, 200)
+    });
+  }
+  try {
+    await setDoc(doc(db, "settings", "calendarExtras"), {
+      events,
+      updatedAt: serverTimestamp(),
+      updatedBy: "admin",
+      adminToken: sessionStorage.getItem("adminToken") || ""
+    });
+    alert(`Saved ${events.length} calendar event${events.length === 1 ? "" : "s"}.`);
+  } catch (e) {
+    alert("Save failed: " + (e.message || ""));
+  }
+});
+
+/* =====================================================================
+   ADMIN DASHBOARD v2 — installs, feedback, LLM, feature adoption, device,
+   peak activity, CSV export. All data from collections the app already
+   writes; reads capped + shared 10-min cache (see CACHE_KEY).
+   ===================================================================== */
+
+const EST_INPUT_TOKENS = 3000; // rough per-call input estimate (prompt tier not logged)
+
+// Free-tier reference limits — EDIT as provider plans change.
+const PROVIDER_LIMITS = {
+  groq:       { label: "Groq",                  rpd: 14400,  tpd: 500000 },
+  gemini:     { label: "Gemini",                rpd: 1500,   tpd: 1000000 },
+  cloudflare: { label: "Cloudflare Workers AI", rpd: 10000,  tpd: null },
+  openrouter: { label: "OpenRouter (free)",     rpd: 1000,   tpd: null },
+  zai:        { label: "Z.ai GLM",              rpd: null,   tpd: null }
+};
+
+/* ── small helpers ── */
+function isToday(iso) {
+  if (!iso) return false;
+  const d = new Date(iso); if (isNaN(d)) return false;
+  const n = new Date();
+  return d.getFullYear() === n.getFullYear() && d.getMonth() === n.getMonth() && d.getDate() === n.getDate();
+}
+function estTokensRow(rlen) { return EST_INPUT_TOKENS + Math.round((rlen || 0) / 4); }
+function normProvider(p) {
+  p = (p || "").toLowerCase();
+  if (p.startsWith("zai") || p.includes("glm")) return "zai";
+  if (p.startsWith("cf") || p.includes("cloudflare") || p.includes("@cf")) return "cloudflare";
+  if (p.includes("groq")) return "groq";
+  if (p.includes("gemini")) return "gemini";
+  if (p.includes("openrouter") || p.includes("deepseek")) return "openrouter";
+  return p || "unknown";
+}
+function hbarList(rows) {
+  if (!rows.length) return `<div class="admin-empty">No data.</div>`;
+  return `<div class="hbar-list">` + rows.map(r => {
+    const m = r.max != null ? r.max : Math.max(1, ...rows.map(x => x.value || 0));
+    const w = Math.min(100, Math.round(((r.value || 0) / Math.max(1, m)) * 100));
+    return `<div class="hbar-row">
+      <span class="hbar-name">${escHtml(r.name)}</span>
+      <span class="hbar-track"><span class="hbar-fill" style="width:${w}%${r.color ? `;background:${r.color}` : ""}"></span></span>
+      <span class="hbar-val">${typeof r.value === "number" ? r.value.toLocaleString() : escHtml(String(r.value))}</span>
+    </div>`;
+  }).join("") + `</div>`;
+}
+
+/* ── FETCHERS ── */
+async function fetchInstalls() {
+  try {
+    const snap = await getDocs(query(collection(db, "pwa_installs"), limit(1000)));
+    return snap.docs.map(d => d.data());
+  } catch { return []; }
+}
+async function fetchFeedback() {
+  try {
+    const snap = await getDocs(query(collection(db, "feedback"), orderBy("createdAt", "desc"), limit(100)));
+    return snap.docs.map(d => ({ id: d.id, ...d.data() }));
+  } catch { return []; }
+}
+async function fetchAskLogs() {
+  try {
+    const supabase = getSupabase();
+    const { data, error } = await supabase
+      .from("ask_logs")
+      .select("provider,latency_ms,code,reply,created_at")
+      .order("created_at", { ascending: false })
+      .limit(2000);
+    if (error) throw error;
+    // Store compact rows (drop the reply text, keep only its length for token est)
+    return (data || []).map(r => ({
+      provider: normProvider(r.provider),
+      latency_ms: r.latency_ms || 0,
+      code: r.code || "",
+      rlen: (r.reply || "").length,
+      created_at: r.created_at
+    }));
+  } catch { return []; }
+}
+async function supaCount(table) {
+  try {
+    const supabase = getSupabase();
+    const { count, error } = await supabase.from(table).select("id", { count: "exact", head: true });
+    if (error) throw error;
+    return count || 0;
+  } catch { return null; }
+}
+async function fetchFeatureCounts() {
+  const [meetups, cabPools] = await Promise.all([supaCount("meetups"), supaCount("cab_pools")]);
+  return { meetups, cabPools };
+}
+
+/* ── APP INSTALLS ── */
+function renderInstalls(installs, daily7) {
+  const el = document.getElementById("installsPanel");
+  if (!el) return;
+  installs = installs || [];
+  if (!installs.length) { el.innerHTML = `<div class="admin-empty">No installs recorded yet.</div>`; return; }
+
+  const total = installs.length;
+  const plat = { ios: 0, android: 0, desktop: 0 };
+  const src = {};
+  installs.forEach(i => {
+    const p = (i.platform || "").toLowerCase();
+    if (plat[p] != null) plat[p]++;
+    const s = i.source || "unknown"; src[s] = (src[s] || 0) + 1;
+  });
+
+  // Last 14 days from installedAt (Firestore Timestamp → seconds)
+  const days = [];
+  for (let k = 13; k >= 0; k--) { const d = new Date(); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() - k); days.push(d.getTime()); }
+  const dayCounts = days.map(() => 0);
+  installs.forEach(i => {
+    const sec = i.installedAt?.seconds || i.installedAt?._seconds;
+    if (!sec) return;
+    const t = sec * 1000;
+    for (let idx = 0; idx < days.length; idx++) { if (t >= days[idx] && t < days[idx] + 86400000) { dayCounts[idx]++; break; } }
+  });
+  const maxDay = Math.max(1, ...dayCounts);
+
+  const visits7 = (daily7 || []).reduce((s, d) => s + (d.visits || 0), 0);
+  const ratePct = visits7 ? Math.round(total / visits7 * 100) : null;
+
+  const platRows = [
+    { name: "🍎 iOS", value: plat.ios }, { name: "🤖 Android", value: plat.android }, { name: "🖥️ Desktop", value: plat.desktop }
+  ].sort((a, b) => b.value - a.value).map(r => ({ ...r, max: total }));
+  const srcRows = Object.entries(src).sort((a, b) => b[1] - a[1]).map(([k, v]) => ({ name: k, value: v, max: total }));
+
+  el.innerHTML = `
+    <div class="mini-cards">
+      <div class="mini-card"><div class="mini-card-value">${total.toLocaleString()}</div><div class="mini-card-label">Total installs</div></div>
+      <div class="mini-card"><div class="mini-card-value">${dayCounts[dayCounts.length - 1].toLocaleString()}</div><div class="mini-card-label">Installed today</div></div>
+      <div class="mini-card"><div class="mini-card-value">${dayCounts.reduce((s, c) => s + c, 0).toLocaleString()}</div><div class="mini-card-label">Last 14 days</div></div>
+      <div class="mini-card"><div class="mini-card-value">${ratePct != null ? ratePct + "%" : "–"}</div><div class="mini-card-label">Install / 7-day visits</div></div>
+    </div>
+    <div style="font-size:12px;color:var(--text2);font-weight:600;margin:4px 0 6px">By platform</div>
+    ${hbarList(platRows)}
+    <div style="font-size:12px;color:var(--text2);font-weight:600;margin:14px 0 6px">By source</div>
+    ${hbarList(srcRows)}
+    <div style="font-size:12px;color:var(--text2);font-weight:600;margin:14px 0 6px">Installs — last 14 days</div>
+    <div class="hour-chart">${dayCounts.map(c => `<div class="hour-bar" style="height:${Math.round(c / maxDay * 86)}px" title="${c} install(s)"></div>`).join("")}</div>
+  `;
+}
+
+/* ── DEVICE & BROWSER MIX ── */
+function uaBrowser(ua) {
+  ua = ua || "";
+  if (/edg/i.test(ua)) return "Edge";
+  if (/(crios|chrome)/i.test(ua)) return "Chrome";
+  if (/firefox|fxios/i.test(ua)) return "Firefox";
+  if (/safari/i.test(ua)) return "Safari";
+  if (/samsungbrowser/i.test(ua)) return "Samsung Internet";
+  return "Other";
+}
+function uaOS(ua) {
+  ua = ua || "";
+  if (/iphone|ipad|ipod/i.test(ua)) return "iOS";
+  if (/android/i.test(ua)) return "Android";
+  if (/windows/i.test(ua)) return "Windows";
+  if (/mac os|macintosh/i.test(ua)) return "macOS";
+  if (/linux/i.test(ua)) return "Linux";
+  return "Other";
+}
+function renderDevice(installs) {
+  const el = document.getElementById("devicePanel");
+  if (!el) return;
+  installs = installs || [];
+  if (!installs.length) { el.innerHTML = `<div class="admin-empty">No device data yet.</div>`; return; }
+  const br = {}, os = {};
+  installs.forEach(i => { const b = uaBrowser(i.userAgent); br[b] = (br[b] || 0) + 1; const o = uaOS(i.userAgent); os[o] = (os[o] || 0) + 1; });
+  const brRows = Object.entries(br).sort((a, b) => b[1] - a[1]).map(([k, v]) => ({ name: k, value: v, max: installs.length }));
+  const osRows = Object.entries(os).sort((a, b) => b[1] - a[1]).map(([k, v]) => ({ name: k, value: v, max: installs.length }));
+  el.innerHTML = `
+    <div style="font-size:12px;color:var(--text2);font-weight:600;margin:0 0 6px">Browser</div>${hbarList(brRows)}
+    <div style="font-size:12px;color:var(--text2);font-weight:600;margin:14px 0 6px">Operating system</div>${hbarList(osRows)}
+    <div class="panel-note">Parsed from install user-agents (${installs.length} device${installs.length !== 1 ? "s" : ""}).</div>
+  `;
+}
+
+/* ── ASK CAMPUS / LLM ── */
+function renderLLM(askLogs) {
+  const el = document.getElementById("llmPanel");
+  if (!el) return;
+  askLogs = askLogs || [];
+  if (!askLogs.length) { el.innerHTML = `<div class="admin-empty">No Ask Campus calls logged yet (or Supabase ask_logs unavailable).</div>`; return; }
+
+  const todayRows = askLogs.filter(l => isToday(l.created_at));
+  const n = askLogs.length;
+  const okCt = askLogs.filter(l => l.code === "ok").length;
+  const blockedCt = askLogs.filter(l => l.code === "blocked").length;
+  const otherCt = n - okCt - blockedCt;
+  const avgLatency = Math.round(askLogs.reduce((s, l) => s + (l.latency_ms || 0), 0) / n);
+
+  // Provider mix
+  const byProv = {};
+  askLogs.forEach(l => {
+    const p = l.provider || "unknown";
+    (byProv[p] = byProv[p] || { calls: 0, lat: 0, tok: 0, todayCalls: 0, todayTok: 0 });
+    byProv[p].calls++; byProv[p].lat += l.latency_ms || 0; byProv[p].tok += estTokensRow(l.rlen);
+    if (isToday(l.created_at)) { byProv[p].todayCalls++; byProv[p].todayTok += estTokensRow(l.rlen); }
+  });
+  const provRows = Object.entries(byProv).sort((a, b) => b[1].calls - a[1].calls);
+
+  const provTable = `
+    <table class="admin-table"><thead><tr><th>Provider</th><th>Calls (7d)</th><th>%</th><th>Avg ms</th><th>Est. tokens</th></tr></thead>
+    <tbody>${provRows.map(([p, v]) => `
+      <tr><td>${escHtml(PROVIDER_LIMITS[p]?.label || p)}</td>
+      <td>${v.calls.toLocaleString()}</td>
+      <td>${Math.round(v.calls / n * 100)}%</td>
+      <td>${Math.round(v.lat / v.calls)}</td>
+      <td>${v.tok.toLocaleString()}</td></tr>`).join("")}</tbody></table>`;
+
+  // Limits (requests today vs RPD = accurate; est tokens today vs TPD = approx)
+  const barClass = pct => pct >= 80 ? "danger" : pct >= 50 ? "warn" : "ok";
+  const limitItems = Object.keys(PROVIDER_LIMITS).map(p => {
+    const lim = PROVIDER_LIMITS[p]; const v = byProv[p] || { todayCalls: 0, todayTok: 0 };
+    const rpdPct = lim.rpd ? Math.min(100, Math.round(v.todayCalls / lim.rpd * 100)) : 0;
+    const tpdPct = lim.tpd ? Math.min(100, Math.round(v.todayTok / lim.tpd * 100)) : 0;
+    return `
+      <div class="quota-item">
+        <div class="quota-label"><span>${escHtml(lim.label)} — requests today</span><span>${v.todayCalls.toLocaleString()} / ${lim.rpd ? lim.rpd.toLocaleString() : "∞"}</span></div>
+        <div class="quota-bar-bg"><div class="quota-bar-fill ${barClass(rpdPct)}" style="width:${rpdPct}%"></div></div>
+        <div class="quota-label" style="margin-top:6px"><span>${escHtml(lim.label)} — est. tokens today ≈</span><span>${v.todayTok.toLocaleString()} / ${lim.tpd ? lim.tpd.toLocaleString() : "n/a"}</span></div>
+        <div class="quota-bar-bg"><div class="quota-bar-fill ${barClass(tpdPct)}" style="width:${tpdPct}%"></div></div>
+      </div>`;
+  }).join("");
+
+  el.innerHTML = `
+    <div class="mini-cards">
+      <div class="mini-card"><div class="mini-card-value">${todayRows.length.toLocaleString()}</div><div class="mini-card-label">Calls today</div></div>
+      <div class="mini-card"><div class="mini-card-value">${n.toLocaleString()}</div><div class="mini-card-label">Calls (last ${Math.min(7, 7)}d, ≤2k)</div></div>
+      <div class="mini-card"><div class="mini-card-value">${avgLatency.toLocaleString()}ms</div><div class="mini-card-label">Avg latency</div></div>
+      <div class="mini-card"><div class="mini-card-value">${Math.round(okCt / n * 100)}%</div><div class="mini-card-label">Success</div></div>
+      <div class="mini-card"><div class="mini-card-value">${Math.round(blockedCt / n * 100)}%</div><div class="mini-card-label">Blocked</div></div>
+      <div class="mini-card"><div class="mini-card-value">${Math.round(otherCt / n * 100)}%</div><div class="mini-card-label">Failover/other</div></div>
+    </div>
+    <div style="font-size:12px;color:var(--text2);font-weight:600;margin:4px 0 6px">Provider mix</div>
+    <div style="overflow-x:auto">${provTable}</div>
+    <div style="font-size:12px;color:var(--text2);font-weight:600;margin:16px 0 6px">Usage vs free-tier limits (today)</div>
+    <div class="quota-grid">${limitItems}</div>
+    <div class="panel-note">Request-vs-RPD bars are exact (counted from <code>ask_logs</code>). Token bars are <strong>≈ estimated</strong> — no per-call token logging yet, and logged replies are truncated, so token totals are a floor estimate.</div>
+  `;
+}
+
+/* ── PEAK ACTIVITY (hour of day) ── */
+function renderPeak(askLogs) {
+  const el = document.getElementById("peakPanel");
+  if (!el) return;
+  askLogs = (askLogs || []).filter(l => l.created_at);
+  if (!askLogs.length) { el.innerHTML = `<div class="admin-empty">No timestamped activity yet.</div>`; return; }
+  // day-of-week (0=Sun) × hour grid
+  const grid = Array.from({ length: 7 }, () => new Array(24).fill(0));
+  let max = 1, peakD = 0, peakH = 0;
+  askLogs.forEach(l => {
+    const d = new Date(l.created_at); if (isNaN(d)) return;
+    const v = ++grid[d.getDay()][d.getHours()];
+    if (v > max) { max = v; peakD = d.getDay(); peakH = d.getHours(); }
+  });
+  const dayLabels = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+  const header = `<div class="heat-corner"></div>` +
+    Array.from({ length: 24 }, (_, h) => `<div class="heat-h">${h % 6 === 0 ? h : ""}</div>`).join("");
+  const body = grid.map((row, di) =>
+    `<div class="heat-rowlabel">${dayLabels[di]}</div>` +
+    row.map((c, h) => {
+      const a = c === 0 ? 0 : 0.18 + 0.82 * (c / max);
+      return `<div class="heat-cell" title="${dayLabels[di]} ${h}:00 — ${c}" style="background:color-mix(in srgb, var(--accent) ${Math.round(a * 100)}%, var(--surface3))"></div>`;
+    }).join("")
+  ).join("");
+  el.innerHTML = `
+    <div class="heat-wrap"><div class="heat-grid">${header}${body}</div></div>
+    <div class="panel-note">Busiest: <strong>${dayLabels[peakD]} ${peakH}:00</strong> (${max}). Day-of-week × hour, from the last ${askLogs.length} Ask Campus calls (extends to all features over time).</div>
+  `;
+}
+
+/* ── FEATURE ADOPTION ── */
+function renderFeatureAdoption(featureCounts, overview, communities, askLogs) {
+  const el = document.getElementById("featureAdoption");
+  if (!el) return;
+  featureCounts = featureCounts || {};
+  const rows = [
+    { name: "🏘️ Communities", value: communities?.length || overview?.communities || 0 },
+    { name: "📝 Posts", value: overview?.posts || 0 },
+    { name: "🗨️ Comments", value: overview?.comments || 0 },
+    { name: "💬 Direct messages", value: overview?.messages || 0 },
+    { name: "🤖 Ask Campus (7d)", value: (askLogs || []).length },
+    { name: "🤝 Meetups", value: featureCounts.meetups ?? 0 },
+    { name: "🚕 Cab pools", value: featureCounts.cabPools ?? 0 },
+    { name: "💛 Feedback", value: overview?.feedback || 0 }
+  ].sort((a, b) => (b.value || 0) - (a.value || 0));
+  el.innerHTML = hbarList(rows) +
+    `<div class="panel-note">Counts reflect all-time totals (communities/posts/comments/DMs from analytics; meetups/cab pools live from Supabase).</div>`;
+}
+
+/* ── FEEDBACK ── */
+function renderFeedback(feedback) {
+  const el = document.getElementById("feedbackPanel");
+  if (!el) return;
+  feedback = feedback || [];
+  if (!feedback.length) { el.innerHTML = `<div class="admin-empty">No feedback yet.</div>`; return; }
+
+  const n = feedback.length;
+  const avg = (feedback.reduce((s, f) => s + (f.rating || 0), 0) / n);
+  const dist = [0, 0, 0, 0, 0]; // index 0 = 1★
+  const cats = {};
+  feedback.forEach(f => {
+    const r = Math.min(5, Math.max(1, f.rating || 0)); if (r) dist[r - 1]++;
+    const c = f.category || "other"; cats[c] = (cats[c] || 0) + 1;
+  });
+  const maxD = Math.max(1, ...dist);
+  const distHtml = [5, 4, 3, 2, 1].map(star => {
+    const c = dist[star - 1];
+    return `<div class="fb-dist-row"><span class="fb-dist-star">${star}★</span>
+      <span class="quota-bar-bg"><span class="quota-bar-fill ok" style="width:${Math.round(c / maxD * 100)}%"></span></span>
+      <span style="text-align:right;color:var(--text2)">${c}</span></div>`;
+  }).join("");
+  const catLabel = { bug: "🐞 Bug", idea: "💡 Idea", praise: "💛 Praise", other: "💬 Other" };
+  const catHtml = Object.entries(cats).sort((a, b) => b[1] - a[1])
+    .map(([k, v]) => `<span class="fb-cat-badge">${escHtml(catLabel[k] || k)} · ${v}</span>`).join(" ");
+
+  const recent = feedback.slice(0, 30).map(f => {
+    const ago = f.createdAt?.seconds ? timeAgo({ seconds: f.createdAt.seconds }) : "–";
+    const stars = "★".repeat(Math.min(5, f.rating || 0)) + "☆".repeat(Math.max(0, 5 - (f.rating || 0)));
+    return `<div class="fb-comment-item" id="fb-${f.id}">
+      <div class="fb-comment-head">
+        <span class="fb-dist-star">${stars}</span>
+        <span class="fb-cat-badge">${escHtml(catLabel[f.category] || f.category || "other")}</span>
+        <span>${escHtml(f.nickname || "anon")}</span><span>· ${ago}</span>
+        <button class="btn-unblock" style="margin-left:auto" onclick="dismissFeedback('${f.id}')">Dismiss</button>
+      </div>
+      ${f.message ? `<div class="fb-comment-text">${escHtml(f.message)}</div>` : `<div class="fb-comment-text" style="color:var(--text2);font-style:italic">No comment</div>`}
+    </div>`;
+  }).join("");
+
+  el.innerHTML = `
+    <div class="mini-cards">
+      <div class="mini-card"><div class="mini-card-value">${avg.toFixed(1)} ★</div><div class="mini-card-label">Avg rating</div></div>
+      <div class="mini-card"><div class="mini-card-value">${n.toLocaleString()}</div><div class="mini-card-label">Total feedback</div></div>
+    </div>
+    <div style="display:flex;gap:24px;flex-wrap:wrap;margin-bottom:14px">
+      <div style="flex:1;min-width:200px"><div style="font-size:12px;color:var(--text2);font-weight:600;margin-bottom:6px">Rating distribution</div>${distHtml}</div>
+      <div style="flex:1;min-width:160px"><div style="font-size:12px;color:var(--text2);font-weight:600;margin-bottom:6px">By category</div><div style="display:flex;flex-wrap:wrap;gap:6px">${catHtml}</div></div>
+    </div>
+    <div style="font-size:12px;color:var(--text2);font-weight:600;margin-bottom:6px">Recent comments</div>
+    ${recent}
+  `;
+}
+window.dismissFeedback = async function(id) {
+  if (!confirm("Dismiss (delete) this feedback?")) return;
+  try {
+    await deleteDoc(doc(db, "feedback", id));
+    document.getElementById("fb-" + id)?.remove();
+    sessionStorage.removeItem(CACHE_KEY);
+  } catch { alert("Failed to dismiss. Try again."); }
+};
+
+/* ── CSV EXPORT ── */
+function toCSV(rows, headers) {
+  const esc = v => `"${String(v ?? "").replace(/"/g, '""').replace(/\r?\n/g, " ")}"`;
+  const lines = [headers.map(esc).join(",")];
+  rows.forEach(r => lines.push(headers.map(h => esc(r[h])).join(",")));
+  return lines.join("\r\n");
+}
+function downloadCSV(filename, csv) {
+  const blob = new Blob([csv], { type: "text/csv;charset=utf-8" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url; a.download = filename;
+  document.body.appendChild(a); a.click();
+  setTimeout(() => { URL.revokeObjectURL(url); a.remove(); }, 200);
+}
+function wireExports(data) {
+  const fbBtn = document.getElementById("exportFeedbackBtn");
+  const askBtn = document.getElementById("exportAskBtn");
+  if (fbBtn) fbBtn.onclick = () => {
+    const rows = (data.feedback || []).map(f => ({
+      rating: f.rating || "", category: f.category || "", message: f.message || "",
+      nickname: f.nickname || "", page: f.page || "",
+      date: f.createdAt?.seconds ? new Date(f.createdAt.seconds * 1000).toISOString() : ""
+    }));
+    if (!rows.length) { alert("No feedback to export."); return; }
+    downloadCSV("feedback.csv", toCSV(rows, ["date", "rating", "category", "message", "nickname", "page"]));
+  };
+  if (askBtn) askBtn.onclick = () => {
+    const rows = (data.askLogs || []).map(l => ({
+      created_at: l.created_at || "", provider: l.provider || "", code: l.code || "",
+      latency_ms: l.latency_ms || 0, reply_len: l.rlen || 0, est_tokens: estTokensRow(l.rlen)
+    }));
+    if (!rows.length) { alert("No Ask logs to export."); return; }
+    downloadCSV("ask_logs.csv", toCSV(rows, ["created_at", "provider", "code", "latency_ms", "reply_len", "est_tokens"]));
+  };
+}
+
+/* =====================================================================
+   ADMIN ANALYTICS v3 — feature usage, engagement/retention, growth,
+   funnel, search, moderation health, notifications. Historical panels
+   reconstruct from existing timestamps; usage/search/retention accrue
+   forward. All reads capped + shared 10-min cache.
+   ===================================================================== */
+
+/* ── date / series helpers ── */
+function dayKeysBack(n) {
+  const out = [], t = new Date();
+  for (let i = n - 1; i >= 0; i--) { const d = new Date(t); d.setDate(t.getDate() - i); out.push(d.toISOString().slice(0, 10)); }
+  return out;
+}
+function tsToDate(ts) {
+  if (!ts) return null;
+  if (ts.seconds) return new Date(ts.seconds * 1000);
+  if (ts._seconds) return new Date(ts._seconds * 1000);
+  if (typeof ts.toDate === "function") return ts.toDate();
+  if (typeof ts === "number") return new Date(ts > 1e12 ? ts : ts * 1000);
+  if (typeof ts === "string") { const d = new Date(ts); return isNaN(d) ? null : d; }
+  return null;
+}
+function bucketByDay(records, getTs, keys) {
+  const map = {}; keys.forEach(k => (map[k] = 0));
+  (records || []).forEach(r => {
+    const d = tsToDate(getTs(r)); if (!d) return;
+    const k = d.toISOString().slice(0, 10);
+    if (k in map) map[k]++;
+  });
+  return keys.map(k => map[k]);
+}
+function sparkBars(values) {
+  const max = Math.max(1, ...values);
+  return `<div class="spark">${values.map(v => `<div class="spark-bar" style="height:${Math.round((v / max) * 32) + 2}px" title="${v}"></div>`).join("")}</div>`;
+}
+function trendInfo(cur, prev) {
+  if (!prev && !cur) return { txt: "–", cls: "trend-flat" };
+  if (!prev) return { txt: "▲ new", cls: "trend-up" };
+  const pct = Math.round((cur - prev) / prev * 100);
+  if (pct > 0) return { txt: `▲ ${pct}%`, cls: "trend-up" };
+  if (pct < 0) return { txt: `▼ ${Math.abs(pct)}%`, cls: "trend-down" };
+  return { txt: "0%", cls: "trend-flat" };
+}
+const sum = arr => (arr || []).reduce((s, x) => s + (x || 0), 0);
+
+/* ── fetchers ── */
+async function fetchDailyN(n) {
+  const days = dayKeysBack(n);
+  try {
+    const snaps = await Promise.all(days.map(k => getDoc(doc(db, "analytics", k))));
+    return snaps.map((s, i) => ({ date: days[i], ...(s.exists() ? s.data() : {}) }));
+  } catch { return days.map(k => ({ date: k })); }
+}
+async function fetchUsageStats() {
+  const days = dayKeysBack(14);
+  try {
+    const [allSnap, ...daySnaps] = await Promise.all([
+      getDoc(doc(db, "usageStats", "all")),
+      ...days.map(k => getDoc(doc(db, "usageStats", k)))
+    ]);
+    return {
+      all: allSnap.exists() ? allSnap.data() : {},
+      daily: daySnaps.map((s, i) => ({ date: days[i], ...(s.exists() ? s.data() : {}) }))
+    };
+  } catch { return { all: {}, daily: [] }; }
+}
+async function fetchSearchStats() {
+  const days = dayKeysBack(7);
+  try {
+    const snaps = await Promise.all(days.map(k => getDoc(doc(db, "searchStats", k))));
+    return snaps.map((s, i) => ({ date: days[i], ...(s.exists() ? s.data() : {}) }));
+  } catch { return []; }
+}
+async function fetchFeedHistory() {
+  try {
+    const snap = await getDocs(query(collection(db, "feedPosts"), orderBy("createdAt", "desc"), limit(1000)));
+    return snap.docs.map(d => d.data()?.createdAt).filter(Boolean);
+  } catch { return []; }
+}
+
+/* ── MOST USED FEATURES ── */
+function renderMostUsed(usage, daily7, featureCounts, overview, feedHistory, installs, askLogs) {
+  const el = document.getElementById("mostUsedPanel");
+  if (!el) return;
+  usage = usage || { all: {}, daily: [] };
+  const keys = Object.keys(FEATURE_KEYS);
+  const daily = usage.daily || [];
+  const last7 = daily.slice(-7), prior7 = daily.slice(-14, -7), todayRow = daily[daily.length - 1] || {};
+
+  const rows = keys.map(k => {
+    const allTime = usage.all?.[k] || 0;
+    const d7 = sum(last7.map(d => d[k]));
+    const dPrev = sum(prior7.map(d => d[k]));
+    const today = todayRow[k] || 0;
+    const reachToday = todayRow[`u_${k}`] || 0;
+    return { key: k, ...FEATURE_KEYS[k], allTime, d7, dPrev, today, reachToday, trend: trendInfo(d7, dPrev) };
+  });
+  const totalAll = sum(rows.map(r => r.allTime));
+  const total7 = sum(rows.map(r => r.d7)) || 1;
+
+  if (totalAll === 0) {
+    el.innerHTML = `<div class="admin-empty">No feature opens recorded yet. Tracking just went live — this fills in as students open Bus Tracker, Marketplace, etc. (See "Content Created" below for historical activity.)</div>`;
+    return;
+  }
+
+  rows.sort((a, b) => b.d7 - a.d7 || b.allTime - a.allTime);
+  const visits7 = sum((daily7 || []).map(d => d.visits));
+  const opens7 = sum(rows.map(r => r.d7));
+  const top = rows[0];
+  const reachLeader = [...rows].sort((a, b) => b.reachToday - a.reachToday)[0];
+  const climbers = rows.filter(r => r.dPrev > 0).map(r => ({ ...r, pct: (r.d7 - r.dPrev) / r.dPrev }));
+  const rising = climbers.sort((a, b) => b.pct - a.pct)[0];
+  const quiet = [...rows].sort((a, b) => a.d7 - b.d7)[0];
+
+  const tbl = `
+    <table class="admin-table"><thead><tr><th>Feature</th><th>Opens 7d</th><th>Share</th><th>Reach today</th><th>All-time</th><th>Trend</th></tr></thead>
+    <tbody>${rows.map(r => `
+      <tr>
+        <td>${r.emoji} ${escHtml(r.label)}</td>
+        <td><span class="hbar-track" style="display:inline-block;width:70px;vertical-align:middle"><span class="hbar-fill" style="width:${Math.round(r.d7 / (rows[0].d7 || 1) * 100)}%"></span></span> ${r.d7.toLocaleString()}</td>
+        <td>${Math.round(r.d7 / total7 * 100)}%</td>
+        <td>${r.reachToday.toLocaleString()}</td>
+        <td>${r.allTime.toLocaleString()}</td>
+        <td class="${r.trend.cls}">${r.trend.txt}</td>
+      </tr>`).join("")}</tbody></table>`;
+
+  el.innerHTML = `
+    <div class="mini-cards">
+      <div class="mini-card"><div class="mini-card-value">${totalAll.toLocaleString()}</div><div class="mini-card-label">Total opens (all-time)</div></div>
+      <div class="mini-card"><div class="mini-card-value">${opens7.toLocaleString()}</div><div class="mini-card-label">Opens (7 days)</div></div>
+      <div class="mini-card"><div class="mini-card-value">${top.emoji} ${escHtml(top.label)}</div><div class="mini-card-label">Most opened (7d)</div></div>
+      <div class="mini-card"><div class="mini-card-value">${visits7 ? Math.round(opens7 / visits7 * 10) / 10 : "–"}</div><div class="mini-card-label">Opens / visit (stickiness)</div></div>
+    </div>
+    <div style="overflow-x:auto">${tbl}</div>
+    <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:10px">
+      ${rising && rising.pct > 0 ? `<span class="fb-cat-badge">📈 Rising: ${rising.emoji} ${escHtml(rising.label)} (${rising.trend.txt})</span>` : ""}
+      <span class="fb-cat-badge">💤 Needs love: ${quiet.emoji} ${escHtml(quiet.label)} (${quiet.d7} opens)</span>
+      <span class="fb-cat-badge">🎯 Widest reach today: ${reachLeader.emoji} ${escHtml(reachLeader.label)} (${reachLeader.reachToday})</span>
+    </div>
+    <div class="panel-note">Opens = how often a feature is opened (debounced). Reach = unique students that day. Earlier-day history for passive features lives in "Content Created"; opens accrue from go-live.</div>
+  `;
+}
+
+/* ── ENGAGEMENT & RETENTION ── */
+function renderEngagement(daily30, usage) {
+  const el = document.getElementById("engagementPanel");
+  if (!el) return;
+  daily30 = daily30 || [];
+  const visits = daily30.map(d => d.visits || 0);
+  const dau = visits[visits.length - 1] || 0;
+  const wau = sum(visits.slice(-7));
+  const mau = sum(visits);
+  const sticky = mau ? Math.round(dau / mau * 100) : 0;
+  const ud = (usage?.daily || []).slice(-7);
+  const newD = sum(ud.map(d => d.newDevices));
+  const retD = sum(ud.map(d => d.returningDevices));
+  const newPct = (newD + retD) ? Math.round(newD / (newD + retD) * 100) : 0;
+
+  el.innerHTML = `
+    <div class="mini-cards">
+      <div class="mini-card"><div class="mini-card-value">${dau.toLocaleString()}</div><div class="mini-card-label">DAU (today)</div></div>
+      <div class="mini-card"><div class="mini-card-value">${wau.toLocaleString()}</div><div class="mini-card-label">WAU (7d visits)</div></div>
+      <div class="mini-card"><div class="mini-card-value">${mau.toLocaleString()}</div><div class="mini-card-label">MAU (30d visits)</div></div>
+      <div class="mini-card"><div class="mini-card-value">${sticky}%</div><div class="mini-card-label">Stickiness (DAU/MAU)</div></div>
+      <div class="mini-card"><div class="mini-card-value">${newD.toLocaleString()}</div><div class="mini-card-label">New (7d)</div></div>
+      <div class="mini-card"><div class="mini-card-value">${retD.toLocaleString()}</div><div class="mini-card-label">Returning (7d)</div></div>
+    </div>
+    <div class="hbar-list"><div class="hbar-row"><span class="hbar-name">New vs returning</span>
+      <span class="hbar-track"><span class="hbar-fill" style="width:${newPct}%;background:#6b93c4"></span></span>
+      <span class="hbar-val">${newPct}% new</span></div></div>
+    <div class="panel-note">WAU/MAU are summed daily-visit counts (per-device once/day), a close proxy for active users. New vs returning tracked from go-live.</div>
+  `;
+}
+
+/* ── GROWTH & TRENDS ── */
+function renderGrowth(daily30, installs, usage, feedHistory) {
+  const el = document.getElementById("growthPanel");
+  if (!el) return;
+  const keys30 = dayKeysBack(30);
+  const series = {
+    Visits:   daily30.map(d => d.visits || 0),
+    Posts:    daily30.map(d => d.posts || 0),
+    Comments: daily30.map(d => d.comments || 0),
+    Installs: bucketByDay(installs, i => i.installedAt, keys30),
+    "Posts (all communities)": bucketByDay((feedHistory || []).map(ts => ({ ts })), r => r.ts, keys30),
+  };
+  // Opens over the available (≤14) days, right-aligned into 30 slots
+  const usageDaily = usage?.daily || [];
+  const openSeriesShort = usageDaily.map(d => sum(Object.keys(FEATURE_KEYS).map(k => d[k] || 0)));
+  series["Feature opens"] = new Array(30 - openSeriesShort.length).fill(0).concat(openSeriesShort).slice(-30);
+
+  const rowsHtml = Object.entries(series).map(([name, vals]) => {
+    const wow = trendInfo(sum(vals.slice(-7)), sum(vals.slice(-14, -7)));
+    return `<div class="spark-row">
+      <span class="spark-name">${escHtml(name)}</span>
+      ${sparkBars(vals)}
+      <span class="spark-meta">${sum(vals.slice(-7)).toLocaleString()} <span class="${wow.cls}">${wow.txt}</span></span>
+    </div>`;
+  }).join("");
+
+  el.innerHTML = rowsHtml + `<div class="panel-note">30-day daily series. Visits/Posts/Comments & Installs are <strong>historical</strong> from existing data; feature-opens start at go-live (right-aligned). Right column = 7-day total + week-over-week.</div>`;
+}
+
+/* ── CONVERSION FUNNEL ── */
+function renderFunnel(daily30, installs, usage, overview) {
+  const el = document.getElementById("funnelPanel");
+  if (!el) return;
+  const visits30 = sum((daily30 || []).map(d => d.visits || 0));
+  const installCount = (installs || []).length;
+  const creators = (overview?.posts || 0); // proxy: total posts authored
+  const ud = (usage?.daily || []).slice(-7);
+  const repeat = sum(ud.map(d => d.returningDevices));
+  const steps = [
+    { label: "Visits (30d)", value: visits30 },
+    { label: "App installs", value: installCount },
+    { label: "Posts created (all-time)", value: creators },
+    { label: "Returning students (7d)", value: repeat },
+  ];
+  const top = steps[0].value || 1;
+  el.innerHTML = steps.map((s, i) => {
+    const pct = Math.round(s.value / top * 100);
+    const drop = i > 0 && steps[i - 1].value ? Math.round(s.value / steps[i - 1].value * 100) : 100;
+    return `<div class="funnel-row">
+      <div class="funnel-head"><b>${escHtml(s.label)}</b><span>${s.value.toLocaleString()}${i > 0 ? ` · ${drop}% of prev` : ""}</span></div>
+      <div class="funnel-track"><div class="funnel-fill" style="width:${Math.max(3, pct)}%"></div></div>
+    </div>`;
+  }).join("") + `<div class="panel-note">Mixed time windows (labelled) — a directional funnel from existing data, not a strict same-cohort funnel.</div>`;
+}
+
+/* ── SEARCH INSIGHTS ── */
+function renderSearch(searchStats) {
+  const el = document.getElementById("searchPanel");
+  if (!el) return;
+  searchStats = searchStats || [];
+  const total = sum(searchStats.map(d => d.total));
+  const noRes = sum(searchStats.map(d => d.noResults));
+  if (!total) { el.innerHTML = `<div class="admin-empty">No searches tracked yet (live from go-live). This will surface what students look for — and what they search but don't find.</div>`; return; }
+  const terms = {};
+  searchStats.forEach(d => { Object.entries(d.terms || {}).forEach(([k, v]) => { terms[k] = (terms[k] || 0) + v; }); });
+  const topTerms = Object.entries(terms).sort((a, b) => b[1] - a[1]).slice(0, 12)
+    .map(([k, v]) => ({ name: k.replace(/_/g, " "), value: v }));
+  el.innerHTML = `
+    <div class="mini-cards">
+      <div class="mini-card"><div class="mini-card-value">${total.toLocaleString()}</div><div class="mini-card-label">Searches (7d)</div></div>
+      <div class="mini-card"><div class="mini-card-value">${noRes.toLocaleString()}</div><div class="mini-card-label">No-result searches</div></div>
+    </div>
+    <div style="font-size:12px;color:var(--text2);font-weight:600;margin:4px 0 6px">Top search terms</div>
+    ${hbarList(topTerms)}
+    <div class="panel-note">No-result searches are content gaps — features/communities students want that don't exist yet.</div>
+  `;
+}
+
+/* ── MODERATION HEALTH ── */
+function renderModeration(reports, blocked, overview) {
+  const el = document.getElementById("modHealthPanel");
+  if (!el) return;
+  const openReports = (reports || []).length;
+  const blockedCt = (blocked || []).length;
+  const posts = overview?.posts || 0;
+  const per100 = posts ? Math.round((openReports / posts) * 1000) / 10 : 0;
+  const keys14 = dayKeysBack(14);
+  const repSeries = bucketByDay(reports, r => r.lastReportedAt, keys14);
+  const blkSeries = bucketByDay(blocked, b => b.blockedAt, keys14);
+  el.innerHTML = `
+    <div class="mini-cards">
+      <div class="mini-card"><div class="mini-card-value">${openReports.toLocaleString()}</div><div class="mini-card-label">Open reports</div></div>
+      <div class="mini-card"><div class="mini-card-value">${blockedCt.toLocaleString()}</div><div class="mini-card-label">Blocked users</div></div>
+      <div class="mini-card"><div class="mini-card-value">${per100}</div><div class="mini-card-label">Reports / 100 posts</div></div>
+    </div>
+    <div class="spark-row"><span class="spark-name">Reports (14d)</span>${sparkBars(repSeries)}<span class="spark-meta">${sum(repSeries)}</span></div>
+    <div class="spark-row"><span class="spark-name">Blocks (14d)</span>${sparkBars(blkSeries)}<span class="spark-meta">${sum(blkSeries)}</span></div>
+    <div class="panel-note">Trends reconstructed from existing report/block timestamps.</div>
+  `;
+}
+
+/* ── NOTIFICATION ADOPTION ── */
+function renderNotif(usage, installs) {
+  const el = document.getElementById("notifPanel");
+  if (!el) return;
+  const enabled = usage?.all?.notifEnabled || 0;
+  const denied = usage?.all?.notifDenied || 0;
+  const decided = enabled + denied;
+  if (!decided) { el.innerHTML = `<div class="admin-empty">No notification decisions tracked yet (live from go-live).</div>`; return; }
+  const enPct = Math.round(enabled / decided * 100);
+  el.innerHTML = `
+    <div class="mini-cards">
+      <div class="mini-card"><div class="mini-card-value">${enabled.toLocaleString()}</div><div class="mini-card-label">Enabled</div></div>
+      <div class="mini-card"><div class="mini-card-value">${denied.toLocaleString()}</div><div class="mini-card-label">Denied</div></div>
+      <div class="mini-card"><div class="mini-card-value">${enPct}%</div><div class="mini-card-label">Opt-in rate</div></div>
+    </div>
+    ${hbarList([{ name: "🔔 Enabled", value: enabled, max: decided }, { name: "🔕 Denied", value: denied, max: decided }])}
+    <div class="panel-note">Tracked once per device from go-live.</div>
+  `;
+}
+
 /* ── GO ── */
 ensureRebuildFeedSection();
 initAdminDash();
 loadAdminMeetups();
 loadMessMenuEditor();
+loadOverrideEditors();

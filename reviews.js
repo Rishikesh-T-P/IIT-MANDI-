@@ -1,4 +1,5 @@
-import { db, getDeviceId, getMyNickname, escapeHtml, timeAgo, showToast, checkDailyLimit, verifyAdminSession, loadFeatureToggle } from "./firebase-config.js";
+import { db, getDeviceId, getMyNickname, escapeHtml, timeAgo, showToast, checkDailyLimit, verifyAdminSession, loadFeatureToggle, trackFeatureOpen } from "./firebase-config.js";
+trackFeatureOpen("reviews");
 import { containsNSFWStrict } from "./filter.js";
 import {
   collection, addDoc, getDocs, query, orderBy, limit, serverTimestamp,

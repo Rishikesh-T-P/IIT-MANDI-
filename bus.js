@@ -3,7 +3,8 @@
  * Schedule logic (zero Firestore reads), live GPS tracking (minimal writes).
  */
 
-import { db, getDeviceId, showToast, loadFeatureToggle } from "./firebase-config.js";
+import { db, getDeviceId, showToast, loadFeatureToggle, trackFeatureOpen } from "./firebase-config.js";
+trackFeatureOpen("busTracker");
 import {
   HRTC, IIT_MANDI_SHUTTLE, parseTime, getTodayType, getShuttleSchedule,
   getMandiSchedule, getNextBuses, getTodayLabel,
@@ -12,6 +13,7 @@ import {
 import {
   collection, doc, getDoc, setDoc, addDoc, onSnapshot, serverTimestamp, runTransaction
 } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js";
+import { fireWithSW, shouldNotify } from "./notifications-2.js";
 
 /* ── STATE ─────────────────────────────────────────────────────────── */
 let currentTab = "next";
@@ -57,6 +59,8 @@ const ALL_BUSES = ["A","B","C","D","E","F","G","H"];
     today?.parentNode?.insertBefore(banner, today.nextSibling);
   }
 
+  loadBusNotice();
+
   renderNextBuses();
   renderSchedule();
   buildBusSelectGrid();
@@ -69,6 +73,28 @@ const ALL_BUSES = ["A","B","C","D","E","F","G","H"];
   // Live countdown ticker — updates ETAs every second without full re-render
   setInterval(updateCountdowns, 1000);
 })();
+
+/* ── ADMIN BUS NOTICE (settings/busNotice — schedule changes without a deploy) ── */
+async function loadBusNotice() {
+  let notice = "";
+  try {
+    const cached = JSON.parse(sessionStorage.getItem("bus_notice_cache") || "null");
+    if (cached && Date.now() - cached.ts < 10 * 60 * 1000) {
+      notice = cached.notice || "";
+    } else {
+      const snap = await getDoc(doc(db, "settings", "busNotice"));
+      notice = snap.exists() ? (snap.data().notice || "") : "";
+      sessionStorage.setItem("bus_notice_cache", JSON.stringify({ ts: Date.now(), notice }));
+    }
+  } catch (_) { return; }
+  if (!notice) return;
+  const banner = document.createElement("div");
+  banner.setAttribute("role", "alert");
+  banner.style.cssText = "margin:12px 16px;padding:10px 14px;background:rgba(255,68,68,.12);border:1px solid #ff4444;border-radius:10px;font-size:13px;color:var(--text);line-height:1.5";
+  banner.textContent = "📢 " + notice;
+  const today = document.getElementById("busToday");
+  today?.parentNode?.insertBefore(banner, today.nextSibling);
+}
 
 /* ── TAB SWITCHING ─────────────────────────────────────────────────── */
 window.switchTab = function(tab, btn) {
@@ -187,6 +213,12 @@ function renderNextBuses() {
     const arriveHtml = bus.arrives ? `<div class="bus-arrives">Arrives ~${bus.arrives}</div>` : "";
     const isFirst = i === 0 && eta > 0;
 
+    const remindKey = `${depMs}`;
+    const remindSet = pendingBusReminders.has(remindKey);
+    const remindHtml = eta > 6
+      ? `<button class="btn-ghost bus-remind-btn${remindSet ? " reminded" : ""}" data-dep="${depMs}" data-name="Bus ${busNames}" data-route="${bus.route}" style="margin-top:6px;padding:4px 12px;font-size:12px" ${remindSet ? "disabled" : ""}>${remindSet ? "🔔 Reminder set ✓" : "🔔 Remind me 5 min before"}</button>`
+      : "";
+
     return `
       <div class="bus-card ${isFirst ? "bus-card-next" : ""}">
         <div class="bus-card-top">
@@ -197,9 +229,45 @@ function renderNextBuses() {
         <div class="bus-route">${bus.route}</div>
         ${arriveHtml}
         ${isFirst ? `<div class="bus-countdown" data-dep="${depMs}">${formatCountdown(etaSec)}</div>` : ""}
+        ${remindHtml}
       </div>`;
   }).join("");
 }
+
+/* ── BUS DEPARTURE REMINDERS (local timers — fire while the app is open/backgrounded) ── */
+const pendingBusReminders = new Map();
+
+document.getElementById("nextBusList")?.addEventListener("click", (e) => {
+  const btn = e.target.closest(".bus-remind-btn");
+  if (!btn || btn.disabled) return;
+  const depMs = Number(btn.dataset.dep);
+  const fireAt = depMs - 5 * 60 * 1000;
+  const delay = fireAt - Date.now();
+  if (delay <= 0) { showToast("That bus leaves too soon for a reminder!", "error"); return; }
+
+  if ("Notification" in window && Notification.permission === "default") {
+    Notification.requestPermission().catch(() => {});
+  }
+
+  const timer = setTimeout(() => {
+    pendingBusReminders.delete(String(depMs));
+    showToast(`🚌 ${btn.dataset.name} (${btn.dataset.route}) leaves in 5 minutes!`);
+    if (shouldNotify("tool")) {
+      fireWithSW(`🚌 ${btn.dataset.name} leaves in 5 minutes!`, {
+        body: btn.dataset.route,
+        icon: "/icon.svg",
+        badge: "/icon.svg",
+        tag: "bus-remind-" + depMs,
+        vibrate: [200, 80, 200],
+        data: { url: "/bus.html" },
+      });
+    }
+  }, delay);
+  pendingBusReminders.set(String(depMs), timer);
+  btn.disabled = true;
+  btn.textContent = "🔔 Reminder set ✓";
+  showToast("Reminder set — keep the app open in the background.");
+});
 
 /* ── SCHEDULE TAB ──────────────────────────────────────────────────── */
 window.setSchedFilter = function(f, btn) {

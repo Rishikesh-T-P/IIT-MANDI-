@@ -1,4 +1,5 @@
-import { db, getDeviceId, getMyNickname, setMyNickname, nicknames, timeAgo, hashPassword, showToast, escapeHtml, verifyAdminSession, setModSession, verifyModSession, trackEvent, logAdminAction, loadFilterSetting, checkDailyLimit } from "./firebase-config.js";
+import { db, getDeviceId, getMyNickname, setMyNickname, nicknames, timeAgo, hashPassword, showToast, escapeHtml, verifyAdminSession, setModSession, verifyModSession, trackEvent, logAdminAction, loadFilterSetting, checkDailyLimit, trackFeatureOpen } from "./firebase-config.js";
+trackFeatureOpen("communities");
 import { containsNSFW, isForbiddenUsername, setFilterEnabled } from "./filter.js";
 
 loadFilterSetting(setFilterEnabled).catch(() => {});
@@ -87,6 +88,12 @@ let lastKnownCount = 0;
 let pendingPosts = null;
 let searchQuery = "";
 let activeFlairFilter = "";
+
+// ── Numbered pagination (Google-style page tabs) ──
+const PAGE_SIZE = 50;     // posts shown per page
+let currentPage = 1;      // 1-based current page
+let _firstSnap = true;    // first realtime snapshot only sets _allLoaded
+let _deepHandled = false; // jump to a ?post= deep link's page only once
 
 const AWARDS = [
   { key: "fire",      emoji: "🔥", label: "Fire" },
@@ -255,7 +262,9 @@ function renderSidebar() {
       ${s.createdAt ? ` · 📅 ${ageLabel}` : ""}
     </div>
     ${postsThisWeek > 0 ? `<div class="sidebar-meta" style="margin-top:4px">📊 ${postsThisWeek} post${postsThisWeek !== 1 ? "s" : ""} this week</div>` : ""}
+    <button class="btn-ghost full-width" id="muteCommunityBtn" style="margin-top:10px" onclick="toggleMuteCommunity()"></button>
   `;
+  updateMuteCommunityBtn();
 
   if (s.rules && s.rules.length) {
     const rc = document.getElementById("rulesCard");
@@ -295,6 +304,39 @@ function renderModPanel() {
     // Mobile button stays visible — already shown via CSS
   }
 }
+
+/* ── PER-COMMUNITY NOTIFICATION MUTE ── */
+function getNotifPrefsLocal() {
+  try { return JSON.parse(localStorage.getItem("notif_prefs") || "{}"); }
+  catch { return {}; }
+}
+
+function isCommunityMuted() {
+  return (getNotifPrefsLocal().mutedCommunities || []).includes(subSlug);
+}
+
+function updateMuteCommunityBtn() {
+  const btn = document.getElementById("muteCommunityBtn");
+  if (!btn) return;
+  btn.textContent = isCommunityMuted() ? "🔔 Unmute notifications" : "🔕 Mute notifications";
+  btn.title = isCommunityMuted()
+    ? "Get reply notifications from this community again"
+    : "Stop reply notifications from this community";
+}
+
+window.toggleMuteCommunity = function() {
+  const prefs = getNotifPrefsLocal();
+  const muted = prefs.mutedCommunities || [];
+  if (muted.includes(subSlug)) {
+    prefs.mutedCommunities = muted.filter(s => s !== subSlug);
+    showToast(`🔔 r/${subredditData?.name || subSlug} unmuted.`);
+  } else {
+    prefs.mutedCommunities = [...muted, subSlug];
+    showToast(`🔕 r/${subredditData?.name || subSlug} muted — no more reply notifications from here.`);
+  }
+  localStorage.setItem("notif_prefs", JSON.stringify(prefs));
+  updateMuteCommunityBtn();
+};
 
 /* ── JOIN ── */
 window.toggleJoinSub = function() {
@@ -463,27 +505,38 @@ function startPostListener() {
   const firstPageQuery = query(
     collection(db, "subreddits", subredditId, "posts"),
     orderBy("createdAt", "desc"),
-    limit(25)
+    limit(PAGE_SIZE)
   );
   function listen(q) {
     onSnapshot(q,
       snap => {
-        _lastPostCursor = snap.docs[snap.docs.length - 1] || null;
-        _lastPostCreatedAt = _lastPostCursor?.data()?.createdAt || null;
-        _allLoaded = snap.size < 25;
+        // The realtime listener only watches the newest PAGE_SIZE posts. Track the
+        // first-page cursor only on the FIRST snapshot — once the user paginates,
+        // the cursor + _allLoaded are owned by fetchMorePosts().
+        if (_firstSnap) {
+          _lastPostCursor = snap.docs[snap.docs.length - 1] || null;
+          _lastPostCreatedAt = _lastPostCursor?.data()?.createdAt || null;
+          _allLoaded = snap.size < PAGE_SIZE;
+          _firstSnap = false;
+        }
         const incoming = [];
         snap.forEach(d => incoming.push({ ...d.data(), id: d.id }));
 
-        if (lastKnownCount > 0 && incoming.length > lastKnownCount && window.scrollY > 300) {
-          pendingPosts = incoming;
-          const diff = incoming.length - lastKnownCount;
+        // Detect genuinely new posts (ids we haven't seen) for the "new posts" banner.
+        const prevIds = new Set(allPosts.map(p => p.id));
+        const newOnes = incoming.filter(p => !prevIds.has(p.id));
+
+        if (lastKnownCount > 0 && newOnes.length > 0 && window.scrollY > 300 && currentPage === 1) {
+          // Defer the merge so we don't yank the page out from under the reader.
+          pendingPosts = mergePosts(allPosts, incoming);
           const banner = document.getElementById("newPostsBanner");
           if (banner) {
-            banner.textContent = `↑ ${diff} new post${diff > 1 ? "s" : ""} — click to see`;
+            banner.textContent = `↑ ${newOnes.length} new post${newOnes.length > 1 ? "s" : ""} — click to see`;
             banner.style.display = "block";
           }
         } else {
-          allPosts = incoming;
+          // Merge (don't replace) so already-loaded pages survive live updates.
+          allPosts = mergePosts(allPosts, incoming);
           lastKnownCount = allPosts.length;
           pendingPosts = null;
           render();
@@ -497,10 +550,11 @@ function startPostListener() {
             const retrySnap = await getDocs(firstPageQuery);
             _lastPostCursor = retrySnap.docs[retrySnap.docs.length - 1] || null;
             _lastPostCreatedAt = _lastPostCursor?.data()?.createdAt || null;
-            _allLoaded = retrySnap.size < 25;
+            _allLoaded = retrySnap.size < PAGE_SIZE;
+            _firstSnap = false;
             const incoming = [];
             retrySnap.forEach(d => incoming.push({ ...d.data(), id: d.id }));
-            allPosts = incoming;
+            allPosts = mergePosts(allPosts, incoming);
             lastKnownCount = allPosts.length;
             pendingPosts = null;
             render();
@@ -520,6 +574,7 @@ window.dismissNewPostsBanner = function() {
     allPosts = pendingPosts;
     lastKnownCount = allPosts.length;
     pendingPosts = null;
+    currentPage = 1;
     render();
     window.scrollTo({ top: 0, behavior: "smooth" });
   }
@@ -530,6 +585,7 @@ window.dismissNewPostsBanner = function() {
 /* ── SEARCH ── */
 window.updateSearch = function(val) {
   searchQuery = val.trim().toLowerCase();
+  currentPage = 1;
   const clearBtn = document.getElementById("postSearchClear");
   if (clearBtn) clearBtn.style.display = val ? "block" : "none";
   render();
@@ -538,6 +594,7 @@ window.updateSearch = function(val) {
 /* ── FILTER ── */
 window.setFilter = function(type) {
   currentFilter = type;
+  currentPage = 1;
   document.querySelectorAll(".filter-btn").forEach(b => b.classList.remove("active"));
   document.getElementById("filter-" + type)?.classList.add("active");
   render();
@@ -546,6 +603,7 @@ window.setFilter = function(type) {
 /* ── FLAIR FILTER ── */
 window.filterByFlair = function(flair) {
   activeFlairFilter = flair;
+  currentPage = 1;
   const bar = document.getElementById("flairFilterBar");
   const label = document.getElementById("flairFilterLabel");
   if (bar && label) {
@@ -557,10 +615,13 @@ window.filterByFlair = function(flair) {
 
 window.clearFlairFilter = function() {
   activeFlairFilter = "";
+  currentPage = 1;
   const bar = document.getElementById("flairFilterBar");
   if (bar) bar.style.display = "none";
   render();
 };
+
+function filtersActive() { return !!searchQuery || !!activeFlairFilter; }
 
 /* ── CHAR COUNTER ── */
 window.updateCharCount = function(textarea) {
@@ -1210,6 +1271,25 @@ window.votePoll = async function(postId, optionIndex) {
   }
 };
 
+/* ── SHARE WHOLE COMMUNITY ── */
+window.shareSub = function() {
+  const url = window.location.origin + window.location.pathname + "?sub=" + encodeURIComponent(subSlug);
+  const title = "r/" + subSlug + " — IIT Mandi Campus";
+  const text = "Join r/" + subSlug + " on IIT Mandi Campus 🏔️";
+  if (navigator.share) {
+    navigator.share({ title, text, url }).catch(() => {});
+  } else if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(url).then(() => showToast("📋 Link copied — paste it in any chat!"));
+  } else {
+    const ta = document.createElement("textarea");
+    ta.value = url;
+    document.body.appendChild(ta);
+    ta.select();
+    try { document.execCommand("copy"); showToast("📋 Link copied!"); } catch (_) {}
+    ta.remove();
+  }
+};
+
 /* ── SHARE ── */
 window.sharePost = function(postId) {
   const base = window.location.origin + window.location.pathname + "?sub=" + encodeURIComponent(subSlug);
@@ -1265,7 +1345,7 @@ window.deleteComment = async function(postId, commentId) {
   }
 };
 
-/* ── SELF-EDIT (author, within 5 min) ── */
+/* ── SELF-EDIT (author, within 15 min) ── */
 window.editPost = function(id) {
   const post = allPosts.find(p => p.id === id);
   if (!post || post.authorId !== deviceId) return;
@@ -1327,6 +1407,25 @@ window.selfDeletePost = async function(id) {
     showToast("Post deleted.");
   } catch (_) {
     showToast("Delete failed. Please try again.", "error");
+  }
+};
+
+/* ── SELF-EDIT COMMENT (author, within 15 min) ── */
+window.editComment = async function(postId, commentId, currentText) {
+  const newText = prompt("Edit your comment:", currentText || "");
+  if (newText === null) return;
+  const trimmed = newText.trim();
+  if (!trimmed || trimmed.length > 300) { showToast("Comment must be 1-300 characters.", "error"); return; }
+  if (trimmed === currentText) return;
+  if (containsNSFW(trimmed)) { showToast("Comment contains inappropriate language.", "error"); return; }
+  try {
+    await updateDoc(doc(db, "subreddits", subredditId, "posts", postId, "comments", commentId), {
+      text: trimmed,
+      editedAt: serverTimestamp()
+    });
+    showToast("Comment updated.");
+  } catch (_) {
+    showToast("Edit failed. Please try again.", "error");
   }
 };
 
@@ -1548,7 +1647,19 @@ function render() {
     return;
   }
 
-  sorted.forEach(p => {
+  // ── Deep-link: jump to the page holding ?post= (only once) ──
+  if (typeof deepPostId !== "undefined" && deepPostId && !_deepHandled) {
+    const idx = sorted.findIndex(p => p.id === deepPostId);
+    if (idx >= 0) { currentPage = Math.floor(idx / PAGE_SIZE) + 1; _deepHandled = true; }
+  }
+
+  // ── Pagination slice (Google-style numbered pages) ──
+  const pageCount = Math.max(1, Math.ceil(sorted.length / PAGE_SIZE));
+  if (currentPage > pageCount) currentPage = pageCount;
+  if (currentPage < 1) currentPage = 1;
+  const pageItems = sorted.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE);
+
+  pageItems.forEach(p => {
     const upvoted = (p.likedBy || []).includes(deviceId);
     const downvoted = (p.dislikedBy || []).includes(deviceId);
     const card = document.createElement("div");
@@ -1675,7 +1786,7 @@ function render() {
           ${!isRemoved ? `<span class="action-btn" onclick="sharePost('${p.id}'); event.stopPropagation()">🔗 Share</span>` : ""}
           ${!isRemoved ? `<span class="action-btn${(JSON.parse(localStorage.getItem('bookmarks')||'[]').includes(p.id))?' bookmarked':''}" title="Save this post to your bookmarks" onclick="toggleBookmark('${p.id}', this); event.stopPropagation()">${(JSON.parse(localStorage.getItem('bookmarks')||'[]').includes(p.id))?'🔖 Bookmarked':'🔖 Bookmark'}</span>` : ""}
           ${!isRemoved && p.authorId !== deviceId ? `<span class="action-btn js-report-btn" data-post-id="${escapeHtml(p.id)}" data-sub-id="${escapeHtml(subredditId)}" data-sub-slug="${escapeHtml(subSlug)}" data-msg="${escapeHtml((p.message||'').slice(0,150))}" data-from="${escapeHtml(p.from||'')}">🚩 Report</span>` : ""}
-          ${!isRemoved && p.authorId === deviceId && p.createdAt && (Date.now()/1000 - p.createdAt.seconds) < 300 ? `<span class="action-btn" onclick="editPost('${p.id}'); event.stopPropagation()">✏️ Edit</span>` : ""}
+          ${!isRemoved && p.authorId === deviceId && p.createdAt && (Date.now()/1000 - p.createdAt.seconds) < 900 ? `<span class="action-btn" onclick="editPost('${p.id}'); event.stopPropagation()">✏️ Edit</span>` : ""}
           ${!isRemoved && p.authorId === deviceId ? `<span class="action-btn delete" onclick="selfDeletePost('${p.id}'); event.stopPropagation()">🗑 Delete</span>` : ""}
           ${modActions}${blockAction}
         </div>
@@ -1754,41 +1865,118 @@ function render() {
     }
   }
 
-  // Show "Load More" button once the first 25-post page is filled.
-  if (allPosts.length >= 25 && !_allLoaded) {
-    const btn = document.createElement("button");
-    btn.className = "btn-ghost full-width load-more-btn";
-    btn.textContent = "Load more posts…";
-    btn.onclick = loadMorePosts;
-    list.appendChild(btn);
+  // Numbered pagination bar (replaces the old "Load more" button).
+  const moreExist = !_allLoaded && !filtersActive();
+  if (pageCount > 1 || moreExist) {
+    list.appendChild(buildPaginationBar(pageCount, moreExist));
   }
 }
 
 let _allLoaded = false;
 let _lastPostCursor = null;
 let _lastPostCreatedAt = null;
+let _loadingMore = false;
 
-async function loadMorePosts() {
-  if (!_lastPostCreatedAt) return;
+/** Merge incoming posts into existing by id (newest data wins). Order doesn't
+ *  matter here — render() re-sorts. Lets live updates refresh already-loaded
+ *  pages instead of wiping them. */
+function mergePosts(existing, incoming) {
+  const map = new Map(existing.map(p => [p.id, p]));
+  incoming.forEach(p => map.set(p.id, p));
+  return Array.from(map.values());
+}
+
+/** Fetch the next page of older posts via cursor. Returns count added. */
+async function fetchMorePosts() {
+  if (_allLoaded || !_lastPostCreatedAt) return 0;
   try {
     const snap = await getDocs(query(
       collection(db, "subreddits", subredditId, "posts"),
       orderBy("createdAt", "desc"),
       startAfter(_lastPostCreatedAt),
-      limit(25)
+      limit(PAGE_SIZE)
     ));
-    if (snap.empty) { _allLoaded = true; render(); return; }
+    if (snap.empty) { _allLoaded = true; return 0; }
     _lastPostCursor = snap.docs[snap.docs.length - 1] || _lastPostCursor;
     _lastPostCreatedAt = _lastPostCursor?.data()?.createdAt || _lastPostCreatedAt;
-    if (snap.size < 25) _allLoaded = true;
+    if (snap.size < PAGE_SIZE) _allLoaded = true;
     const older = [];
     snap.forEach(d => { if (!allPosts.find(p => p.id === d.id)) older.push({ ...d.data(), id: d.id }); });
-    if (older.length === 0) { _allLoaded = true; } else { allPosts.push(...older); }
-    render();
+    if (older.length === 0) { _allLoaded = true; return 0; }
+    allPosts.push(...older);
+    lastKnownCount = allPosts.length;
+    return older.length;
   } catch (err) {
     console.error("Load more posts error:", err);
     showToast("Couldn't load more posts. The Firestore index may still be building.", "error");
+    return 0;
   }
+}
+
+/** Load enough pages so that page `n` (1-based) has data. */
+async function ensurePageLoaded(n) {
+  let guard = 0;
+  while (allPosts.length < n * PAGE_SIZE && !_allLoaded && guard < 50) {
+    const added = await fetchMorePosts();
+    guard++;
+    if (added === 0) break;
+  }
+}
+
+/** Navigate to a page number — fetches more from Firestore on demand. */
+window.gotoPage = async function(n) {
+  if (n < 1 || _loadingMore) return;
+  const bar = document.querySelector(".pagination-bar");
+  if (bar) bar.classList.add("loading");
+  _loadingMore = true;
+  try {
+    await ensurePageLoaded(n);
+    currentPage = n;
+    render();
+    const list = document.getElementById("postList");
+    if (list) list.scrollIntoView({ behavior: "smooth", block: "start" });
+  } finally {
+    _loadingMore = false;
+  }
+};
+
+/** Build the Google-style numbered pagination bar.
+ *  pageCount = pages over currently-loaded+filtered posts.
+ *  moreExist = there are older posts not yet loaded (so a "next" can fetch). */
+function buildPaginationBar(pageCount, moreExist) {
+  const bar = document.createElement("div");
+  bar.className = "pagination-bar";
+  const cur = currentPage;
+
+  const mkBtn = (label, page, { active = false, nav = false, disabled = false } = {}) => {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = "page-btn" + (active ? " active" : "") + (nav ? " nav" : "");
+    b.textContent = label;
+    if (disabled) b.disabled = true;
+    else b.onclick = () => window.gotoPage(page);
+    return b;
+  };
+  const ellipsis = () => { const s = document.createElement("span"); s.className = "page-ellipsis"; s.textContent = "…"; return s; };
+
+  // Prev
+  bar.appendChild(mkBtn("‹", cur - 1, { nav: true, disabled: cur <= 1 }));
+
+  // Windowed page numbers: 1 … (cur-2 … cur+2) … last
+  const win = 2;
+  const start = Math.max(1, cur - win);
+  const end = Math.min(pageCount, cur + win);
+  if (start > 1) { bar.appendChild(mkBtn("1", 1, { active: cur === 1 })); if (start > 2) bar.appendChild(ellipsis()); }
+  for (let i = start; i <= end; i++) bar.appendChild(mkBtn(String(i), i, { active: i === cur }));
+  if (end < pageCount) { if (end < pageCount - 1) bar.appendChild(ellipsis()); bar.appendChild(mkBtn(String(pageCount), pageCount, { active: cur === pageCount })); }
+  // If more posts exist beyond what's loaded, hint with an ellipsis after the last known page.
+  if (moreExist && end >= pageCount) bar.appendChild(ellipsis());
+
+  // Next
+  const canNext = cur < pageCount || moreExist;
+  bar.appendChild(mkBtn("›", cur + 1, { nav: true, disabled: !canNext }));
+
+  return bar;
 }
 
 /* ── REPLIES ── */
@@ -1810,6 +1998,30 @@ window.toggleReplies = function(id) {
   }
 };
 
+/* ── REPLY-TO-COMMENT (one level of threading) ── */
+const replyTargets = new Map();
+
+window.setReplyTarget = function(postId, commentId, from) {
+  replyTargets.set(postId, { parentId: commentId, from });
+  const row = document.querySelector(`#replySection-${postId} .reply-input-row`);
+  if (!row) return;
+  let tag = document.getElementById("replyingTo-" + postId);
+  if (!tag) {
+    tag = document.createElement("div");
+    tag.id = "replyingTo-" + postId;
+    tag.style.cssText = "font-size:12px;color:var(--text2);margin:6px 0 2px";
+    row.insertAdjacentElement("beforebegin", tag);
+  }
+  tag.innerHTML = `↩ Replying to <strong>${escapeHtml(from || "comment")}</strong> <span class="action-btn" style="cursor:pointer">✕ cancel</span>`;
+  tag.querySelector("span.action-btn").onclick = () => clearReplyTarget(postId);
+  document.getElementById("replyInput-" + postId)?.focus();
+};
+
+window.clearReplyTarget = function(postId) {
+  replyTargets.delete(postId);
+  document.getElementById("replyingTo-" + postId)?.remove();
+};
+
 window.addReply = async function(postId) {
   if (isBlocked) { showToast("You are restricted from posting.", "error"); return; }
   if (!isJoined()) { showToast("Join this community first to comment.", "error"); return; }
@@ -1824,12 +2036,15 @@ window.addReply = async function(postId) {
     return;
   }
   const myNick = getMyNickname();
+  const replyTarget = replyTargets.get(postId);
   await addDoc(collection(db, "subreddits", subredditId, "posts", postId, "comments"), {
     text,
     from: myNick,
     authorId: deviceId,
+    ...(replyTarget ? { parentId: replyTarget.parentId } : {}),
     createdAt: serverTimestamp()
   });
+  clearReplyTarget(postId);
   // Keep commentCount in sync so it shows without needing to expand
   updateDoc(doc(db, "subreddits", subredditId, "posts", postId), {
     commentCount: increment(1)
@@ -1860,13 +2075,34 @@ function loadReplies(postId) {
       const container = document.getElementById("replies-" + postId);
       if (!container) return;
       container.innerHTML = "";
-      let count = 0;
       const canModerate = isMod || isAdmin;
-      snap.forEach(d => {
-        count++;
-        const r = d.data();
+      const docs = [];
+      snap.forEach(s => docs.push({ id: s.id, ...s.data() }));
+      const count = docs.length;
+      // One level of threading: roots in snapshot order, children under their parent by time
+      const byParent = new Map();
+      docs.filter(c => c.parentId).forEach(c => {
+        if (!byParent.has(c.parentId)) byParent.set(c.parentId, []);
+        byParent.get(c.parentId).push(c);
+      });
+      byParent.forEach(arr => arr.sort((a, b) => (a.createdAt?.seconds || 0) - (b.createdAt?.seconds || 0)));
+      const ordered = [];
+      docs.filter(c => !c.parentId).forEach(root => {
+        ordered.push({ d: root, isChild: false });
+        (byParent.get(root.id) || []).forEach(ch => ordered.push({ d: ch, isChild: true }));
+        byParent.delete(root.id);
+      });
+      // Orphans (parent comment doc no longer present) render as roots
+      byParent.forEach(arr => arr.forEach(ch => ordered.push({ d: ch, isChild: false })));
+      ordered.forEach(({ d, isChild }) => {
+        const r = d;
         const div = document.createElement("div");
         div.className = "reply-card";
+        if (isChild) {
+          div.style.marginLeft = "26px";
+          div.style.borderLeft = "2px solid var(--border)";
+          div.style.paddingLeft = "10px";
+        }
         const rProfileUrl = r.authorId
           ? `profile.html?id=${encodeURIComponent(r.authorId)}&nick=${encodeURIComponent(r.from || "")}`
           : `profile.html?nick=${encodeURIComponent(r.from || "")}`;
@@ -1879,9 +2115,14 @@ function loadReplies(postId) {
         const blockReplyAction = isAdmin && r.authorId
           ? `<span class="action-btn block-btn reply-delete js-block-comment" data-author-id="${escapeHtml(r.authorId)}" data-author-name="${escapeHtml(r.from || "")}">🚫</span>`
           : "";
+        const rIsGone = r.text === "[Deleted by author]" || r.text === "[Removed by moderator]";
+        const rEditable = !rIsGone && r.authorId === deviceId && !r.text?.startsWith("[GIF]") && !r.text?.startsWith("[STICKER]")
+          && r.createdAt && (Date.now() / 1000 - r.createdAt.seconds) < 900;
         div.innerHTML = `
           <div class="reply-meta">
-            ${authorLink} • ${timeAgo(r.createdAt)}
+            ${authorLink} • ${timeAgo(r.createdAt)}${r.editedAt ? ` <span class="edited-label">(edited)</span>` : ""}
+            ${!isChild && !rIsGone && !isBlocked ? `<span class="action-btn reply-delete js-reply-to" data-from="${escapeHtml(r.from || "")}" title="Reply to this comment">↩ Reply</span>` : ""}
+            ${rEditable ? `<span class="action-btn reply-delete js-edit-comment" data-text="${escapeHtml(r.text || "")}">✏️</span>` : ""}
             ${canModerate ? `<span class="action-btn delete reply-delete" onclick="deleteComment('${postId}','${d.id}')">🗑</span>` : ""}
             ${!canModerate && r.authorId === deviceId && r.text !== "[Deleted by author]" ? `<span class="action-btn delete reply-delete" onclick="selfDeleteComment('${postId}','${d.id}')">🗑</span>` : ""}
             ${blockReplyAction}
@@ -1902,6 +2143,18 @@ function loadReplies(postId) {
         if (cBlockBtn) {
           cBlockBtn.addEventListener("click", () =>
             blockUser(cBlockBtn.dataset.authorId, cBlockBtn.dataset.authorName)
+          );
+        }
+        const cEditBtn = div.querySelector(".js-edit-comment");
+        if (cEditBtn) {
+          cEditBtn.addEventListener("click", () =>
+            editComment(postId, d.id, cEditBtn.dataset.text)
+          );
+        }
+        const cReplyBtn = div.querySelector(".js-reply-to");
+        if (cReplyBtn) {
+          cReplyBtn.addEventListener("click", () =>
+            setReplyTarget(postId, d.id, cReplyBtn.dataset.from)
           );
         }
         container.appendChild(div);

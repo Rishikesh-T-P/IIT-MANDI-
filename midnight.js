@@ -14,8 +14,10 @@ import {
   timeAgo,
   showToast,
   trackEvent,
-  verifyAdminSession
+  verifyAdminSession,
+  trackFeatureOpen
 } from "./firebase-config.js";
+trackFeatureOpen("midnight");
 import { containsNSFW } from "./filter.js";
 import {
   collection,

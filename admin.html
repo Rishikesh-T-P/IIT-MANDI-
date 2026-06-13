@@ -7,7 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&display=swap">
-  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="style.css?v=bdce8a9f92">
   <link rel="manifest" href="manifest.json">
   <meta name="theme-color" content="#111318">
 <script>
@@ -122,6 +122,64 @@
 
     /* Empty states */
     .admin-empty { text-align: center; padding: 32px 20px; color: var(--text2); font-size: 14px; }
+    .admin-hint { font-size: 12.5px; color: var(--text2); line-height: 1.5; margin-bottom: 10px; }
+    .admin-hint code { background: var(--surface3); padding: 1px 5px; border-radius: 4px; font-size: 12px; }
+
+    /* Horizontal bar list (installs / feature adoption / device mix) */
+    .hbar-list { display: flex; flex-direction: column; gap: 8px; }
+    .hbar-row { display: grid; grid-template-columns: 130px 1fr 56px; gap: 10px; align-items: center; font-size: 13px; }
+    .hbar-name { color: var(--text2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .hbar-track { height: 10px; border-radius: 5px; background: var(--surface3); overflow: hidden; }
+    .hbar-fill { height: 100%; border-radius: 5px; background: var(--accent); transition: width .4s ease; min-width: 2px; }
+    .hbar-val { text-align: right; color: var(--text); font-weight: 700; font-variant-numeric: tabular-nums; }
+    @media (max-width: 480px) { .hbar-row { grid-template-columns: 92px 1fr 46px; gap: 7px; font-size: 12px; } }
+
+    /* Sub-cards row (smaller stat tiles inside a panel) */
+    .mini-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 10px; margin-bottom: 14px; }
+    .mini-card { background: var(--surface2); border: 1px solid var(--border); border-radius: var(--radius); padding: 12px 14px; }
+    .mini-card-value { font-size: 20px; font-weight: 800; color: var(--text); line-height: 1.1; font-variant-numeric: tabular-nums; }
+    .mini-card-label { font-size: 11px; color: var(--text2); margin-top: 3px; }
+
+    /* Hour-of-day mini chart */
+    .hour-chart { display: flex; align-items: flex-end; gap: 2px; height: 90px; }
+    .hour-bar { flex: 1; min-width: 3px; background: var(--accent); border-radius: 2px 2px 0 0; min-height: 2px; opacity: .85; transition: opacity .15s; }
+    .hour-bar:hover { opacity: 1; }
+    .hour-axis { display: flex; justify-content: space-between; font-size: 10px; color: var(--text2); margin-top: 4px; }
+
+    /* Feedback distribution */
+    .fb-dist-row { display: grid; grid-template-columns: 40px 1fr 40px; gap: 8px; align-items: center; font-size: 12px; margin-bottom: 5px; }
+    .fb-dist-star { color: var(--warn); white-space: nowrap; }
+    .fb-comment-item { background: var(--surface2); border-radius: 8px; padding: 10px 12px; margin-bottom: 6px; border-left: 3px solid var(--accent); }
+    .fb-comment-head { display: flex; align-items: center; gap: 8px; font-size: 11px; color: var(--text2); margin-bottom: 4px; flex-wrap: wrap; }
+    .fb-cat-badge { font-size: 10px; font-weight: 700; padding: 2px 7px; border-radius: 20px; background: var(--surface3); color: var(--text2); }
+    .fb-comment-text { font-size: 13px; color: var(--text); line-height: 1.4; }
+    .panel-note { font-size: 11px; color: var(--text2); margin-top: 8px; line-height: 1.5; }
+
+    /* Trend arrows */
+    .trend-up   { color: #46d160; font-weight: 700; }
+    .trend-down { color: #ff5c5c; font-weight: 700; }
+    .trend-flat { color: var(--text2); }
+
+    /* Sparkline rows (growth) */
+    .spark-row { display: grid; grid-template-columns: 110px 1fr 96px; gap: 10px; align-items: center; margin-bottom: 10px; }
+    .spark-name { font-size: 12.5px; color: var(--text2); }
+    .spark { display: flex; align-items: flex-end; gap: 1px; height: 34px; }
+    .spark-bar { flex: 1; min-width: 1px; background: var(--accent); border-radius: 1px; min-height: 1px; opacity: .8; }
+    .spark-meta { font-size: 12px; text-align: right; font-variant-numeric: tabular-nums; }
+
+    /* Funnel */
+    .funnel-row { margin-bottom: 8px; }
+    .funnel-head { display: flex; justify-content: space-between; font-size: 13px; margin-bottom: 3px; }
+    .funnel-head b { color: var(--text); }
+    .funnel-track { height: 22px; border-radius: 6px; background: var(--surface3); overflow: hidden; }
+    .funnel-fill { height: 100%; background: linear-gradient(90deg, var(--accent), color-mix(in srgb, var(--accent) 55%, #6b93c4)); border-radius: 6px; }
+
+    /* Heatmap (day × hour) */
+    .heat-wrap { overflow-x: auto; }
+    .heat-grid { display: grid; grid-template-columns: 34px repeat(24, 1fr); gap: 2px; min-width: 560px; }
+    .heat-corner, .heat-h, .heat-d { font-size: 9px; color: var(--text2); display: flex; align-items: center; justify-content: center; }
+    .heat-cell { aspect-ratio: 1; border-radius: 2px; background: var(--surface3); }
+    .heat-rowlabel { font-size: 10px; color: var(--text2); display: flex; align-items: center; }
 
     /* Report items */
     .report-item {
@@ -177,6 +235,94 @@
     <div class="admin-section-title">Overview</div>
     <div class="stat-cards" id="statCards">
       <div class="stat-card"><div class="stat-card-icon">⏳</div><div class="stat-card-value">—</div><div class="stat-card-label">Loading…</div></div>
+    </div>
+  </div>
+
+  <!-- ── APP INSTALLS ── -->
+  <div class="admin-section">
+    <div class="admin-section-title">📲 App Installs</div>
+    <div id="installsPanel"><div class="admin-empty">Loading…</div></div>
+  </div>
+
+  <!-- ── MOST USED FEATURES (opens) ── -->
+  <div class="admin-section">
+    <div class="admin-section-title">🔥 Most Used Features</div>
+    <div id="mostUsedPanel"><div class="admin-empty">Loading…</div></div>
+  </div>
+
+  <!-- ── ENGAGEMENT & RETENTION ── -->
+  <div class="admin-section">
+    <div class="admin-section-title">📊 Engagement &amp; Retention</div>
+    <div id="engagementPanel"><div class="admin-empty">Loading…</div></div>
+  </div>
+
+  <!-- ── GROWTH & TRENDS ── -->
+  <div class="admin-section">
+    <div class="admin-section-title">📈 Growth &amp; Trends (30 days)</div>
+    <div id="growthPanel"><div class="admin-empty">Loading…</div></div>
+  </div>
+
+  <!-- ── CONVERSION FUNNEL ── -->
+  <div class="admin-section">
+    <div class="admin-section-title">🧭 Conversion Funnel</div>
+    <div id="funnelPanel"><div class="admin-empty">Loading…</div></div>
+  </div>
+
+  <!-- ── SEARCH INSIGHTS ── -->
+  <div class="admin-section">
+    <div class="admin-section-title">🔎 Search Insights</div>
+    <div id="searchPanel"><div class="admin-empty">Loading…</div></div>
+  </div>
+
+  <!-- ── CONTENT CREATED (was Feature Adoption) ── -->
+  <div class="admin-section">
+    <div class="admin-section-title">🧩 Content Created</div>
+    <div id="featureAdoption"><div class="admin-empty">Loading…</div></div>
+  </div>
+
+  <!-- ── MODERATION HEALTH ── -->
+  <div class="admin-section">
+    <div class="admin-section-title">🩺 Moderation Health</div>
+    <div id="modHealthPanel"><div class="admin-empty">Loading…</div></div>
+  </div>
+
+  <!-- ── NOTIFICATION ADOPTION ── -->
+  <div class="admin-section">
+    <div class="admin-section-title">🔔 Notification Adoption</div>
+    <div id="notifPanel"><div class="admin-empty">Loading…</div></div>
+  </div>
+
+  <!-- ── ASK CAMPUS / LLM ── -->
+  <div class="admin-section">
+    <div class="admin-section-title">🤖 Ask Campus / LLM</div>
+    <div id="llmPanel"><div class="admin-empty">Loading…</div></div>
+  </div>
+
+  <!-- ── STUDENT FEEDBACK ── -->
+  <div class="admin-section">
+    <div class="admin-section-title">💬 Student Feedback</div>
+    <div id="feedbackPanel"><div class="admin-empty">Loading…</div></div>
+  </div>
+
+  <!-- ── DEVICE & BROWSER MIX ── -->
+  <div class="admin-section">
+    <div class="admin-section-title">🌍 Device &amp; Browser Mix</div>
+    <div id="devicePanel"><div class="admin-empty">Loading…</div></div>
+  </div>
+
+  <!-- ── PEAK ACTIVITY ── -->
+  <div class="admin-section">
+    <div class="admin-section-title">⏰ Activity Heatmap — Day × Hour</div>
+    <div id="peakPanel"><div class="admin-empty">Loading…</div></div>
+  </div>
+
+  <!-- ── EXPORT ── -->
+  <div class="admin-section">
+    <div class="admin-section-title">⬇️ Export Data</div>
+    <p class="admin-hint">Download raw data as CSV for offline analysis.</p>
+    <div style="display:flex;gap:8px;flex-wrap:wrap">
+      <button type="button" class="btn-ghost" id="exportFeedbackBtn">⬇️ Feedback CSV</button>
+      <button type="button" class="btn-ghost" id="exportAskBtn">⬇️ Ask logs CSV</button>
     </div>
   </div>
 
@@ -293,6 +439,22 @@
     <button type="button" class="btn-primary" id="saveMessMenuBtn" style="margin-top:10px">💾 Save mess menu</button>
   </div>
 
+  <!-- ── BUS NOTICE OVERRIDE ── -->
+  <div class="admin-section">
+    <div class="admin-section-title">🚌 Bus Notice (shown on bus tracker)</div>
+    <p class="admin-hint">Banner at the top of the Bus Tracker for schedule changes — e.g. "Bus C cancelled today" or "Evening buses 20 min late". Leave empty to hide. Saved to <code>settings/busNotice</code>.</p>
+    <input id="busNoticeInput" class="form-input" maxlength="200" placeholder="e.g. Bus C cancelled today; evening buses 20 min late">
+    <button type="button" class="btn-primary" id="saveBusNoticeBtn" style="margin-top:10px">💾 Save bus notice</button>
+  </div>
+
+  <!-- ── CALENDAR OVERRIDES ── -->
+  <div class="admin-section">
+    <div class="admin-section-title">📅 Calendar Overrides (added/changed events)</div>
+    <p class="admin-hint">One event per line: <code>YYYY-MM-DD | type | title | note</code>. Types: exam, deadline, academic, event, holiday, festival, break. These appear on everyone's calendar without a code deploy. Saved to <code>settings/calendarExtras</code>.</p>
+    <textarea id="calendarExtrasInput" class="form-textarea" rows="6" placeholder="2026-09-15 | deadline | Course drop deadline | Till 5pm at academics office"></textarea>
+    <button type="button" class="btn-primary" id="saveCalendarExtrasBtn" style="margin-top:10px">💾 Save calendar events</button>
+  </div>
+
   <!-- ── MEETUP MANAGEMENT ── -->
   <div class="admin-section">
     <div class="admin-section-title">🤝 Meetup Management</div>
@@ -327,6 +489,6 @@
   <a href="/" class="btn-primary" style="text-decoration:none;padding:10px 20px;border-radius:var(--radius)">← Go to Home</a>
 </div>
 
-<script type="module" src="admin.js"></script>
+<script type="module" src="admin.js?v=dd780f522b"></script>
 </body>
 </html>

@@ -1,0 +1,255 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Lost &amp; Found — IIT Mandi Campus</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&display=swap">
+  <link rel="stylesheet" href="style.css?v=bdce8a9f92">
+  <link rel="manifest" href="manifest.json">
+  <meta name="theme-color" content="#111318">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+<script>
+  (function(){var s=localStorage.getItem('theme')||'auto',t=s;if(s==='auto'){var h=new Date().getHours();t=(h>=22||h<6)?'dark':'light'}else if(s==='oled'){t='oled'}document.documentElement.setAttribute('data-theme',t);var ac=localStorage.getItem('iitmandi_accent');if(ac){var ds=document.documentElement.style;ds.setProperty('--accent',ac);var a2=localStorage.getItem('iitmandi_accent2');if(a2)ds.setProperty('--accent2',a2);var ab=localStorage.getItem('iitmandi_accent_bg');if(ab)ds.setProperty('--accent-bg',ab)};document.addEventListener('DOMContentLoaded',function(){var b=document.getElementById('themeToggle');if(b)b.textContent=s==='auto'?'🔄':s==='oled'?'⚫':t==='light'?'🌙':'☀️'})})();
+</script>
+  <style>
+    /* ── LOST & FOUND STYLES (mirrors marketplace) ── */
+    .lf-page { max-width: 900px; margin: 0 auto; padding: 16px 12px 80px; }
+
+    .lf-header { display: flex; align-items: center; gap: 12px; margin-bottom: 6px; }
+    .lf-header h1 { font-size: 20px; font-weight: 800; color: var(--text); flex: 1; }
+    .lf-tagline { font-size: 13px; color: var(--text2); margin-bottom: 14px; }
+
+    /* Type tabs */
+    .cat-tabs { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 4px; margin-bottom: 16px; scrollbar-width: none; }
+    .cat-tabs::-webkit-scrollbar { display: none; }
+    .cat-tab {
+      white-space: nowrap; padding: 6px 14px; border-radius: 20px; font-size: 13px;
+      font-weight: 600; cursor: pointer; border: 1px solid var(--border);
+      background: var(--surface2); color: var(--text2); transition: var(--transition);
+    }
+    .cat-tab.active { background: var(--accent); color: #fff; border-color: var(--accent); }
+    .cat-tab:hover:not(.active) { background: var(--surface3); color: var(--text); }
+
+    /* Card grid */
+    .item-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 12px; }
+
+    .lf-card {
+      position: relative;
+      background: var(--surface2); border-radius: var(--radius-lg);
+      border: 1px solid var(--border); overflow: hidden;
+      display: flex; flex-direction: column;
+      transition: transform 0.16s ease, box-shadow 0.16s ease, border-color 0.16s ease;
+    }
+    .lf-card::before {
+      content: ""; position: absolute; top: 0; left: 0; bottom: 0; width: 3px;
+      background: var(--lf-tint, var(--accent)); opacity: .9; z-index: 1;
+    }
+    .lf-card.lost  { --lf-tint: #c4a248; }
+    .lf-card.found { --lf-tint: #5d9c6a; }
+    .lf-card:hover { transform: translateY(-2px); box-shadow: var(--shadow-2); border-color: color-mix(in srgb, var(--lf-tint, var(--accent)) 55%, var(--border)); }
+    .lf-card.resolved { opacity: .65; }
+
+    .lf-card-header {
+      background: var(--surface3); padding: 14px 16px 10px;
+      display: flex; align-items: center; gap: 10px;
+    }
+    .lf-cat-icon { font-size: 30px; line-height: 1; }
+    .lf-type-badge {
+      margin-left: auto; font-size: 11px; font-weight: 800; letter-spacing: .03em;
+      padding: 3px 10px; border-radius: 20px;
+    }
+    .lf-type-badge.lost  { background: #c4a24833; color: #c4a248; }
+    .lf-type-badge.found { background: #5d9c6a33; color: #5d9c6a; }
+
+    .item-photo-wrap { position: relative; }
+    .item-photo { width: 100%; height: 150px; object-fit: cover; display: block; }
+    .item-photo-count {
+      position: absolute; right: 8px; bottom: 8px; font-size: 11px; font-weight: 700;
+      background: rgba(0,0,0,.55); color: #fff; padding: 2px 8px; border-radius: 12px;
+    }
+
+    .lf-card-body { padding: 12px 14px; flex: 1; display: flex; flex-direction: column; gap: 6px; }
+    .lf-title { font-size: 15px; font-weight: 700; color: var(--text); }
+    .lf-desc { font-size: 13px; color: var(--text2); line-height: 1.4; flex: 1; }
+    .lf-location {
+      display: inline-flex; align-items: center; gap: 4px; align-self: flex-start;
+      font-size: 11.5px; font-weight: 600; color: var(--text2);
+      background: var(--surface3); padding: 3px 9px; border-radius: 12px;
+    }
+    .item-badges { display: flex; gap: 5px; flex-wrap: wrap; }
+    .item-badge {
+      font-size: 10px; font-weight: 700; padding: 2px 7px; border-radius: 20px;
+      background: var(--surface3); color: var(--text2);
+    }
+    .item-badge.reunited { background: #5d9c6a33; color: #5d9c6a; }
+
+    .owner-actions { display: flex; gap: 6px; margin-top: 4px; }
+    .owner-actions button {
+      font-size: 11px; padding: 4px 10px; border-radius: 20px;
+      background: none; border: 1px solid var(--border); color: var(--text2);
+      cursor: pointer; transition: var(--transition);
+    }
+    .owner-actions button:hover { border-color: var(--success); color: var(--success); }
+    .owner-actions button.danger:hover { border-color: var(--danger); color: var(--danger); }
+
+    .item-footer { display: flex; align-items: center; gap: 8px; padding: 10px 14px; border-top: 1px solid var(--border); }
+    .item-seller { font-size: 12px; color: var(--text2); flex: 1; }
+    .btn-dm-seller {
+      font-size: 12px; padding: 5px 12px; border-radius: 20px; white-space: nowrap;
+      background: var(--accent); color: #fff; border: none; cursor: pointer; font-weight: 600;
+      text-decoration: none;
+    }
+    .btn-dm-seller:hover { opacity: .85; }
+    .btn-admin-remove {
+      font-size: 11px; padding: 4px 10px; border-radius: 20px;
+      background: none; border: 1px solid #ff4444; color: #ff4444; cursor: pointer;
+    }
+
+    /* Report modal */
+    .market-modal-overlay {
+      display: none; position: fixed; inset: 0;
+      background: rgba(0,0,0,.7); z-index: 1000;
+      align-items: center; justify-content: center; padding: 16px;
+    }
+    .market-modal-overlay.open { display: flex; }
+    .market-modal {
+      background: var(--surface2); border-radius: 12px; padding: 20px;
+      width: 100%; max-width: 480px; max-height: 90vh; overflow-y: auto;
+      border: 1px solid var(--border);
+    }
+    .market-modal h2 { font-size: 18px; font-weight: 700; margin-bottom: 16px; color: var(--text); }
+    .market-field { display: flex; flex-direction: column; gap: 5px; margin-bottom: 12px; }
+    .market-field label { font-size: 12px; font-weight: 600; color: var(--text2); }
+    .market-field input, .market-field select, .market-field textarea {
+      padding: 9px 12px; border-radius: 7px; border: 1px solid var(--border);
+      background: var(--surface3); color: var(--text); font-size: 13px; width: 100%;
+      box-sizing: border-box; font-family: inherit;
+    }
+    .market-field textarea { resize: vertical; }
+    .market-modal-actions { display: flex; gap: 8px; justify-content: flex-end; margin-top: 16px; }
+    .char-hint { font-size: 11px; color: var(--text2); text-align: right; }
+
+    /* Lost / Found segment toggle inside the modal */
+    .lf-type-toggle { display: flex; gap: 8px; }
+    .lf-type-opt {
+      flex: 1; text-align: center; padding: 10px 8px; border-radius: 10px;
+      border: 1px solid var(--border); background: var(--surface3); color: var(--text2);
+      font-size: 13px; font-weight: 700; cursor: pointer; transition: var(--transition);
+    }
+    .lf-type-opt.active.lost  { border-color: #c4a248; color: #c4a248; background: #c4a24818; }
+    .lf-type-opt.active.found { border-color: #5d9c6a; color: #5d9c6a; background: #5d9c6a18; }
+
+    .market-empty { text-align: center; padding: 60px 20px; color: var(--text2); font-size: 14px; }
+
+    @media (max-width: 500px) {
+      .item-grid { grid-template-columns: 1fr 1fr; }
+    }
+    @media (max-width: 360px) {
+      .item-grid { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+
+<header class="navbar">
+  <a href="/" class="nav-left nav-link">
+    <div class="nav-logo">🏔️</div>
+    <span class="nav-brand">IIT Mandi <strong>Campus</strong></span>
+  </a>
+  <div class="nav-right">
+    <button type="button" class="nav-theme-btn" id="themeToggle" onclick="(function(){var s=localStorage.getItem('theme')||'auto',n=s==='auto'?'dark':s==='dark'?'oled':s==='oled'?'light':'auto';localStorage.setItem('theme',n);var t=n;if(n==='auto'){var h=new Date().getHours();t=(h>=22||h<6)?'dark':'light'}document.documentElement.setAttribute('data-theme',t);document.getElementById('themeToggle').textContent=n==='auto'?'🔄':n==='oled'?'⚫':t==='light'?'🌙':'☀️'})()" aria-label="Toggle theme">🌙</button>
+    <a href="/" class="btn-ghost">← Back</a>
+  </div>
+</header>
+
+<div class="lf-page">
+  <div class="lf-header">
+    <h1>🧳 Lost &amp; Found</h1>
+    <button class="btn-primary" onclick="openReportModal()">+ Report Item</button>
+  </div>
+  <p class="lf-tagline">Lost something? Found something? Post it here and reunite items with their owners — anonymously.</p>
+
+  <!-- Type tabs -->
+  <div class="cat-tabs" id="catTabs">
+    <div class="cat-tab active" data-cat="all" onclick="filterType('all', this)">All</div>
+    <div class="cat-tab" data-cat="lost" onclick="filterType('lost', this)">😢 Lost</div>
+    <div class="cat-tab" data-cat="found" onclick="filterType('found', this)">🎉 Found</div>
+    <div class="cat-tab" data-cat="mine" onclick="filterType('mine', this)">👤 My Reports</div>
+  </div>
+
+  <!-- Card grid -->
+  <div class="item-grid" id="itemGrid">
+    <div class="market-empty">Loading lost &amp; found…</div>
+  </div>
+</div>
+
+<!-- Report modal -->
+<div class="market-modal-overlay" id="reportModal">
+  <div class="market-modal">
+    <h2>🧳 Report an Item</h2>
+
+    <div class="market-field">
+      <label>What happened?</label>
+      <div class="lf-type-toggle" role="radiogroup" aria-label="Lost or found">
+        <div class="lf-type-opt lost active" id="typeLost" role="radio" aria-checked="true" onclick="setReportType('lost')">😢 I lost something</div>
+        <div class="lf-type-opt found" id="typeFound" role="radio" aria-checked="false" onclick="setReportType('found')">🎉 I found something</div>
+      </div>
+    </div>
+
+    <div class="market-field">
+      <label>What is it? <span id="titleCharHint" class="char-hint">0 / 60</span></label>
+      <input id="lfTitle" type="text" placeholder="e.g. Black OnePlus earbuds, blue water bottle" maxlength="60"
+        oninput="document.getElementById('titleCharHint').textContent=this.value.length+' / 60'">
+    </div>
+
+    <div class="market-field">
+      <label>Category</label>
+      <select id="lfCategory">
+        <option value="electronics">📱 Electronics / Gadgets</option>
+        <option value="idcard">🪪 ID Card / Documents</option>
+        <option value="keys">🔑 Keys</option>
+        <option value="wallet">👛 Wallet / Money</option>
+        <option value="clothing">🧥 Clothing / Bag</option>
+        <option value="other">📦 Other</option>
+      </select>
+    </div>
+
+    <div class="market-field">
+      <label>Where? <span class="char-hint">(last seen / found at)</span></label>
+      <input id="lfLocation" type="text" placeholder="e.g. Library, A13 classroom, North mess" maxlength="60">
+    </div>
+
+    <div class="market-field">
+      <label>Details <span id="descCharHint" class="char-hint">0 / 300</span></label>
+      <textarea id="lfDesc" rows="3" maxlength="300" placeholder="Describe it — color, stickers, marks. For found items, keep one detail secret to verify the real owner."
+        oninput="document.getElementById('descCharHint').textContent=this.value.length+' / 300'"></textarea>
+    </div>
+
+    <div class="market-field">
+      <label>Photos <span class="char-hint" id="photoCountHint">(0 / 2)</span></label>
+      <input type="file" id="lfImgPicker" accept="image/*" multiple style="display:none" onchange="previewLfImage(this)">
+      <div id="lfImgPreviewWrap" class="market-img-grid" style="display:none"></div>
+      <button type="button" id="lfAddPhotoBtn" class="btn-ghost full-width" onclick="document.getElementById('lfImgPicker').click()">📷 Add Photo</button>
+    </div>
+
+    <div class="market-field">
+      <label>Contact phone <span class="char-hint">(optional — people can call/WhatsApp directly)</span></label>
+      <input id="lfPhone" type="tel" inputmode="tel" maxlength="15" placeholder="e.g. 9876543210" pattern="[0-9+\- ]{7,15}">
+    </div>
+
+    <div class="market-modal-actions">
+      <button class="btn-ghost" onclick="closeReportModal()">Cancel</button>
+      <button class="btn-primary" id="reportSubmitBtn" onclick="submitReport()">Post Report</button>
+    </div>
+  </div>
+</div>
+
+<script type="module" src="lost.js?v=d2029f84ce"></script>
+<script src="app-config.js"></script>
+<script type="module" src="notifications-2.js"></script>
+</body>
+</html>

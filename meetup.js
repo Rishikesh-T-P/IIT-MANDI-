@@ -4,7 +4,8 @@
  * Uses Supabase for all data (free tier friendly).
  */
 
-import { db, getDeviceId, getMyNickname, escapeHtml, showToast, timeAgo, verifyAdminSession, loadFeatureToggle, checkDailyLimit } from "./firebase-config.js";
+import { db, getDeviceId, getMyNickname, escapeHtml, showToast, timeAgo, verifyAdminSession, loadFeatureToggle, checkDailyLimit, trackFeatureOpen } from "./firebase-config.js";
+trackFeatureOpen("meetup");
 import { getSupabase, getSupabaseConfig } from "./supabase-config.js";
 import { containsNSFW, containsNSFWStrict, setFilterEnabled } from "./filter.js";
 import { openPicker } from "./picker.js";

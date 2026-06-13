@@ -3,7 +3,9 @@
  * Queue + live chat migrated to Supabase.
  */
 
-import { getDeviceId, getMyNickname, showToast, escapeHtml, loadFeatureToggle, loadFilterSetting, checkDailyLimit } from "./firebase-config.js";
+import { db, getDeviceId, getMyNickname, showToast, escapeHtml, loadFeatureToggle, loadFilterSetting, checkDailyLimit, trackFeatureOpen } from "./firebase-config.js";
+import { doc, setDoc, increment, arrayUnion, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js";
+trackFeatureOpen("randomChat");
 import { getSupabase, getSupabaseConfig } from "./supabase-config.js";
 import { containsNSFW, containsNSFWStrict, setFilterEnabled } from "./filter.js";
 import { openPicker } from "./picker.js";
@@ -33,6 +35,23 @@ let seenRandomMessageIds = new Set();
 
 const MSG_COOLDOWN = 1500;
 let lastMsgTime = 0;
+
+/* ── SAFETY: blocklist + last-chat memory (for reporting after a chat ends) ── */
+const BLOCKED_KEY = "rc_blocked_ids";
+let recentMessages = [];
+let lastChatInfo = null;
+
+function getBlockedIds() {
+  try { return JSON.parse(localStorage.getItem(BLOCKED_KEY) || "[]"); }
+  catch { return []; }
+}
+
+function addBlockedId(id) {
+  if (!id) return;
+  const ids = new Set(getBlockedIds());
+  ids.add(id);
+  localStorage.setItem(BLOCKED_KEY, JSON.stringify([...ids]));
+}
 
 /* ── VOICE RECORDING STATE ── */
 let voiceChannel = null;
@@ -231,6 +250,11 @@ function resetQueueUI() {
     return;
   }
 
+  if (!localStorage.getItem("rc_safety_seen")) {
+    const banner = document.getElementById("rcSafetyBanner");
+    if (banner) banner.style.display = "";
+  }
+
   const pickerBtn = document.getElementById("randomPickerBtn");
   const chatInput = document.getElementById("rchatInput");
   if (pickerBtn && chatInput) {
@@ -304,6 +328,13 @@ async function triggerBackendMatch() {
     updateQueueCount(data.waiting_count);
 
     if (data.status === "matched" && data.chat_id && data.matched_with) {
+      if (getBlockedIds().includes(data.matched_with)) {
+        // Matched with someone this user blocked — end silently and requeue.
+        try { await supabase.from("random_chats").update({ status: "ended" }).eq("id", data.chat_id); } catch (_) {}
+        try { await callSupabaseRpc("join_random_queue", { p_device_id: myId, p_nickname: myNick }); } catch (_) {}
+        matchRetryTimer = setTimeout(triggerBackendMatch, 1500 + Math.random() * 1000);
+        return;
+      }
       currentChatId = data.chat_id;
       partnerId = data.matched_with;
       await refreshCurrentChatMeta();
@@ -347,6 +378,7 @@ function startChat() {
   chatStartTime = Date.now();
   msgCount = 0;
   seenRandomMessageIds = new Set();
+  recentMessages = [];
   const msgList = document.getElementById("rchatMessages");
   msgList.innerHTML = `<div class="rchat-system">You're now chatting with a random student. Say hi! 👋</div>`;
 
@@ -374,6 +406,8 @@ function appendMessage(msg) {
   const msgList = document.getElementById("rchatMessages");
   const isMine = msg.senderId === myId;
   msgCount++;
+  recentMessages.push({ mine: isMine, text: String(msg.message || "").slice(0, 120) });
+  if (recentMessages.length > 10) recentMessages.shift();
 
   const div = document.createElement("div");
   div.className = `rchat-msg ${isMine ? "mine" : "theirs"}`;
@@ -456,6 +490,57 @@ window.sendRandomMsg = async function() {
   }
 
   pollChatMessages().catch(() => {});
+};
+
+window.reportRandomChat = async function() {
+  const info = currentChatId && partnerId
+    ? { chatId: currentChatId, partnerId, partnerNick: partnerNick || "Stranger", transcript: recentMessages.slice() }
+    : lastChatInfo;
+  if (!info) { showToast("Nothing to report yet.", "error"); return; }
+  const key = "reported_rc_" + info.chatId;
+  if (localStorage.getItem(key)) {
+    showToast("You've already reported this chat.", "error");
+    return;
+  }
+  const reason = prompt(
+    "Why are you reporting this chat?\n\n" +
+    "1 = NSFW / Inappropriate\n2 = Harassment\n3 = Spam\n4 = Threats / unsafe\n\nEnter number (1-4):"
+  );
+  if (!reason) return;
+  const reasonMap = { "1": "nsfw", "2": "harassment", "3": "spam", "4": "unsafe" };
+  const reasonKey = reasonMap[reason.trim()] || "other";
+  const preview = info.transcript
+    .map(m => `${m.mine ? "me" : "them"}: ${m.text}`)
+    .join(" | ")
+    .slice(0, 150);
+  try {
+    await setDoc(doc(db, "reports", "random_" + info.chatId), {
+      type: "random_chat",
+      targetDeviceId: info.partnerId,
+      postMessage: preview || "[no messages]",
+      postFrom: info.partnerNick,
+      reportCount: increment(1),
+      reporterIds: arrayUnion(myId),
+      reasons: { [reasonKey]: increment(1) },
+      lastReportedAt: serverTimestamp()
+    }, { merge: true });
+    localStorage.setItem(key, "1");
+    showToast("🚩 Report submitted. Moderators will review it.");
+  } catch (_) {
+    showToast("Report failed. Please try again.", "error");
+  }
+};
+
+window.blockAndSkipRandom = async function() {
+  if (!currentChatId || !partnerId) return;
+  if (!confirm("Block this stranger? You'll never be matched with them again.")) return;
+  addBlockedId(partnerId);
+  showToast("🚫 Blocked. Finding someone new...");
+  if (currentChatId) {
+    await supabase.from("random_chats").update({ status: "ended" }).eq("id", currentChatId);
+  }
+  cleanup();
+  enterQueue();
 };
 
 window.skipChat = async function() {
@@ -584,6 +669,14 @@ function showEnded(reason) {
 }
 
 function cleanup() {
+  if (currentChatId && partnerId) {
+    lastChatInfo = {
+      chatId: currentChatId,
+      partnerId,
+      partnerNick: partnerNick || "Stranger",
+      transcript: recentMessages.slice()
+    };
+  }
   if (matchRetryTimer) {
     clearTimeout(matchRetryTimer);
     matchRetryTimer = null;

@@ -1,4 +1,5 @@
-import { escapeHtml, loadFeatureToggle, showToast } from "./firebase-config.js";
+import { escapeHtml, loadFeatureToggle, showToast, trackFeatureOpen } from "./firebase-config.js";
+trackFeatureOpen("directory");
 import {
   DIRECTORY_ENTRIES,
   DIRECTORY_SOURCE,

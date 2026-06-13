@@ -7,7 +7,7 @@
  * closed) requires a push server — not implemented here.
  */
 
-import { db, getDeviceId, escapeHtml } from "./firebase-config.js";
+import { db, getDeviceId, escapeHtml, trackNotif } from "./firebase-config.js";
 import { getSupabase } from "./supabase-config.js";
 import { fetchInboxRows, subscribeInbox, subscribeIncomingMessages } from "./dm.js";
 import {
@@ -67,11 +67,51 @@ let listenersStarted = false;
 let dmCleanup = null;
 let commentCleanup = null;
 let randomCleanup = null;
+let cabCleanup = null;
 let lastRandomNotifTime = 0;
 const RANDOM_NOTIF_COOLDOWN = 300000;
 
 function pick(arr) {
   return arr[Math.floor(Math.random() * arr.length)];
+}
+
+/* ── NOTIFICATION PREFERENCES (quiet hours, per-type & per-community mutes) ── */
+export function getNotifPrefs() {
+  try { return JSON.parse(localStorage.getItem("notif_prefs") || "{}"); }
+  catch { return {}; }
+}
+
+export function saveNotifPrefs(prefs) {
+  localStorage.setItem("notif_prefs", JSON.stringify(prefs || {}));
+}
+
+function inQuietHours(prefs) {
+  if (!prefs.quietEnabled) return false;
+  const [sh, sm] = (prefs.quietStart || "23:00").split(":").map(Number);
+  const [eh, em] = (prefs.quietEnd || "07:00").split(":").map(Number);
+  const now = new Date();
+  const mins = now.getHours() * 60 + now.getMinutes();
+  const start = sh * 60 + (sm || 0);
+  const end = eh * 60 + (em || 0);
+  // Overnight ranges (e.g. 23:00 → 07:00) wrap past midnight
+  return start <= end ? (mins >= start && mins < end) : (mins >= start || mins < end);
+}
+
+/**
+ * Central gate for every outgoing notification.
+ * type: "dm" | "comment" | "random" | "tool" | "broadcast"
+ * communitySlug: only for comment notifications.
+ * Urgent broadcasts (admin alerts) bypass quiet hours but respect the master toggle.
+ */
+export function shouldNotify(type, communitySlug, urgent = false) {
+  if (localStorage.getItem("notif_enabled") === "0") return false;
+  const prefs = getNotifPrefs();
+  if (!urgent && inQuietHours(prefs)) return false;
+  if (type === "dm" && prefs.muteDm) return false;
+  if (type === "comment" && prefs.muteComments) return false;
+  if (type === "random" && prefs.muteRandom) return false;
+  if (type === "comment" && communitySlug && (prefs.mutedCommunities || []).includes(communitySlug)) return false;
+  return true;
 }
 
 function saveDmIds() {
@@ -144,13 +184,15 @@ function stopNotificationListeners() {
   dmCleanup?.();
   commentCleanup?.();
   randomCleanup?.();
+  cabCleanup?.();
   dmCleanup = null;
   commentCleanup = null;
   randomCleanup = null;
+  cabCleanup = null;
   listenersStarted = false;
 }
 
-function fireWithSW(title, opts) {
+export function fireWithSW(title, opts) {
   if ("serviceWorker" in navigator && navigator.serviceWorker.controller) {
     navigator.serviceWorker.ready
       .then(reg => reg.showNotification(title, opts))
@@ -173,6 +215,7 @@ function isActivelyChattingWith(senderId) {
 }
 
 function fireDmNotification(msg, docId) {
+  if (!shouldNotify("dm")) return;
   if (isActivelyChattingWith(msg.senderId)) return;
   const sender = msg.senderNick || "Someone";
   const preview = (msg.message || "").slice(0, 100);
@@ -190,6 +233,7 @@ function fireDmNotification(msg, docId) {
 }
 
 function fireCommentNotification(data) {
+  if (!shouldNotify("comment", data.subredditSlug)) return;
   const nick = data.commenterNick || "Someone";
   const preview = data.preview || "tap to view";
   const url = `/r.html?sub=${encodeURIComponent(data.subredditSlug)}&post=${encodeURIComponent(data.postId)}`;
@@ -303,6 +347,8 @@ function setupRandomQueueListener() {
           if (window.location.pathname.includes("random")) return;
         } catch (_) {}
 
+        if (!shouldNotify("random")) return;
+
         const now = Date.now();
         if (now - lastRandomNotifTime < RANDOM_NOTIF_COOLDOWN) return;
         lastRandomNotifTime = now;
@@ -317,6 +363,67 @@ function setupRandomQueueListener() {
           renotify: true,
           vibrate: [200, 80, 200],
           data: { url: "/random.html" },
+        });
+      }
+    )
+    .subscribe();
+
+  return () => { supabase.removeChannel(channel); };
+}
+
+function setupCabPoolListener() {
+  if (!supabase) return null;
+
+  const getMyPoolIds = () => {
+    try { return JSON.parse(localStorage.getItem("my_cab_pool_ids") || "[]"); }
+    catch { return []; }
+  };
+
+  const onCabPage = () => {
+    try { return window.location.pathname.includes("cab"); } catch (_) { return false; }
+  };
+
+  const channel = supabase
+    .channel("cab-pool-notifs")
+    .on(
+      "postgres_changes",
+      { event: "INSERT", schema: "public", table: "cab_pool_messages" },
+      payload => {
+        const row = payload.new || payload.record || {};
+        if (!row.pool_id || row.sender_device_id === myId) return;
+        if (!getMyPoolIds().includes(row.pool_id)) return;
+        if (onCabPage() && !document.hidden) return;
+        if (!shouldNotify("tool")) return;
+        fireWithSW(`🚕 ${row.sender_nick || "Someone"} in your cab pool`, {
+          body: (row.message || "").slice(0, 100) || "New message in your cab pool chat",
+          icon: "/icon.svg",
+          badge: "/icon.svg",
+          tag: "cab-msg-" + row.pool_id,
+          renotify: true,
+          vibrate: [150, 60, 150],
+          data: { url: `/cab.html?id=${encodeURIComponent(row.pool_id)}` },
+        });
+      }
+    )
+    .on(
+      "postgres_changes",
+      // Requires cab_pool_participants in the supabase_realtime publication
+      // (supabase/notify_addons.sql) — silently a no-op until that runs.
+      { event: "INSERT", schema: "public", table: "cab_pool_participants" },
+      payload => {
+        const row = payload.new || payload.record || {};
+        if (!row.pool_id || row.device_id === myId) return;
+        if (!getMyPoolIds().includes(row.pool_id)) return;
+        if (onCabPage() && !document.hidden) return;
+        if (!shouldNotify("tool")) return;
+        fireWithSW("🚕 New rider in your cab pool!", {
+          body: `${row.nickname || "Someone"} just joined your pool.`,
+          icon: "/icon.svg",
+          badge: "/icon.svg",
+          tag: "cab-join-" + row.pool_id,
+          renotify: true,
+          vibrate: [150, 60, 150],
+          data: { url: `/cab.html?id=${encodeURIComponent(row.pool_id)}` },
         });
       }
     )
@@ -359,6 +466,7 @@ window.toggleNotifications = async function() {
       dmCleanup = setupMessageListener();
       commentCleanup = setupCommentListener();
       randomCleanup = setupRandomQueueListener();
+      cabCleanup = setupCabPoolListener();
     }
     showNotifToast("🔔 Notifications turned on! You'll get alerts for new messages and comments.", true);
     return;
@@ -367,6 +475,7 @@ window.toggleNotifications = async function() {
   try {
     const result = await Notification.requestPermission();
     if (result === "granted") {
+      trackNotif("enabled");
       localStorage.setItem("notif_enabled", "1");
       localStorage.removeItem("notif_asked");
       if (!listenersStarted) {
@@ -374,9 +483,11 @@ window.toggleNotifications = async function() {
         dmCleanup = setupMessageListener();
         commentCleanup = setupCommentListener();
         randomCleanup = setupRandomQueueListener();
+        cabCleanup = setupCabPoolListener();
       }
       showNotifToast("🔔 Done! You'll now get notified for new messages and comments.", true);
     } else if (result === "denied") {
+      trackNotif("denied");
       showNotifToast("🔕 Notifications blocked. You can enable them from browser settings.", false, 5000);
     } else {
       showNotifToast("Tap the bell again to turn on notifications.", false);
@@ -406,7 +517,7 @@ async function checkBroadcast() {
     showInAppBroadcast(emoji, data.title, data.message, color);
 
     if ("Notification" in window && Notification.permission === "granted"
-        && localStorage.getItem("notif_enabled") !== "0") {
+        && shouldNotify("broadcast", null, data.type === "alert")) {
       const reg = await navigator.serviceWorker.ready;
       reg.showNotification(`${emoji} ${data.title}`, {
         body: data.message,
@@ -471,6 +582,7 @@ async function initNotifications() {
         dmCleanup = setupMessageListener();
         commentCleanup = setupCommentListener();
         randomCleanup = setupRandomQueueListener();
+        cabCleanup = setupCabPoolListener();
       }
     } catch (_) {}
     updateBellUI();
@@ -479,6 +591,7 @@ async function initNotifications() {
     dmCleanup = setupMessageListener();
     commentCleanup = setupCommentListener();
     randomCleanup = setupRandomQueueListener();
+    cabCleanup = setupCabPoolListener();
   }
 
   checkBroadcast();

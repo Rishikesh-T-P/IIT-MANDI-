@@ -14,7 +14,10 @@ import {
   getBuiltInEventsInRange,
   toISO
 } from "./calendar-data.js";
-import { escapeHtml, showToast } from "./firebase-config.js";
+import { db, escapeHtml, showToast, trackFeatureOpen } from "./firebase-config.js";
+import { doc, getDoc } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js";
+import { fireWithSW, shouldNotify } from "./notifications-2.js";
+trackFeatureOpen("calendar");
 
 /* ---------- Constants ---------- */
 const LS_KEY = "iitmandi_cal_events";
@@ -81,9 +84,33 @@ function isInVacation(iso) {
   return Object.values(VACATIONS).some(v => iso >= v.start && iso <= v.end);
 }
 
-/* ---------- Merged events for a given date (built-in + personal) ---------- */
+/* ---------- Admin-added events (settings/calendarExtras — updated without a deploy) ---------- */
+let adminExtras = [];
+
+async function loadAdminExtras() {
+  try {
+    const cached = JSON.parse(sessionStorage.getItem("cal_extras_cache") || "null");
+    if (cached && Date.now() - cached.ts < 10 * 60 * 1000) {
+      adminExtras = cached.events || [];
+      return;
+    }
+    const snap = await getDoc(doc(db, "settings", "calendarExtras"));
+    adminExtras = snap.exists() ? (snap.data().events || []) : [];
+    sessionStorage.setItem("cal_extras_cache", JSON.stringify({ ts: Date.now(), events: adminExtras }));
+  } catch (_) {}
+}
+
+function adminEventsForDate(iso) {
+  return adminExtras.filter(e => e.date === iso);
+}
+
+function adminEventsInRange(startISO, endISO) {
+  return adminExtras.filter(e => e.date >= startISO && e.date <= endISO);
+}
+
+/* ---------- Merged events for a given date (built-in + admin + personal) ---------- */
 function eventsForDate(iso) {
-  const builtIn = getBuiltInEventsForDate(iso);
+  const builtIn = [...getBuiltInEventsForDate(iso), ...adminEventsForDate(iso)];
   const personal = personalEventsForDate(iso).map(p => ({
     title: p.title,
     note: p.note,
@@ -201,8 +228,8 @@ function renderUpcoming() {
   end.setDate(end.getDate() + 60);
   const endISO = toISO(end);
 
-  // Collect built-in events in range
-  const builtIn = getBuiltInEventsInRange(startISO, endISO);
+  // Collect built-in + admin events in range
+  const builtIn = [...getBuiltInEventsInRange(startISO, endISO), ...adminEventsInRange(startISO, endISO)];
 
   // Collect personal events in range
   const personal = loadPersonalEvents()
@@ -414,6 +441,96 @@ function submitForm() {
   renderDrawerEvents();
   if (currentView === "month") renderMonth();
   else renderUpcoming();
+}
+
+/* ---------- iCal export (.ics for Google/Apple Calendar) ---------- */
+function icsEscape(s) {
+  return String(s || "").replace(/\\/g, "\\\\").replace(/;/g, "\\;").replace(/,/g, "\\,").replace(/\r?\n/g, "\\n");
+}
+
+function exportICS() {
+  const startISO = CALENDAR_YEAR + "-01-01";
+  const endISO = CALENDAR_YEAR + "-12-31";
+  const builtIn = [...getBuiltInEventsInRange(startISO, endISO), ...adminEventsInRange(startISO, endISO)];
+  const personal = loadPersonalEvents().map(e => ({
+    date: e.date, title: e.title, note: e.note, time: e.time, type: "personal", id: e.id
+  }));
+  const all = [...builtIn, ...personal];
+  if (!all.length) { showToast("Nothing to export yet.", "error"); return; }
+
+  const stamp = new Date().toISOString().replace(/[-:]/g, "").slice(0, 15) + "Z";
+  const lines = [
+    "BEGIN:VCALENDAR",
+    "VERSION:2.0",
+    "PRODID:-//IIT Mandi Campus//Calendar//EN",
+    "CALSCALE:GREGORIAN"
+  ];
+  all.forEach((e, i) => {
+    const day = e.date.replace(/-/g, "");
+    lines.push("BEGIN:VEVENT");
+    lines.push(`UID:${e.id || "builtin-" + i}-${day}@iitmandiforum`);
+    lines.push(`DTSTAMP:${stamp}`);
+    if (e.time) {
+      const hm = e.time.replace(":", "");
+      lines.push(`DTSTART:${day}T${hm}00`);
+    } else {
+      lines.push(`DTSTART;VALUE=DATE:${day}`);
+    }
+    lines.push(`SUMMARY:${icsEscape((e.type !== "personal" ? "[IIT Mandi] " : "") + e.title)}`);
+    if (e.note) lines.push(`DESCRIPTION:${icsEscape(e.note)}`);
+    // Phone-side alarm: 1 day before exams/deadlines, 1 hour before everything else
+    lines.push("BEGIN:VALARM");
+    lines.push("ACTION:DISPLAY");
+    lines.push(`DESCRIPTION:${icsEscape(e.title)}`);
+    lines.push(`TRIGGER:${e.type === "exam" || e.type === "deadline" ? "-P1D" : "-PT1H"}`);
+    lines.push("END:VALARM");
+    lines.push("END:VEVENT");
+  });
+  lines.push("END:VCALENDAR");
+
+  const blob = new Blob([lines.join("\r\n")], { type: "text/calendar" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = `iit-mandi-calendar-${CALENDAR_YEAR}.ics`;
+  a.click();
+  URL.revokeObjectURL(a.href);
+  showToast("📲 Calendar exported! Open the file to add it to your phone calendar.");
+}
+
+/* ---------- Upcoming-deadline reminders (checked on every visit, deduped) ---------- */
+function checkUpcomingReminders() {
+  try {
+    const today = new Date();
+    const startISO = toISO(today);
+    const tomorrow = new Date(today);
+    tomorrow.setDate(tomorrow.getDate() + 1);
+    const endISO = toISO(tomorrow);
+
+    const builtIn = [...getBuiltInEventsInRange(startISO, endISO), ...adminEventsInRange(startISO, endISO)]
+      .filter(e => e.type === "exam" || e.type === "deadline");
+    const personal = loadPersonalEvents()
+      .filter(e => e.date >= startISO && e.date <= endISO)
+      .map(e => ({ ...e, type: "personal" }));
+
+    const notified = JSON.parse(localStorage.getItem("cal_notified_events") || "[]");
+    [...builtIn, ...personal].forEach((e, i) => {
+      const key = (e.id || "b" + i) + "_" + e.date;
+      if (notified.includes(key)) return;
+      notified.push(key);
+      const when = e.date === startISO ? "today" : "tomorrow";
+      showToast(`📅 ${e.title} is ${when}${e.time ? " at " + e.time : ""}!`);
+      if (shouldNotify("tool")) {
+        fireWithSW(`📅 ${e.title} — ${when}!`, {
+          body: e.note || (e.time ? `At ${e.time}` : "Check your calendar"),
+          icon: "/icon.svg",
+          badge: "/icon.svg",
+          tag: "cal-remind-" + key,
+          data: { url: "/calendar.html" },
+        });
+      }
+    });
+    localStorage.setItem("cal_notified_events", JSON.stringify(notified.slice(-100)));
+  } catch (_) {}
 }
 
 /* ---------- View switching ---------- */
@@ -632,8 +749,16 @@ function boot() {
     currentMonth = 0;
   }
   wireEvents();
+  document.getElementById("calExportBtn")?.addEventListener("click", exportICS);
   resetAddForm();
   switchView("month");
+  loadAdminExtras().then(() => {
+    if (adminExtras.length) {
+      if (currentView === "month") renderMonth();
+      else renderUpcoming();
+    }
+    checkUpcomingReminders();
+  });
 }
 
 if (document.readyState === "loading") {

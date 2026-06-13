@@ -2484,6 +2484,9 @@ if (root && form && input) {
     e.preventDefault();
     const value = input.value;
     ask(value);
+    // Usage analytics (debounced inside trackFeatureOpen); dynamic import keeps
+    // firebase off the Ask Campus critical path until an actual query is sent.
+    import("./firebase-config.js").then(m => m.trackFeatureOpen && m.trackFeatureOpen("askCampus")).catch(() => {});
     if (FULL_PAGE) input.value = "";
   });
 

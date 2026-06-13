@@ -1,5 +1,6 @@
 import { db, getDeviceId, getMyNickname, setMyNickname, nicknames, showToast, timeAgo, escapeHtml, getStreak } from "./firebase-config.js";
 import { isForbiddenUsername } from "./filter.js";
+import { getNotifPrefs, saveNotifPrefs } from "./notifications-2.js";
 import {
   collectionGroup, query, where, getDocs, limit
 } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js";
@@ -129,6 +130,7 @@ function renderProfile(posts, comments) {
     document.getElementById("profileActions").innerHTML = `
       <button type="button" class="btn-primary" onclick="openNicknameModal()">✏️ Edit Nickname</button>
     `;
+    document.getElementById("ptab-settings").style.display = "";
   } else {
     const blockedUsers = JSON.parse(localStorage.getItem("blockedUserIds") || "[]");
     const isBlocked = blockedUsers.includes(targetId);
@@ -195,11 +197,140 @@ window.switchProfileTab = function(tab) {
   document.getElementById("profilePostsSection").style.display    = tab === "posts"    ? "block" : "none";
   document.getElementById("profileCommentsSection").style.display = tab === "comments" ? "block" : "none";
   document.getElementById("profileSavedSection").style.display    = tab === "saved"    ? "block" : "none";
+  document.getElementById("profileSettingsSection").style.display = tab === "settings" ? "block" : "none";
   document.getElementById("ptab-posts").classList.toggle("active",    tab === "posts");
   document.getElementById("ptab-comments").classList.toggle("active", tab === "comments");
   document.getElementById("ptab-saved").classList.toggle("active",    tab === "saved");
+  document.getElementById("ptab-settings").classList.toggle("active", tab === "settings");
   if (tab === "saved") renderSavedPosts();
+  if (tab === "settings") renderSettings();
 };
+
+/* ── SETTINGS TAB (own profile) ── */
+function renderSettings() {
+  const prefs = getNotifPrefs();
+  const quietEnabled = document.getElementById("setQuietEnabled");
+  const quietStart = document.getElementById("setQuietStart");
+  const quietEnd = document.getElementById("setQuietEnd");
+  const muteDm = document.getElementById("setMuteDm");
+  const muteComments = document.getElementById("setMuteComments");
+  const muteRandom = document.getElementById("setMuteRandom");
+
+  quietEnabled.checked = !!prefs.quietEnabled;
+  quietStart.value = prefs.quietStart || "23:00";
+  quietEnd.value = prefs.quietEnd || "07:00";
+  muteDm.checked = !!prefs.muteDm;
+  muteComments.checked = !!prefs.muteComments;
+  muteRandom.checked = !!prefs.muteRandom;
+
+  const save = () => {
+    saveNotifPrefs({
+      ...getNotifPrefs(),
+      quietEnabled: quietEnabled.checked,
+      quietStart: quietStart.value || "23:00",
+      quietEnd: quietEnd.value || "07:00",
+      muteDm: muteDm.checked,
+      muteComments: muteComments.checked,
+      muteRandom: muteRandom.checked
+    });
+  };
+  [quietEnabled, quietStart, quietEnd, muteDm, muteComments, muteRandom].forEach(el => { el.onchange = save; });
+
+  renderMutedCommunities();
+  renderBlockedUsers();
+}
+
+function renderMutedCommunities() {
+  const el = document.getElementById("mutedCommunitiesList");
+  const muted = getNotifPrefs().mutedCommunities || [];
+  if (!muted.length) {
+    el.innerHTML = `<span style="color:var(--text3)">None — you get reply notifications from every community.</span>`;
+    return;
+  }
+  el.innerHTML = "";
+  muted.forEach(slug => {
+    const chip = document.createElement("span");
+    chip.style.cssText = "display:inline-flex;align-items:center;gap:6px;padding:3px 10px;border:1px solid var(--border);border-radius:16px";
+    chip.innerHTML = `🔕 r/${escapeHtml(slug)} <button style="background:none;border:none;cursor:pointer;color:var(--text2);font-size:13px;padding:0" title="Unmute" aria-label="Unmute r/${escapeHtml(slug)}">✕</button>`;
+    chip.querySelector("button").onclick = () => {
+      const prefs = getNotifPrefs();
+      prefs.mutedCommunities = (prefs.mutedCommunities || []).filter(s => s !== slug);
+      saveNotifPrefs(prefs);
+      renderMutedCommunities();
+      showToast(`r/${slug} unmuted.`);
+    };
+    el.appendChild(chip);
+  });
+}
+
+function renderBlockedUsers() {
+  const el = document.getElementById("blockedUsersList");
+  const blocked = JSON.parse(localStorage.getItem("blockedUserIds") || "[]");
+  const nicks = JSON.parse(localStorage.getItem("blockedUserNicks") || "{}");
+  if (!blocked.length) {
+    el.innerHTML = `<span style="color:var(--text3)">You haven't blocked anyone.</span>`;
+    return;
+  }
+  el.innerHTML = "";
+  blocked.forEach(id => {
+    const row = document.createElement("div");
+    row.style.cssText = "display:flex;align-items:center;justify-content:space-between;gap:10px";
+    const label = nicks[id] || (id.slice(0, 8) + "…");
+    row.innerHTML = `<span>🚫 ${escapeHtml(label)}</span><button class="btn-ghost" style="padding:4px 12px;font-size:12px">Unblock</button>`;
+    row.querySelector("button").onclick = () => {
+      const ids = JSON.parse(localStorage.getItem("blockedUserIds") || "[]").filter(x => x !== id);
+      localStorage.setItem("blockedUserIds", JSON.stringify(ids));
+      delete nicks[id];
+      localStorage.setItem("blockedUserNicks", JSON.stringify(nicks));
+      renderBlockedUsers();
+      showToast(`${label} unblocked.`);
+    };
+    el.appendChild(row);
+  });
+}
+
+/* ── IDENTITY BACKUP / RESTORE (full localStorage snapshot) ── */
+window.exportIdentity = function() {
+  const data = {};
+  for (let i = 0; i < localStorage.length; i++) {
+    const key = localStorage.key(i);
+    data[key] = localStorage.getItem(key);
+  }
+  const bundle = {
+    app: "iitmandi-campus",
+    version: 1,
+    exportedAt: new Date().toISOString(),
+    data
+  };
+  const blob = new Blob([JSON.stringify(bundle, null, 2)], { type: "application/json" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = `iitmandi-campus-backup-${new Date().toISOString().slice(0, 10)}.json`;
+  a.click();
+  URL.revokeObjectURL(a.href);
+  showToast("💾 Backup downloaded. Keep it somewhere safe!");
+};
+
+document.getElementById("identityImportFile")?.addEventListener("change", async (e) => {
+  const file = e.target.files?.[0];
+  e.target.value = "";
+  if (!file) return;
+  try {
+    const bundle = JSON.parse(await file.text());
+    if (bundle.app !== "iitmandi-campus" || !bundle.data) {
+      showToast("That doesn't look like a Campus backup file.", "error");
+      return;
+    }
+    if (!confirm("Restore this backup? Your current identity on this device will be replaced.")) return;
+    Object.entries(bundle.data).forEach(([key, value]) => {
+      try { localStorage.setItem(key, value); } catch (_) {}
+    });
+    showToast("✅ Backup restored! Reloading…");
+    setTimeout(() => window.location.reload(), 800);
+  } catch (_) {
+    showToast("Could not read that backup file.", "error");
+  }
+});
 
 function renderSavedPosts() {
   const list = document.getElementById("profileSavedList");
@@ -263,6 +394,14 @@ window.randomizeNickname = function() {
 };
 
 /* ── User-to-user block (client-side) ── */
+function rememberBlockedNick(userId, userNick) {
+  try {
+    const nicks = JSON.parse(localStorage.getItem("blockedUserNicks") || "{}");
+    nicks[userId] = userNick;
+    localStorage.setItem("blockedUserNicks", JSON.stringify(nicks));
+  } catch (_) {}
+}
+
 window.toggleBlockUser = function(userId, userNick) {
   const blocked = JSON.parse(localStorage.getItem("blockedUserIds") || "[]");
   const idx = blocked.indexOf(userId);
@@ -272,6 +411,7 @@ window.toggleBlockUser = function(userId, userNick) {
     if (!confirm(`Block "${userNick}"? You won't see their messages and they won't be able to message you.`)) return;
     blocked.push(userId);
     localStorage.setItem("blockedUserIds", JSON.stringify(blocked));
+    rememberBlockedNick(userId, userNick);
     if (btn) { btn.textContent = "🔓 Unblock User"; btn.classList.add("blocked"); }
     if (msgBtn) msgBtn.style.display = "none";
     showToast(`🚫 ${userNick} blocked.`);

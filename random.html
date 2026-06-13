@@ -272,6 +272,11 @@
     <div class="queue-tips">
       Be respectful. You can skip anytime. "Keep as DM" turns a chat you like into a permanent direct message.
     </div>
+    <div class="queue-tips" id="rcSafetyBanner" style="display:none;border:1px solid var(--border);border-radius:12px;padding:10px 14px;max-width:420px">
+      🛡️ <strong>Stay safe:</strong> strangers here are anonymous and unverified. Never share your phone number,
+      room, photos, or money. Use 🚫 Block for creeps and 🚩 Report for anything serious — mods review every report.
+      <button class="rchat-btn" style="margin-left:8px" onclick="localStorage.setItem('rc_safety_seen','1');document.getElementById('rcSafetyBanner').style.display='none'">Got it</button>
+    </div>
   </div>
 </div>
 
@@ -283,6 +288,8 @@
     <div class="rchat-actions">
       <button class="rchat-btn skip" onclick="skipChat()" aria-label="Skip and find a new stranger">⏭ Skip</button>
       <button class="rchat-btn save" onclick="saveChat()" title="Save this conversation as a permanent DM" aria-label="Keep this chat as a permanent DM">💬 Keep as DM</button>
+      <button class="rchat-btn skip" onclick="blockAndSkipRandom()" title="Block this stranger and find someone new" aria-label="Block this stranger">🚫 Block</button>
+      <button class="rchat-btn" onclick="reportRandomChat()" title="Report this chat to moderators" aria-label="Report this chat">🚩</button>
     </div>
   </div>
 
@@ -321,6 +328,7 @@
       🎲 New Chat
     </button>
     <a href="/" class="rchat-btn" style="padding:10px 28px;font-size:14px;text-decoration:none">← Home</a>
+    <button class="rchat-btn" onclick="reportRandomChat()" style="padding:10px 28px;font-size:14px" title="Report the last chat to moderators">🚩 Report last chat</button>
   </div>
 </div>
 
@@ -347,6 +355,6 @@
 })();
 </script>
 <script src="app-config.js"></script>
-<script type="module" src="random.js"></script>
+<script type="module" src="random.js?v=59f1feb326"></script>
 </body>
 </html>

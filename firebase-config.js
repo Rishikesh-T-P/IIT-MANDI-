@@ -198,7 +198,7 @@ export function clearAuthSessions() {
 }
 
 /* ── CLIENT-SIDE DAILY RATE LIMITS ─────────────────────────────────── */
-const DAILY_LIMITS = { post: 20, comment: 50, message: 100, listing: 5, review: 10, randomChat: 30, meetup: 5, cabPool: 5, matrimonyProfile: 3 };
+const DAILY_LIMITS = { post: 20, comment: 50, message: 100, listing: 5, review: 10, randomChat: 30, meetup: 5, cabPool: 5, matrimonyProfile: 3, lostFound: 5 };
 
 /**
  * Returns true if the action is allowed, false if the daily cap is hit.
@@ -255,10 +255,82 @@ export async function trackVisit() {
   const today = todayKey();
   if (localStorage.getItem("lastVisitDate") === today) return;
   localStorage.setItem("lastVisitDate", today);
+  // Retention: brand-new device vs returning (trackVisit already runs once/day)
+  const isNew = !localStorage.getItem("firstSeen");
+  if (isNew) localStorage.setItem("firstSeen", today);
   try {
     await setDoc(doc(db, "analytics", "overview"), { totalVisits: increment(1) }, { merge: true });
     await setDoc(doc(db, "analytics", today), { visits: increment(1) }, { merge: true });
+    await setDoc(doc(db, "usageStats", today),
+      { [isNew ? "newDevices" : "returningDevices"]: increment(1) }, { merge: true });
   } catch (_) { /* quota errors silently ignored */ }
+}
+
+/* ── FEATURE USAGE TRACKING (opens + daily reach) ───────────────────────────
+   Powers the admin "Most Used Features" analytics. Increment-only, debounced,
+   fire-and-forget. Frequency → usageStats/all + usageStats/{date}; daily reach
+   (unique device/day) → usageStats/{date}.u_{key}. */
+export const FEATURE_KEYS = {
+  busTracker:  { label: "Bus Tracker",    emoji: "🚌" },
+  marketplace: { label: "Marketplace",    emoji: "🛒" },
+  directory:   { label: "Directory",      emoji: "📞" },
+  calendar:    { label: "Calendar",       emoji: "📅" },
+  birthday:    { label: "Birthdays",      emoji: "🎂" },
+  cabPool:     { label: "Cab Pool",       emoji: "🚕" },
+  randomChat:  { label: "Random Chat",    emoji: "🎲" },
+  meetup:      { label: "Meetups",        emoji: "🤝" },
+  reviews:     { label: "Course Reviews", emoji: "📚" },
+  matrimony:   { label: "Campus Hook",    emoji: "💘" },
+  midnight:    { label: "Midnight",       emoji: "🌙" },
+  dm:          { label: "Messages",       emoji: "💬" },
+  papers:      { label: "PYQs",           emoji: "📄" },
+  communities: { label: "Communities",    emoji: "🏘️" },
+  askCampus:   { label: "Ask Campus",     emoji: "🤖" },
+  lostFound:   { label: "Lost & Found",   emoji: "🧳" },
+};
+
+export async function trackFeatureOpen(key) {
+  if (!FEATURE_KEYS[key]) return;
+  const today = todayKey();
+  // ~30s debounce per feature/session so reloads don't inflate "opens"
+  const debKey = `fo_deb_${key}`;
+  const last = parseInt(sessionStorage.getItem(debKey) || "0", 10);
+  if (Date.now() - last < 30000) return;
+  sessionStorage.setItem(debKey, String(Date.now()));
+  // Daily reach: count this device once per feature per day
+  const reachKey = `fo_reach_${key}_${today}`;
+  const firstToday = !localStorage.getItem(reachKey);
+  if (firstToday) localStorage.setItem(reachKey, "1");
+  try {
+    await setDoc(doc(db, "usageStats", "all"), { [key]: increment(1) }, { merge: true });
+    const daily = { [key]: increment(1) };
+    if (firstToday) daily[`u_${key}`] = increment(1);
+    await setDoc(doc(db, "usageStats", today), daily, { merge: true });
+  } catch (_) { /* ignore */ }
+}
+
+/* Search demand tracking — call on a settled/submitted query, not per keystroke. */
+export async function trackSearch(term, hadResults = true) {
+  const t = String(term || "").trim().toLowerCase();
+  if (t.length < 2) return;
+  const slug = t.replace(/[^a-z0-9 ]/g, "").trim().replace(/\s+/g, "_").slice(0, 24);
+  if (!slug) return;
+  const today = todayKey();
+  try {
+    const update = { total: increment(1), terms: { [slug]: increment(1) } };
+    if (!hadResults) update.noResults = increment(1);
+    await setDoc(doc(db, "searchStats", today), update, { merge: true });
+  } catch (_) { /* ignore */ }
+}
+
+/* Notification opt-in/out adoption — once per device. */
+export async function trackNotif(state) {
+  if (localStorage.getItem("notif_tracked")) return;
+  localStorage.setItem("notif_tracked", state);
+  const field = state === "enabled" ? "notifEnabled" : "notifDenied";
+  try {
+    await setDoc(doc(db, "usageStats", "all"), { [field]: increment(1) }, { merge: true });
+  } catch (_) { /* ignore */ }
 }
 
 /**

@@ -97,6 +97,7 @@
       <button class="home-tab active" id="ptab-posts" onclick="switchProfileTab('posts')">📝 Posts</button>
       <button class="home-tab" id="ptab-comments" onclick="switchProfileTab('comments')">💬 Comments</button>
       <button class="home-tab" id="ptab-saved" onclick="switchProfileTab('saved')">🔖 Saved</button>
+      <button class="home-tab" id="ptab-settings" onclick="switchProfileTab('settings')" style="display:none">⚙️ Settings</button>
     </div>
   </div>
 
@@ -113,6 +114,53 @@
   <!-- Saved Section -->
   <div id="profileSavedSection" class="profile-section" style="display:none">
     <div id="profileSavedList"></div>
+  </div>
+
+  <!-- Settings Section (own profile only) -->
+  <div id="profileSettingsSection" class="profile-section" style="display:none">
+
+    <div class="profile-post-card" style="cursor:default">
+      <h3 style="margin:0 0 10px;font-size:15px">🔔 Notification controls</h3>
+      <label style="display:flex;align-items:center;gap:8px;font-size:14px;margin-bottom:8px">
+        <input type="checkbox" id="setQuietEnabled"> Quiet hours (no notifications between)
+      </label>
+      <div style="display:flex;align-items:center;gap:8px;margin:0 0 14px 26px;font-size:13px">
+        <input type="time" id="setQuietStart" class="form-input" style="width:auto;padding:4px 8px" value="23:00">
+        <span>to</span>
+        <input type="time" id="setQuietEnd" class="form-input" style="width:auto;padding:4px 8px" value="07:00">
+      </div>
+      <label style="display:flex;align-items:center;gap:8px;font-size:14px;margin-bottom:6px">
+        <input type="checkbox" id="setMuteDm"> Mute direct message notifications
+      </label>
+      <label style="display:flex;align-items:center;gap:8px;font-size:14px;margin-bottom:6px">
+        <input type="checkbox" id="setMuteComments"> Mute comment reply notifications
+      </label>
+      <label style="display:flex;align-items:center;gap:8px;font-size:14px;margin-bottom:10px">
+        <input type="checkbox" id="setMuteRandom"> Mute random chat queue notifications
+      </label>
+      <div style="font-size:13px;color:var(--text2);margin-bottom:4px">Muted communities:</div>
+      <div id="mutedCommunitiesList" style="display:flex;flex-wrap:wrap;gap:6px;font-size:13px"></div>
+      <div style="font-size:12px;color:var(--text3);margin-top:8px">Mute a community from its page (🔕 button in the sidebar). Changes save automatically.</div>
+    </div>
+
+    <div class="profile-post-card" style="cursor:default">
+      <h3 style="margin:0 0 10px;font-size:15px">🚫 Blocked users</h3>
+      <div id="blockedUsersList" style="display:flex;flex-direction:column;gap:8px;font-size:14px"></div>
+    </div>
+
+    <div class="profile-post-card" style="cursor:default">
+      <h3 style="margin:0 0 6px;font-size:15px">💾 Backup your identity</h3>
+      <p style="font-size:13px;color:var(--text2);margin:0 0 12px;line-height:1.5">
+        Your account lives only in this browser — clearing browser data loses your nickname, karma,
+        saved posts, and GPA history forever. Download a backup file and restore it on any device.
+      </p>
+      <div style="display:flex;gap:10px;flex-wrap:wrap">
+        <button class="btn-primary" onclick="exportIdentity()">⬇️ Download backup</button>
+        <button class="btn-ghost" onclick="document.getElementById('identityImportFile').click()">⬆️ Restore from backup</button>
+        <input type="file" id="identityImportFile" accept=".json,application/json" style="display:none">
+      </div>
+    </div>
+
   </div>
 
 </div>
@@ -166,8 +214,8 @@
   // Apply persisted font-size site-wide on every page load (small inline script
   // we can copy to other shells later — runs even without profile.js)
 </script>
-<script type="module" src="profile.js"></script>
+<script type="module" src="profile.js?v=55bba4c91a"></script>
 <script src="app-config.js"></script>
-<script type="module" src="notifications.js"></script>
+<script type="module" src="notifications-2.js"></script>
 </body>
 </html>

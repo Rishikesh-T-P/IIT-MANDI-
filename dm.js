@@ -123,6 +123,27 @@ export function subscribeInbox(deviceId, onEvent) {
   return () => { supabase.removeChannel(channel); };
 }
 
+/**
+ * Ephemeral typing indicator over a broadcast channel — no table writes,
+ * so it costs nothing against Supabase free-tier database limits.
+ */
+export function createTypingChannel(conversationKey, myId, onTyping) {
+  const { supabase } = getDmEnv();
+  const channel = supabase.channel(`dm-typing-${conversationKey}`);
+  channel.on("broadcast", { event: "typing" }, payload => {
+    if (payload.payload?.senderId && payload.payload.senderId !== myId) onTyping();
+  });
+  channel.subscribe();
+  return {
+    sendTyping() {
+      try {
+        channel.send({ type: "broadcast", event: "typing", payload: { senderId: myId } });
+      } catch (_) {}
+    },
+    cleanup() { supabase.removeChannel(channel); }
+  };
+}
+
 export function subscribeIncomingMessages(deviceId, onEvent) {
   const { supabase } = getDmEnv();
   const channel = supabase

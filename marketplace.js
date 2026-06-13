@@ -5,7 +5,8 @@
  * Writes: 1 per listing, 1 per mark-as-sold.
  */
 
-import { db, getDeviceId, getMyNickname, escapeHtml, showToast, timeAgo, verifyAdminSession, loadFilterSetting, loadFeatureToggle, checkDailyLimit } from "./firebase-config.js";
+import { db, getDeviceId, getMyNickname, escapeHtml, showToast, timeAgo, verifyAdminSession, loadFilterSetting, loadFeatureToggle, checkDailyLimit, trackFeatureOpen } from "./firebase-config.js";
+trackFeatureOpen("marketplace");
 import { containsNSFWStrict, containsProhibitedListing, setFilterEnabled } from "./filter.js";
 import { compressAndUpload } from "./upload.js";
 

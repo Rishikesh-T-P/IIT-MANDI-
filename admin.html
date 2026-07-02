@@ -447,6 +447,16 @@
     <button type="button" class="btn-primary" id="saveBusNoticeBtn" style="margin-top:10px">💾 Save bus notice</button>
   </div>
 
+  <!-- ── BUS ROUTE (old vs new road) ── -->
+  <div class="admin-section">
+    <div class="admin-section-title">🛣️ Live-map Bus Route</div>
+    <p class="admin-hint">Which physical road the live map draws and snaps buses to. Use <strong>Old road</strong> until the new South↔North road opens, then switch to <strong>New road</strong>. Applies to everyone within ~1 min (cached). Saved to <code>settings/busRoute</code>.</p>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+      <button type="button" class="btn-primary filter-toggle-btn" id="busRouteToggleBtn">🛣️ Route: …</button>
+      <span id="busRouteStatus" class="admin-hint" style="margin:0"></span>
+    </div>
+  </div>
+
   <!-- ── CALENDAR OVERRIDES ── -->
   <div class="admin-section">
     <div class="admin-section-title">📅 Calendar Overrides (added/changed events)</div>
@@ -489,6 +499,6 @@
   <a href="/" class="btn-primary" style="text-decoration:none;padding:10px 20px;border-radius:var(--radius)">← Go to Home</a>
 </div>
 
-<script type="module" src="admin.js?v=dd780f522b"></script>
+<script type="module" src="admin.js?v=169173f642"></script>
 </body>
 </html>

@@ -1,0 +1,8 @@
+User-agent: *
+Allow: /
+Disallow: /admin
+Disallow: /admin.html
+Disallow: /profile
+Disallow: /profile.html
+
+Sitemap: https://iitmandiforum.pages.dev/sitemap.xml

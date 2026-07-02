@@ -4,7 +4,7 @@
   Referrer-Policy: strict-origin-when-cross-origin
   Permissions-Policy: geolocation=(self), camera=(), microphone=(self)
 
-  Content-Security-Policy: default-src 'self'; script-src 'self' 'unsafe-inline' https://www.gstatic.com https://esm.sh; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; connect-src 'self' https://*.googleapis.com https://firestore.googleapis.com https://firebase.googleapis.com https://*.firebaseio.com wss://*.firebaseio.com https://api.cloudinary.com https://api.giphy.com https://*.supabase.co wss://*.supabase.co; img-src 'self' data: blob: https://res.cloudinary.com https://media.tenor.com https://c.tenor.com https://*.giphy.com https://*.supabase.co https://www.google.com; media-src 'self' blob:; object-src 'none'; frame-ancestors 'none';
+  Content-Security-Policy: default-src 'self'; script-src 'self' 'unsafe-inline' https://www.gstatic.com https://esm.sh; worker-src 'self' blob:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; connect-src 'self' https://*.googleapis.com https://firestore.googleapis.com https://firebase.googleapis.com https://*.firebaseio.com wss://*.firebaseio.com https://api.cloudinary.com https://api.giphy.com https://*.supabase.co wss://*.supabase.co https://tiles.openfreemap.org https://elevation-tiles-prod.s3.amazonaws.com https://server.arcgisonline.com https://services.arcgisonline.com https://basemaps.cartocdn.com; img-src 'self' data: blob: https://res.cloudinary.com https://media.tenor.com https://c.tenor.com https://*.giphy.com https://*.supabase.co https://www.google.com https://*.tile.openstreetmap.org https://tiles.openfreemap.org https://elevation-tiles-prod.s3.amazonaws.com https://server.arcgisonline.com https://services.arcgisonline.com https://basemaps.cartocdn.com; media-src 'self' blob:; object-src 'none'; frame-ancestors 'none';
 
 # HTML: short TTL so deploys roll out fast, but cache is allowed for navigation perf.
 /*.html
@@ -31,6 +31,30 @@
   Cache-Control: public, max-age=0, must-revalidate
 
 /dm-2.js
+  Cache-Control: public, max-age=0, must-revalidate
+
+# Same exception: bus-geometry-2.js is imported by bare specifier from bus.js, so it
+# can't be ?v-busted. Keep it revalidating so future route/export changes roll out.
+# (Renamed from bus-route-geometry.js to escape the year-immutable cache after its
+# exports changed for the old/new multi-route rebuild — bare imports can't be ?v-busted.)
+/bus-geometry-2.js
+  Cache-Control: public, max-age=0, must-revalidate
+
+# Compat shim for stale-cached bus.js — keep revalidating, never immutable.
+/bus-route-geometry.js
+  Cache-Control: public, max-age=0, must-revalidate
+
+# Same exception: bus-data.js + calendar-data.js are imported by bare specifier (from bus.js,
+# calendar.js, ask-campus.js, and each other), so they can't be ?v-busted. Keep them
+# revalidating so academic-calendar / schedule corrections roll out. (sw.js also force-reloads
+# these to dislodge any already-immutable-cached copy on returning devices.)
+/bus-data.js
+  Cache-Control: public, max-age=0, must-revalidate
+
+/calendar-data.js
+  Cache-Control: public, max-age=0, must-revalidate
+
+/mess-menu-data.js
   Cache-Control: public, max-age=0, must-revalidate
 
 /*.css

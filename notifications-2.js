@@ -161,8 +161,9 @@ function updateBellUI() {
   }
 }
 
-function showNotifToast(msg, success = true, duration = 4000) {
-  if (typeof showToast === "function") {
+function showNotifToast(msg, success = true, duration = 4000, clickUrl = null) {
+  // Plain (non-actionable) toast → reuse the shared toast if present.
+  if (!clickUrl && typeof showToast === "function") {
     showToast(msg, success ? "success" : "error");
     return;
   }
@@ -177,6 +178,17 @@ function showNotifToast(msg, success = true, duration = 4000) {
   toast.className = `toast toast-${success ? "success" : "error"}`;
   toast.style.cssText = "white-space:pre-line;max-width:320px;font-size:13px;line-height:1.5";
   toast.textContent = msg;
+  if (clickUrl) {
+    // Make the toast tappable → jump straight into the feature (e.g. the random chat queue).
+    toast.style.cursor = "pointer";
+    toast.setAttribute("role", "link");
+    toast.title = "Tap to open";
+    const hint = document.createElement("span");
+    hint.textContent = "  Tap to join →";
+    hint.style.cssText = "display:block;margin-top:3px;font-weight:700;opacity:.85";
+    toast.appendChild(hint);
+    toast.addEventListener("click", () => { try { window.location.href = clickUrl; } catch (_) {} });
+  }
   container.appendChild(toast);
   requestAnimationFrame(() => setTimeout(() => toast.classList.add("show"), 10));
   setTimeout(() => {
@@ -359,7 +371,7 @@ function setupRandomQueueListener() {
         lastRandomNotifTime = now;
 
         const title = pick(RANDOM_CHAT_TITLES);
-        showNotifToast(`🎲 ${title}`, true, 5000);
+        showNotifToast(`🎲 ${title}`, true, 6000, "/random.html");
         fireWithSW("🎲 Random Chat", {
           body: title,
           icon: "/icon.svg",

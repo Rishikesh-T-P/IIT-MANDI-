@@ -1,4 +1,4 @@
-const CACHE = "iitmandi-v101";
+const CACHE = "iitmandi-v109";
 const PRECACHE = [
   "/index.html",
   "/r.html",
@@ -31,6 +31,7 @@ const PRECACHE = [
   "/reviews.js",
   "/bus.js",
   "/bus-data.js",
+  "/bus-geometry-2.js",
   "/directory.js",
   "/directory-data.js",
   "/birthday.js",
@@ -72,6 +73,15 @@ self.addEventListener("activate", e => {
   self.clients.claim();
 });
 
+// Bare-specifier modules can't be ?v-busted and are served `immutable` by /*.js, so a returning
+// device can pin a stale copy for a year. Force these specific ones past the HTTP cache so a
+// corrected academic calendar / bus schedule / config actually rolls out.
+const FORCE_RELOAD = new Set([
+  "/firebase-config.js", "/notifications-2.js", "/dm-2.js",
+  "/bus-geometry-2.js", "/bus-route-geometry.js", "/bus-data.js", "/calendar-data.js",
+  "/mess-menu-data.js",
+]);
+
 self.addEventListener("fetch", e => {
   const url = new URL(e.request.url);
   if (e.request.method !== "GET") return;
@@ -79,9 +89,11 @@ self.addEventListener("fetch", e => {
   // Never cache /api/* — SSE breaks and presence count must stay fresh.
   if (url.pathname.startsWith("/api/")) return;
 
-  // Network-first: always try to get fresh files, fall back to cache only if offline
+  // Network-first: always try to get fresh files, fall back to cache only if offline.
+  // For the bare-import modules, bypass the (immutable) HTTP cache to dislodge stale pins.
+  const req = FORCE_RELOAD.has(url.pathname) ? new Request(e.request.url, { cache: "reload" }) : e.request;
   e.respondWith(
-    fetch(e.request)
+    fetch(req)
       .then(res => {
         const clone = res.clone();
         caches.open(CACHE).then(c => c.put(e.request, clone));

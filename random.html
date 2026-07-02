@@ -269,6 +269,14 @@
     <button class="queue-cancel" id="queueCancelBtn" onclick="leaveQueue()" style="display:none">
       Cancel
     </button>
+    <!-- Shown when the user is the only student online — offer Ask Campus instead of waiting forever -->
+    <div id="queueAloneBox" style="display:none">
+      <div class="queue-tips" style="border:1px solid var(--border);border-radius:14px;padding:14px 16px;max-width:420px;text-align:center">
+        <div style="font-size:14px;font-weight:700;margin-bottom:4px">🦗 You're the only one live right now</div>
+        <div style="margin-bottom:10px">No other students are online to match with. We'll connect you the moment someone joins — or chat with <strong>Ask Campus</strong> (our AI) in the meantime.</div>
+        <a href="/ask-campus.html" class="btn-primary" style="display:inline-block;padding:10px 22px;font-size:14px;border-radius:22px;text-decoration:none">🤖 Chat with Ask Campus</a>
+      </div>
+    </div>
     <div class="queue-tips">
       Be respectful. You can skip anytime. "Keep as DM" turns a chat you like into a permanent direct message.
     </div>
@@ -355,6 +363,6 @@
 })();
 </script>
 <script src="app-config.js"></script>
-<script type="module" src="random.js?v=59f1feb326"></script>
+<script type="module" src="random.js?v=e9fc9d4fc3"></script>
 </body>
 </html>

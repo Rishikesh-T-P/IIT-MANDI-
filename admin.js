@@ -942,6 +942,7 @@ document.getElementById("saveMessMenuBtn")?.addEventListener("click", async () =
 const CAL_TYPES = ["exam", "deadline", "academic", "event", "holiday", "festival", "break"];
 
 async function loadOverrideEditors() {
+  loadBusRouteStatus();
   const busInput = document.getElementById("busNoticeInput");
   if (busInput) {
     try {
@@ -960,6 +961,54 @@ async function loadOverrideEditors() {
     } catch {}
   }
 }
+
+/* ── BUS ROUTE (old vs new road) ── */
+const BUS_ROUTE_LABELS = { old: "Old road (in service)", new: "New road (shortcut)" };
+
+function renderBusRouteBtn(active) {
+  const btn = document.getElementById("busRouteToggleBtn");
+  const status = document.getElementById("busRouteStatus");
+  if (!btn) return;
+  const isNew = active === "new";
+  btn.textContent = isNew ? "🛣️ Route: NEW road" : "🛣️ Route: OLD road";
+  btn.className = "btn-primary filter-toggle-btn " + (isNew ? "filter-off" : "filter-on");
+  btn.dataset.active = active;
+  if (status) status.textContent = `Live map currently draws & snaps to the ${BUS_ROUTE_LABELS[active] || active}. Tap to switch.`;
+}
+
+async function loadBusRouteStatus() {
+  let active = "old";
+  try {
+    const snap = await getDoc(doc(db, "settings", "busRoute"));
+    if (snap.exists() && snap.data().active) active = snap.data().active;
+  } catch (_) {}
+  renderBusRouteBtn(active);
+}
+
+window.toggleBusRoute = async function() {
+  const btn = document.getElementById("busRouteToggleBtn");
+  if (!btn) return;
+  const next = (btn.dataset.active === "new") ? "old" : "new";
+  if (!confirm(`Switch the live map's bus route to the ${BUS_ROUTE_LABELS[next]}?\n\nEveryone's map updates within ~1 minute.`)) return;
+  btn.disabled = true;
+  try {
+    await setDoc(doc(db, "settings", "busRoute"), {
+      active: next,
+      updatedAt: serverTimestamp(),
+      updatedBy: "admin",
+      adminToken: sessionStorage.getItem("adminToken") || ""
+    }, { merge: true });
+    // Server-side live-snap route is flipped separately (one-time SQL) when the new road
+    // physically opens — best-effort RPC call here in case it's wired up.
+    try { Promise.resolve(getSupabase().rpc("set_active_bus_route", { p_route: next })).catch(() => {}); } catch (_) {}
+    renderBusRouteBtn(next);
+  } catch (_) {
+    alert("Failed to switch route. Check your admin session.");
+  } finally {
+    btn.disabled = false;
+  }
+};
+document.getElementById("busRouteToggleBtn")?.addEventListener("click", () => window.toggleBusRoute());
 
 document.getElementById("saveBusNoticeBtn")?.addEventListener("click", async () => {
   const notice = document.getElementById("busNoticeInput").value.trim();

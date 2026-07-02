@@ -1251,10 +1251,9 @@ init();
 /* ── MESS OF THE HOUR (Phase 3, slimmed) ──────────────────────────────
    Only ONE meal at a time, chosen by current hour:
      06:00 – 09:59 → breakfast (today)
-     10:00 – 13:59 → lunch (today)
-     18:00 – 23:59 → dinner (today)
+     10:00 – 14:59 → lunch (today)        (lunch now shown until 3pm)
+     15:00 – 23:59 → dinner (today)       (dinner shown directly after lunch)
      00:00 – 05:59 → dinner (last night's menu)
-     14:00 – 17:59 → no card (between meals)
    Reads `settings/messMenu` for admin overrides; otherwise uses the
    static weekly rotation in mess-menu-data.js. */
 (async function loadMessMenu() {
@@ -1264,10 +1263,9 @@ init();
 
   let mealKey, mealLabel, mealEmoji;
   if (hour >= 6 && hour < 10)               { mealKey = "breakfast"; mealLabel = "Breakfast today";       mealEmoji = "🥐"; }
-  else if (hour >= 10 && hour < 14)         { mealKey = "lunch";     mealLabel = "Lunch today";           mealEmoji = "🍛"; }
-  else if (hour >= 18)                      { mealKey = "dinner";    mealLabel = "Tonight's dinner";      mealEmoji = "🍽️"; }
-  else if (hour < 6)                        { mealKey = "dinner";    mealLabel = "Last night's dinner";   mealEmoji = "🍽️"; }
-  else { return; } // 14:00 – 17:59 → between meals, hide card
+  else if (hour >= 10 && hour < 15)         { mealKey = "lunch";     mealLabel = "Lunch today";           mealEmoji = "🍛"; }
+  else if (hour >= 15)                      { mealKey = "dinner";    mealLabel = "Tonight's dinner";      mealEmoji = "🍽️"; }
+  else                                      { mealKey = "dinner";    mealLabel = "Last night's dinner";   mealEmoji = "🍽️"; } // 00:00–05:59
 
   try {
     const days = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"];

@@ -3,11 +3,22 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-  <title>Bus Tracker — IIT Mandi Campus</title>
+  <title>IIT Mandi Bus Tracker — Live Timings & Campus Shuttle Schedule</title>
+  <meta name="description" content="Live IIT Mandi campus bus tracking on a 3D map plus the full North–South shuttle, Mandi town and HRTC bus timings. See where the bus is right now and when the next one departs.">
+  <link rel="canonical" href="https://iitmandiforum.pages.dev/bus">
+  <meta name="robots" content="index, follow">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="IIT Mandi Bus Tracker — Live Timings">
+  <meta property="og:description" content="Live campus bus tracking + full shuttle/Mandi/HRTC timetable for IIT Mandi.">
+  <meta property="og:url" content="https://iitmandiforum.pages.dev/bus">
+  <meta property="og:image" content="https://iitmandiforum.pages.dev/icon-512.png">
+  <meta name="twitter:card" content="summary">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&display=swap">
   <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="vendor/maplibre/maplibre-gl.css">
+  <script src="vendor/maplibre/maplibre-gl.js"></script>
   <link rel="manifest" href="manifest.json">
   <meta name="theme-color" content="#111318">
   <meta name="mobile-web-app-capable" content="yes">
@@ -144,38 +155,169 @@
     .live-label { font-size: 13px; font-weight: 700; color: #ff4444; }
     .live-contributors { font-size: 12px; color: var(--text3); margin-left: auto; }
 
-    /* Route bar visualization */
-    .route-viz {
-      background: var(--surface2); border-radius: 12px; border: 1px solid var(--border);
-      padding: 16px; overflow: hidden;
+    /* Live map (MapLibre GL — 3D terrain) */
+    #liveMap {
+      height: 380px; border-radius: 12px; border: 1px solid var(--border);
+      overflow: hidden; z-index: 0; background: var(--surface2);
     }
-    .route-viz-title { font-size: 14px; font-weight: 700; color: var(--text); margin-bottom: 12px; }
-    .route-bar {
-      position: relative; height: 6px; background: var(--border);
-      border-radius: 3px; margin: 20px 8px 30px;
+    .maplibregl-map { font: inherit; }
+    .maplibregl-popup-content {
+      background: var(--surface); color: var(--text); border: 1px solid var(--border);
+      border-radius: 10px; box-shadow: 0 6px 20px rgba(0,0,0,.3); font-size: 13px; padding: 10px 12px;
     }
-    .route-stop {
-      position: absolute; top: -6px; width: 18px; height: 18px;
-      border-radius: 50%; border: 2px solid var(--border);
-      background: var(--surface2); transform: translateX(-50%);
-      z-index: 1;
+    .maplibregl-popup-tip { border-top-color: var(--surface) !important; border-bottom-color: var(--surface) !important; }
+    .maplibregl-ctrl-group { background: var(--surface); border: 1px solid var(--border); }
+    .maplibregl-ctrl-group button + button { border-top: 1px solid var(--border); }
+    .maplibregl-ctrl-attrib { font-size: 9px; }
+    /* ── Animated side-profile bus with revolving wheels ── */
+    .bus-veh {
+      position: relative; width: 46px; height: 30px; cursor: pointer; will-change: transform;
+      transform-origin: 50% 80%;
     }
-    .route-stop.endpoint { background: var(--accent); border-color: var(--accent); }
-    .route-stop-label {
-      position: absolute; top: 18px; left: 50%; transform: translateX(-50%);
-      font-size: 9px; color: var(--text3); white-space: nowrap; max-width: 60px;
-      overflow: hidden; text-overflow: ellipsis; text-align: center;
+    .bus-veh.face-south { transform: scaleX(-1); }              /* face travel direction */
+    /* GPS dropped → dead-reckoned "estimated" position: slightly translucent + soft blue ring */
+    .bus-veh.estimated { opacity: .8; }
+    .bus-veh.estimated .veh-body { box-shadow: 0 0 0 2px rgba(91,156,255,.55), 0 0 8px rgba(91,156,255,.4); }
+    .bus-veh.moving .veh-body { animation: vehBob .5s ease-in-out infinite; }
+    @keyframes vehBob { 0%,100% { transform: translateY(0); } 50% { transform: translateY(-1px); } }
+    .veh-body {
+      position: absolute; left: 4px; right: 4px; top: 4px; height: 17px; z-index: 2;
+      border-radius: 6px 7px 5px 5px; background: linear-gradient(#3fbf63, #2e9e48);
+      border: 1.5px solid rgba(255,255,255,.92); box-shadow: 0 2px 6px rgba(0,0,0,.4);
     }
-    .route-bus-icon {
-      position: absolute; top: -14px; transform: translateX(-50%);
-      font-size: 22px; z-index: 2; transition: left 2s ease;
-      filter: drop-shadow(0 2px 4px rgba(0,0,0,.3));
+    .veh-windows {
+      position: absolute; left: 4px; top: 3px; width: 22px; height: 6px; border-radius: 2px;
+      background: linear-gradient(#cde8ff, #9fd2f5); opacity: .92;
+      box-shadow: 7px 0 0 -1px rgba(0,0,0,.12), 14px 0 0 -1px rgba(0,0,0,.12);
     }
-    .route-meta {
-      display: flex; gap: 16px; flex-wrap: wrap; margin-top: 8px;
-      font-size: 12px; color: var(--text2);
+    .veh-id {
+      position: absolute; right: 3px; top: 1px; font-size: 11px; font-weight: 800; color: #fff;
+      line-height: 15px; text-shadow: 0 1px 1px rgba(0,0,0,.35);
     }
-    .route-meta strong { color: var(--text); }
+    .bus-veh.face-south .veh-id { transform: scaleX(-1); }      /* keep letter readable */
+    .veh-wheel {
+      position: absolute; bottom: 1px; width: 11px; height: 11px; border-radius: 50%; z-index: 3;
+      background: #15171c; border: 1.5px solid #3a3f49; box-shadow: 0 1px 2px rgba(0,0,0,.5);
+    }
+    .veh-wheel::before {
+      content: ""; position: absolute; inset: 2px; border-radius: 50%;
+      background: conic-gradient(#9aa3b2 0 12%, #2b2f37 0 25%, #9aa3b2 0 37%, #2b2f37 0 50%, #9aa3b2 0 62%, #2b2f37 0 75%, #9aa3b2 0 87%, #2b2f37 0);
+    }
+    .bus-veh.moving .veh-wheel::before { animation: wheelspin var(--spin, .6s) linear infinite; }
+    @keyframes wheelspin { to { transform: rotate(360deg); } }
+    .veh-wheel.w1 { left: 7px; } .veh-wheel.w2 { right: 7px; }
+    .veh-shadow {
+      position: absolute; left: 50%; bottom: -2px; width: 34px; height: 6px; z-index: 0;
+      transform: translateX(-50%); border-radius: 50%;
+      background: radial-gradient(ellipse, rgba(0,0,0,.38) 0%, rgba(0,0,0,0) 70%);
+    }
+    #liveMap.map3d .veh-shadow { width: 42px; height: 9px; bottom: -4px; background: radial-gradient(ellipse, rgba(0,0,0,.45) 0%, rgba(0,0,0,0) 72%); }
+    /* 3D-mesh mode: a real three.js bus draws the vehicle; DOM keeps only a floating letter + tag */
+    #liveMap.mesh-mode .veh-wheel, #liveMap.mesh-mode .veh-shadow, #liveMap.mesh-mode .veh-windows { display: none; }
+    #liveMap.mesh-mode .veh-body { background: transparent; border: none; box-shadow: none; }
+    #liveMap.mesh-mode .veh-id { transform: translateY(-15px); text-shadow: 0 1px 3px #000, 0 0 5px #000; }
+    #liveMap.mesh-mode .bus-veh.face-south .veh-id { transform: translateY(-15px) scaleX(-1); }
+    .veh-glow {
+      position: absolute; inset: -6px -2px; border-radius: 50%; z-index: 0;
+      background: radial-gradient(circle, rgba(70,209,96,.45) 0%, rgba(70,209,96,0) 68%);
+      animation: liveGlow 1.6s ease-in-out infinite;
+    }
+    .veh-tag {
+      position: absolute; top: -10px; left: 50%; transform: translateX(-50%); z-index: 4;
+      font-size: 8px; font-weight: 800; letter-spacing: .4px; color: #fff;
+      background: #2e9e48; padding: 0 4px; border-radius: 6px; line-height: 12px; box-shadow: 0 1px 3px rgba(0,0,0,.4);
+    }
+    .bus-veh.face-south .veh-tag { transform: translateX(-50%) scaleX(-1); }
+    .bus-veh.live .veh-tag::after { content: "LIVE"; }
+    /* approximate (single source) → amber */
+    .bus-veh.approx .veh-body { background: linear-gradient(#e2a23c, #c8862a); }
+    .bus-veh.approx .veh-glow { background: radial-gradient(circle, rgba(240,160,48,.42) 0%, rgba(240,160,48,0) 68%); }
+    .bus-veh.approx .veh-tag { background: #c8862a; }
+    .bus-veh.approx .veh-tag::after { content: "~LIVE"; }
+    /* scheduled (timetable ghost) → blue, lighter glow */
+    .bus-veh.sched .veh-body { background: linear-gradient(#4f97e8, #2f7fe0); }
+    .bus-veh.sched .veh-glow { background: radial-gradient(circle, rgba(64,150,255,.42) 0%, rgba(64,150,255,0) 68%); animation: schedPulse 2s ease-in-out infinite; }
+    .bus-veh.sched .veh-tag { display: none; }
+    .bus-veh.stale { opacity: .5; filter: grayscale(.55); }
+    @keyframes liveGlow { 0%,100% { transform: scale(1); opacity: .9; } 50% { transform: scale(1.3); opacity: .55; } }
+    @keyframes schedPulse { 0%,100% { transform: scale(1); opacity: .8; } 50% { transform: scale(1.35); opacity: .45; } }
+    /* "you are here" viewer marker */
+    .you-marker { width: 16px; height: 16px; }
+    .you-marker .you-dot { position: absolute; inset: 3px; border-radius: 50%; background: #2f7fe0; border: 2px solid #fff; box-shadow: 0 0 0 1px #2f7fe0; }
+    .you-marker .you-ring { position: absolute; inset: -4px; border-radius: 50%; background: radial-gradient(circle, rgba(47,127,224,.5) 0%, rgba(47,127,224,0) 70%); animation: liveGlow 1.8s ease-in-out infinite; }
+    /* Map control cluster (segmented 2D/3D + home/fit/fullscreen) */
+    .map-ctrl button {
+      font: 700 12px Inter, sans-serif; color: var(--text); background: var(--surface);
+      min-width: 34px; height: 30px; padding: 0 8px; cursor: pointer; border: none; display: block;
+    }
+    .map-ctrl button:hover { background: var(--surface3); }
+    .map-seg { display: flex; }
+    .map-seg button { min-width: 30px; }
+    .map-seg button.seg-on { background: var(--accent); color: #fff; }
+    /* crowd-level picker (GPS panel) */
+    .crowd-btn {
+      flex: 1; padding: 8px 4px; border-radius: 9px; font-size: 12px; font-weight: 700; cursor: pointer;
+      border: 1px solid var(--border); background: var(--surface); color: var(--text2); transition: all .15s;
+    }
+    .crowd-btn.active { border-color: var(--accent); background: var(--accent-bg); color: var(--text); }
+    /* home-stop banner */
+    .home-stop-banner {
+      font-size: 12.5px; color: var(--text); text-align: center; padding: 8px 12px;
+      background: var(--accent-bg); border: 1px solid var(--accent); border-radius: 10px;
+    }
+    .home-stop-banner b { color: var(--text); }
+    /* bus-stop shelter marker */
+    .bus-stop-pin .bus-stop-dot {
+      width: 10px; height: 13px; border-radius: 3px 3px 0 0; background: var(--accent);
+      border: 1.5px solid #fff; box-shadow: 0 1px 3px rgba(0,0,0,.4); position: relative;
+    }
+    .bus-stop-pin .bus-stop-dot::after {
+      content: "🚏"; position: absolute; left: 50%; top: 50%; transform: translate(-50%,-52%); font-size: 9px;
+    }
+    /* stop arrival pulse */
+    .bus-stop-pin.near .bus-stop-dot { animation: stopPulse 1s ease-in-out infinite; }
+    @keyframes stopPulse { 0%,100% { box-shadow: 0 0 0 1px var(--accent); } 50% { box-shadow: 0 0 0 6px rgba(255,122,69,.35); } }
+    /* one-time Live promo toast + NEW badge */
+    .bus-tab-new {
+      display: inline-block; margin-left: 4px; font-size: 8px; font-weight: 800; vertical-align: top;
+      background: #ff4d4f; color: #fff; padding: 1px 4px; border-radius: 6px; line-height: 12px;
+      animation: liveGlow 1.4s ease-in-out infinite;
+    }
+    .live-promo {
+      position: fixed; left: 50%; bottom: 84px; transform: translateX(-50%); z-index: 9999;
+      max-width: 320px; display: flex; align-items: center; gap: 10px; cursor: pointer;
+      background: linear-gradient(135deg, #2e9e48, #1f7d39); color: #fff; font-size: 13px; font-weight: 600;
+      padding: 11px 14px; border-radius: 12px; box-shadow: 0 8px 24px rgba(0,0,0,.35);
+      animation: promoIn .4s ease;
+    }
+    @keyframes promoIn { from { opacity: 0; transform: translate(-50%, 12px); } to { opacity: 1; transform: translate(-50%, 0); } }
+    .live-promo .lp-x { margin-left: auto; opacity: .8; font-weight: 800; padding: 0 2px; }
+    /* share-ride confetti */
+    .confetti-piece { position: fixed; top: -12px; width: 8px; height: 12px; z-index: 9998; pointer-events: none; will-change: transform, opacity; }
+    /* Map legend */
+    .bus-map-legend {
+      display: flex; gap: 16px; flex-wrap: wrap; justify-content: center;
+      font-size: 12px; color: var(--text2); margin-top: -4px;
+    }
+    .bus-map-legend span { display: inline-flex; align-items: center; gap: 5px; }
+    .bus-map-legend .lg-live { width: 9px; height: 9px; border-radius: 50%; background: #46d160; box-shadow: 0 0 0 3px rgba(70,209,96,.25); }
+    .bus-map-legend .lg-sched { width: 9px; height: 9px; border-radius: 50%; background: var(--text3); opacity: .7; }
+    /* Stop pins on the map */
+    .bus-stop-pin { display: flex; align-items: center; gap: 3px; white-space: nowrap; }
+    .bus-stop-pin .bus-stop-dot {
+      width: 9px; height: 9px; border-radius: 50%; background: var(--accent);
+      border: 2px solid #fff; box-shadow: 0 0 0 1px var(--accent);
+    }
+    .bus-stop-pin .bus-stop-name {
+      font-size: 10px; font-weight: 700; color: var(--text);
+      background: var(--surface); padding: 0 4px; border-radius: 4px; border: 1px solid var(--border);
+    }
+    /* Contribution / gamification card */
+    .bus-contrib-card {
+      font-size: 13px; color: var(--text2); padding: 12px 14px; line-height: 1.5;
+      background: var(--surface2); border-radius: 10px; border: 1px solid var(--border);
+    }
+    .bus-contrib-card b { color: var(--text); }
 
     /* GPS sharing */
     .gps-share-btn {
@@ -264,7 +406,7 @@
     <button class="bus-tab active" data-tab="next" onclick="switchTab('next', this)">🕐 Next Bus</button>
     <button class="bus-tab" data-tab="schedule" onclick="switchTab('schedule', this)">📋 Schedule</button>
     <button class="bus-tab" data-tab="civil" onclick="switchTab('civil', this)">🚌 Civil Buses</button>
-    <button class="bus-tab" data-tab="live" onclick="switchTab('live', this)">📍 Live</button>
+    <button class="bus-tab" data-tab="live" onclick="switchTab('live', this)">📍 Live<span class="bus-tab-new">NEW</span></button>
   </div>
 
   <!-- TAB 1: Next Bus -->
@@ -325,22 +467,30 @@
       </div>
 
       <p style="font-size:13px;color:var(--text2);text-align:center;margin:0">
-        Select a bus to see live location from student GPS reports
+        Live bus locations from students riding right now. Tap a bus to follow, or a stop for details.
       </p>
+
+      <div id="homeStopBanner" class="home-stop-banner" style="display:none"></div>
+
+      <div id="liveMap"></div>
+
+      <div class="bus-map-legend">
+        <span><i class="lg-live"></i> LIVE tracked (student sharing)</span>
+        <span><i class="lg-sched"></i> Scheduled (from timetable)</span>
+      </div>
+
+      <div style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap">
+        <button class="loc-btn" onclick="toggleMyLocation()">📍 Show my location</button>
+        <button class="loc-btn" onclick="shareLive()">📤 Share live tracking</button>
+      </div>
 
       <div class="bus-select-grid" id="busSelectGrid"></div>
 
-      <div id="liveRouteViz" style="display:none">
-        <div class="route-viz">
-          <div class="route-viz-title" id="vizTitle">Bus C — South → North</div>
-          <div class="route-bar" id="routeBar"></div>
-          <div class="route-meta" id="routeMeta"></div>
-        </div>
+      <div id="liveNoData" class="live-no-data" style="display:none">
+        No live data right now. Be the first to share your location while riding!
       </div>
 
-      <div id="liveNoData" class="live-no-data" style="display:none">
-        No live data available for this bus. Be the first to share your location!
-      </div>
+      <div class="bus-contrib-card" id="busContribCard"></div>
 
       <button class="gps-share-btn" id="gpsShareBtn" onclick="toggleGpsSharing()">
         📍 I'm on a bus — Share my GPS
@@ -353,8 +503,17 @@
             Which bus are you on?
           </label>
           <div style="display:flex;gap:6px;flex-wrap:wrap" id="gpsBusSelect"></div>
+          <label style="font-size:12px;font-weight:600;color:var(--text2);display:block;margin:12px 0 8px">
+            How full is it? <span style="font-weight:400;color:var(--text3)">(helps others)</span>
+          </label>
+          <div style="display:flex;gap:6px" id="gpsCrowdSelect">
+            <button type="button" class="crowd-btn" data-crowd="empty" onclick="setGpsCrowd('empty', this)">🟢 Empty</button>
+            <button type="button" class="crowd-btn active" data-crowd="seats" onclick="setGpsCrowd('seats', this)">🟠 Seats</button>
+            <button type="button" class="crowd-btn" data-crowd="packed" onclick="setGpsCrowd('packed', this)">🔴 Packed</button>
+          </div>
           <p style="font-size:11px;color:var(--text3);margin-top:8px">
-            Your location updates every 2 min. Other students will see approximate bus position.
+            Your phone shares its position to the bus map while you ride. It auto-stops when you
+            leave the route or get off, and after 90 min. Only the bus's road position is shown — never your identity.
           </p>
         </div>
       </div>
@@ -364,7 +523,7 @@
 
 <div id="toastContainer" class="toast-container"></div>
 
-<script type="module" src="bus.js?v=a1792676ce"></script>
+<script type="module" src="bus.js?v=7710d7b82b"></script>
 <script src="app-config.js"></script>
 <script type="module" src="notifications-2.js"></script>
 </body>

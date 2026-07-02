@@ -255,6 +255,58 @@ export const KEY_OFFICES = [
   { name: "Catalyst Incubator",      hint: "catalyst" }
 ];
 
+// Fee structure AY 2026-27 (odd sem), 2026-batch NEW ENTRANTS. Source PDFs
+// (Jun 2026) at academics.iitmandi.ac.in/fees — refresh every academic year.
+// Mirrored in _worker.js ASK_VERIFIED_FACTS (fee block). Keep in sync.
+export const FEES = {
+  year: "2026-27 (odd semester, new entrants)",
+  source: "https://academics.iitmandi.ac.in/fees",
+  perSemester: [
+    { program: "B.Tech / BS",                      general: "₹1,01,000", reserved: "₹1,000 (SC/ST/PwD — 100% tuition exemption)" },
+    { program: "M.Sc / MA / M.Tech",               general: "₹11,000",   reserved: "₹1,000 (SC/ST/PwD)" },
+    { program: "Ph.D / M.Tech(R) / MS(R) / MA(R)", general: "₹11,000",   reserved: "₹1,000 (SC/ST/PwD)" },
+    { program: "MBA",                              general: "₹1,70,000", reserved: "₹20,000 (SC/ST/PwD)" },
+    { program: "I-MBA",                            general: "₹1,55,000", reserved: "₹30,000 (SC/ST/PwD)" }
+  ],
+  oneTime: "One-time non-refundable at admission: ₹10,000 (B.Tech/M.Sc/MA/M.Tech/I-MBA), ₹12,500 (Ph.D/research), ₹60,000 (MBA) · plus ₹7,000 refundable deposit",
+  firstSemTotals: "First-semester total (institute fee + one-time): B.Tech ₹1,18,000 (SC/ST/PwD ₹18,000) · M.Sc/M.Tech ₹28,000 (₹18,000) · Ph.D ₹30,500 (₹20,500) · MBA ₹2,37,000 (₹87,000)",
+  hostelMess: "Hostel & mess per semester (on top): B.Tech/M.Sc/MBA/I-Ph.D — hostel ₹9,600 + mess advance ~₹16,884 · M.Tech/Ph.D — hostel ₹14,400 + mess ~₹24,522 · mess security ₹5,000 one-time refundable · medical cover ₹750/yr · campus amenities ₹5,000/sem",
+  concession: "Tuition concession (General/OBC/EWS B.Tech, GOI norms): family income below ₹1 lakh → full tuition remission; ₹1–5 lakh → two-thirds remission. Needs income certificate issued after 1 April of the admission year + notarized affidavit."
+};
+
+// Freshers arrival pack. Source: academics.iitmandi.ac.in/orientation +
+// students.iitmandi.ac.in/deanstudents (Essentials Guide). 2025-batch pattern;
+// exact 2026 dates come via official email. Mirrored in _worker.js. Keep in sync.
+export const FRESHERS = {
+  sequence: [
+    "Online registration, fee payment & document upload on the SAMARTH portal in the week before reporting (link comes by email; missing the deadline can mean seat cancellation)",
+    "Report at Kamand campus — hostel allotment, ID card and document verification happen the same day",
+    "Orientation ceremony next morning at the Institute Auditorium, North Campus (formal-ish dress; parents welcome)",
+    "Classes begin a day or two later · induction programme is compulsory"
+  ],
+  documents: [
+    "Class X & XII marksheets + pass certificates",
+    "JoSAA final seat-allotment printout + JEE (Advanced) admit card",
+    "Proof of seat-acceptance payment",
+    "Medical Fitness Certificate (JoSAA format)",
+    "Aadhaar / govt photo ID (+2-5 photocopies) & 6-10 passport photos",
+    "Category certificate (OBC-NCL / EWS / SC / ST / PwD), if applicable",
+    "Income certificate (issued after 1 April of admission year) + notarized affidavit, if claiming fee concession",
+    "Anti-ragging undertaking + joining report (formats on the orientation page)"
+  ],
+  hostel: "Hostel + room are auto-allotted on reporting day (lists outside the Auditorium) — no choosing, no pre-booking. Temporary mess card issued at the counter; mattresses & blankets are sold by vendors on campus during joining week.",
+  packing: [
+    "Documents folder (originals + copies + soft copies)",
+    "Laptop + charger + mouse, extension board, phone + charger",
+    "7-10 days of clothes incl. jackets/hoodies; thermals for Dec-Feb (snow happens)",
+    "Rain footwear + umbrella (heavy monsoon Jul-Sep)",
+    "Bedsheets, pillow, 2-3 blankets · 2 locks · water bottle · steel plate/cup/spoon · basic medicines",
+    "Buy on campus instead: mattress, bucket, toiletries, stationery (supermarket + SBI branch on campus, UPI works everywhere, Amazon/Flipkart deliver)"
+  ],
+  contacts: "Academics: acadoffice@iitmandi.ac.in (01905-267073) · Hostel/mess: studofficeoa2@iitmandi.ac.in (01905-267016) · Guest house for parents: managergh@iitmandi.ac.in · Campus map: maps.iitmandi.co.in",
+  source: "https://academics.iitmandi.ac.in/orientation"
+};
+
 // ---------- HTML helpers ----------
 
 function escapeHtml(s) {
@@ -440,6 +492,37 @@ function officesHtml() {
   return `<p>Key administrative offices (searchable in the directory):</p>${listHtml(KEY_OFFICES.map(o => o.name))}`;
 }
 
+function feesHtml() {
+  const f = FEES;
+  return `
+    <p>Institute fee per semester, AY <strong>${escapeHtml(f.year)}</strong>:</p>
+    ${listHtml(f.perSemester.map(r => `${r.program}: ${r.general} · ${r.reserved}`))}
+    <p>${escapeHtml(f.oneTime)}.</p>
+    <p>${escapeHtml(f.firstSemTotals)}.</p>
+    ${sub("Hostel, mess & other charges")}
+    <p>${escapeHtml(f.hostelMess)}.</p>
+    ${sub("Fee concession")}
+    <p>${escapeHtml(f.concession)}</p>
+    <p>Figures revise every year — official PDFs: <a href="${f.source}" target="_blank" rel="noopener">academics.iitmandi.ac.in/fees ↗</a></p>
+  `;
+}
+
+function freshersHtml() {
+  const f = FRESHERS;
+  return `
+    ${sub("Joining sequence")}
+    ${listHtml(f.sequence)}
+    ${sub("Documents to carry")}
+    ${listHtml(f.documents)}
+    ${sub("Hostel allotment")}
+    <p>${escapeHtml(f.hostel)}</p>
+    ${sub("What to pack")}
+    ${listHtml(f.packing)}
+    <p>${escapeHtml(f.contacts)}</p>
+    <p>Exact dates for your batch come by official email — also on <a href="${f.source}" target="_blank" rel="noopener">the orientation page ↗</a></p>
+  `;
+}
+
 // ---------- Router ----------
 
 export function answerKnowledge(q) {
@@ -449,6 +532,15 @@ export function answerKnowledge(q) {
 
   if (any("emergency", "ambulance", "security number", "anti-ragging", "antiragging", "helpline", "ragging")) {
     return { title: "Emergency contacts", html: emergencyHtml(), actions: [] };
+  }
+  // Fees before hostels so "hostel fees" lands here. \b guards avoid "coffee" → "fee".
+  if (/\b(fees?|tuition|fee\s*structure|one\s*time\s*deposit|fee\s*waiver|fee\s*concession)\b/.test(q)) {
+    return { title: "Fee structure (2026-27 new entrants)", html: feesHtml(), actions: [{ kind: "ask", ask: "freshers guide", label: "Freshers guide" }] };
+  }
+  if (/\b(freshers?|freshman|orientation|induction|josaa|samarth|reporting\s*day|allotment|packing|essentials)\b/.test(q)
+      || /\bwhat\s*to\s*(bring|pack)\b/.test(q)
+      || /\bdocuments?\s*(required|needed|list|to\s*bring|verification)\b/.test(q)) {
+    return { title: "Freshers guide: joining IIT Mandi", html: freshersHtml(), actions: [{ kind: "ask", ask: "fee structure", label: "Fee structure" }] };
   }
   if (any("hostel", "hostels", "mess hall", "dining hall")) {
     return { title: "Hostels & dining at IIT Mandi", html: hostelsHtml(), actions: [] };

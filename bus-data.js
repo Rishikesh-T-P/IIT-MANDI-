@@ -387,11 +387,9 @@ export const SPECIAL_DAYS = {
 
 // Mid-semester breaks (no classes but buses may run on holiday schedule)
 export const MID_BREAKS = [
-  // Even semester mid break
-  
-  // Odd semester mid break
-  "2026-10-03","2026-10-04","2026-10-05","2026-10-06",
-  "2026-10-26","2026-10-27","2026-10-28"
+  // Odd semester mid break (27 Sep – 4 Oct; weekday class-days run holiday schedule.
+  // 27 Sep & 4 Oct are Sundays and 2 Oct is Gandhi Jayanti — already non-teaching.)
+  "2026-09-28","2026-09-29","2026-09-30","2026-10-01"
 ];
 
 // Vacation periods (buses run on holiday schedule)

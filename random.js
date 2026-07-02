@@ -31,6 +31,7 @@ let chatStartTime = null;
 let msgCount = 0;
 let isEnteringQueue = false;
 let lastQueueJoinAt = 0;
+let aloneStreak = 0;   // consecutive match attempts where this user is the only one queued
 let seenRandomMessageIds = new Set();
 
 const MSG_COOLDOWN = 1500;
@@ -107,6 +108,19 @@ function updateQueueCount(count) {
     return;
   }
   el.textContent = `${count} student${count > 1 ? "s" : ""} waiting`;
+}
+
+// Toggle the "you're the only one live — try Ask Campus" prompt in the queue view.
+// When alone, also soften the headline so it doesn't read like an active search is failing.
+function showQueueAlone(show) {
+  const box = document.getElementById("queueAloneBox");
+  if (box) box.style.display = show ? "" : "none";
+  const qText = document.getElementById("queueText");
+  const qSub = document.getElementById("queueSub");
+  if (show) {
+    if (qText) qText.textContent = "No one else is online";
+    if (qSub) qSub.textContent = "We'll connect you the second another student joins";
+  }
 }
 
 function getMyTypingField() {
@@ -228,6 +242,8 @@ function resetQueueUI() {
   document.getElementById("queueOnline").textContent = "";
   const pulse = document.querySelector(".queue-pulse");
   if (pulse) pulse.classList.remove("searching", "matched");
+  aloneStreak = 0;
+  showQueueAlone(false);
 }
 
 (async () => {
@@ -291,6 +307,8 @@ window.enterQueue = async function() {
   if (!checkDailyLimit("randomChat")) return;
 
   isEnteringQueue = true;
+  aloneStreak = 0;
+  showQueueAlone(false);
   showView("queue");
   document.getElementById("queueText").textContent = "Looking for someone...";
   document.getElementById("queueSub").textContent = "Hold on, matching you with a random student";
@@ -344,8 +362,19 @@ async function triggerBackendMatch() {
       if (qText) qText.textContent = "Match found!";
       const qSub = document.getElementById("queueSub");
       if (qSub) qSub.textContent = "Connecting you now...";
+      aloneStreak = 0;
+      showQueueAlone(false);
       setTimeout(() => startChat(), 800);
       return;
+    }
+
+    // No match yet. If this user is the ONLY one in the queue for a few tries, surface the
+    // "you're alone — try Ask Campus" prompt (but keep matching so a late joiner still connects).
+    if ((data.waiting_count || 0) <= 1) {
+      if (++aloneStreak >= 3) showQueueAlone(true);
+    } else {
+      aloneStreak = 0;
+      showQueueAlone(false);
     }
 
     matchRetryTimer = setTimeout(triggerBackendMatch, 1800 + Math.random() * 1400);

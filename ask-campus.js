@@ -6,7 +6,7 @@ import {
   formatDirectoryPhones,
   searchDirectoryEntries
 } from "./directory-data.js";
-import { answerKnowledge } from "./iit-mandi-knowledge.js?v=ac74";
+import { answerKnowledge } from "./iit-mandi-knowledge.js?v=ac75";
 import {
   personCard,
   busCard,
@@ -94,7 +94,13 @@ const INTENTS = {
     "nirf", "ranking", "rank", "placement", "placements", "package", "lpa",
     "catalyst", "incubator", "startup",
     "alumni", "alumnus", "famous", "notable",
-    "emergency", "ambulance", "anti-ragging", "antiragging", "helpline", "ragging"
+    "emergency", "ambulance", "anti-ragging", "antiragging", "helpline", "ragging",
+    // Freshers pack (2026-07). " fee" (leading space) dodges "coffee"/"toffee";
+    // answerKnowledge() does the final \b-guarded match anyway.
+    "fees", " fee", "fee structure", "tuition", "fee waiver", "fee concession",
+    "freshers", " fresher", "orientation", "induction", "josaa", "samarth", "allotment",
+    "what to bring", "what to pack", "packing list", "essentials",
+    "documents required", "documents needed", "document verification", "reporting day"
   ],
   study: ["pyq", "paper", "sgpa", "cgpa", "grade", "timetable"],
   // Bare "course" was a huge false-positive — "is there such course", "course code",
@@ -208,7 +214,7 @@ function todayMealKey(q) {
   if (q.includes("dinner")) return "dinner";
   const hour = new Date().getHours();
   if (hour >= 6 && hour < 10) return "breakfast";
-  if (hour >= 10 && hour < 16) return "lunch";
+  if (hour >= 10 && hour < 15) return "lunch";   // lunch until 3pm, dinner directly after
   return "dinner";
 }
 

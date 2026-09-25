@@ -24,7 +24,8 @@ const LS_KEY = "iitmandi_cal_events";
 const MONTH_NAMES = ["January","February","March","April","May","June","July","August","September","October","November","December"];
 const DOW_SHORT = ["Sun","Mon","Tue","Wed","Thu","Fri","Sat"];
 const CALENDAR_YEAR = 2026;
-const TYPE_ORDER = { exam: 0, deadline: 1, academic: 2, event: 3, holiday: 4, festival: 5, break: 6, personal: 7 };
+const TYPE_ORDER = { class: 0, exam: 1, deadline: 2, academic: 3, event: 4, holiday: 5, festival: 6, break: 7, personal: 8 };
+const SHOW_CLASSES_KEY = "iitmandi_cal_show_classes";
 
 /* ---------- Module state ---------- */
 let currentYear  = CALENDAR_YEAR;
@@ -108,9 +109,53 @@ function adminEventsInRange(startISO, endISO) {
   return adminExtras.filter(e => e.date >= startISO && e.date <= endISO);
 }
 
-/* ---------- Merged events for a given date (built-in + admin + personal) ---------- */
+/* ---------- Timetable classes (lazily loaded, local-only) ----------
+   The timetable module is loaded on demand the same way home.js pulls in
+   calendar-data. Until it resolves — and for students who never set a
+   timetable up — the calendar behaves exactly as it did before. */
+let ttStore = null;      // loaded student timetable, or null
+let ttBlocksFor = null;  // blocksForDate(iso, store)
+let TT_TERM_START = "2026-08-03";
+let TT_TERM_END = "2026-11-26";
+
+function showClasses() {
+  return localStorage.getItem(SHOW_CLASSES_KEY) !== "0";
+}
+
+async function loadTimetable() {
+  try {
+    const m = await import("./timetable-store.js");
+    const store = m.loadStore();
+    if (!store.courses.length && !store.events.length) return false;
+    ttStore = store;
+    ttBlocksFor = m.blocksForDate;
+    TT_TERM_START = m.TERM_START;
+    TT_TERM_END = m.TERM_END;
+    return true;
+  } catch (_) {
+    return false; // timetable module unavailable — calendar still works
+  }
+}
+
+/** Class entries for a date, shaped like calendar events. */
+function classEventsForDate(iso) {
+  if (!ttBlocksFor || !ttStore || !showClasses()) return [];
+  let blocks;
+  try { blocks = ttBlocksFor(iso, ttStore); } catch { return []; }
+  return blocks.map(b => ({
+    title: b.code,
+    note: [b.name, b.room, b.campus === "N" ? "North Campus" : b.campus === "S" ? "South Campus" : ""]
+      .filter(Boolean).join(" · "),
+    type: "class",
+    time: b.start,
+    isClass: true,
+  }));
+}
+
+/* ---------- Merged events for a given date (classes + built-in + admin + personal) ---------- */
 function eventsForDate(iso) {
-  const builtIn = [...getBuiltInEventsForDate(iso), ...adminEventsForDate(iso)];
+  const classes = classEventsForDate(iso);
+  const builtIn = [...classes, ...getBuiltInEventsForDate(iso), ...adminEventsForDate(iso)];
   const personal = personalEventsForDate(iso).map(p => ({
     title: p.title,
     note: p.note,
@@ -184,11 +229,19 @@ function renderMonth() {
       hasVac ? "has-vacation" : ""
     ].filter(Boolean).join(" ");
 
+    // Classes collapse into ONE chip — a 5-class weekday would otherwise
+    // push every official event out of the cell.
+    const classCount = evts.filter(e => e.isClass).length;
+    const nonClass = evts.filter(e => !e.isClass);
+    const classChip = classCount
+      ? `<span class="cal-chip type-class" title="${classCount} class${classCount > 1 ? "es" : ""}">🎓 ${classCount} class${classCount > 1 ? "es" : ""}</span>`
+      : "";
+
     // Desktop: up to 3 chips + "+N more"
-    const maxChips = 3;
-    const shownChips = evts.slice(0, maxChips);
-    const moreCount = evts.length - shownChips.length;
-    const chipsHtml = shownChips.map(e => {
+    const maxChips = classCount ? 2 : 3;
+    const shownChips = nonClass.slice(0, maxChips);
+    const moreCount = nonClass.length - shownChips.length;
+    const chipsHtml = classChip + shownChips.map(e => {
       const cls = "cal-chip type-" + e.type + (e.isPersonal ? " personal" : "");
       const style = e.isPersonal && e.color ? ` style="background:${escapeHtml(e.color)}"` : "";
       return `<span class="${cls}"${style} title="${escapeHtml(e.title)}">${escapeHtml(e.title)}</span>`;
@@ -365,6 +418,10 @@ function renderDrawerEvents() {
            <button class="cal-icon-btn" data-edit="${escapeHtml(e.id)}" title="Edit" aria-label="Edit">✏️</button>
            <button class="cal-icon-btn danger" data-delete="${escapeHtml(e.id)}" title="Delete" aria-label="Delete">🗑</button>
          </div>`
+      : e.isClass
+      ? `<div class="cal-drawer-event-actions">
+           <a class="cal-icon-btn" href="study/timetable.html" title="From your timetable" aria-label="Open your timetable">🎓</a>
+         </div>`
       : `<div class="cal-drawer-event-actions">
            <button class="cal-icon-btn" disabled title="Official calendar — read-only">🔒</button>
          </div>`;
@@ -448,6 +505,114 @@ function icsEscape(s) {
   return String(s || "").replace(/\\/g, "\\\\").replace(/;/g, "\\;").replace(/,/g, "\\,").replace(/\r?\n/g, "\\n");
 }
 
+/**
+ * Recurring VEVENTs for the student's weekly classes.
+ * Walks the term day by day: the first date a block occurs seeds the series,
+ * every later teaching date is dropped (RRULE covers it), and every date the
+ * class does NOT run becomes an EXDATE. That way holidays, mid break and the
+ * Nov 16 / 23 "Friday schedule" swaps all come out right without duplicating
+ * the calendar rules here.
+ */
+function classVEvents(stamp) {
+  if (!ttStore || !ttBlocksFor) return [];
+  const out = [];
+  const ICS_DAY = ["SU", "MO", "TU", "WE", "TH", "FR", "SA"];
+
+  const start = new Date(TT_TERM_START + "T12:00:00");
+  const end = new Date(TT_TERM_END + "T12:00:00");
+
+  // date → Set of "code|start" occurring that day
+  const byDate = new Map();
+  const seriesDates = new Map(); // key → sorted list of ISO dates
+
+  for (let d = new Date(start); d <= end; d.setDate(d.getDate() + 1)) {
+    const iso = d.getFullYear() + "-" +
+      String(d.getMonth() + 1).padStart(2, "0") + "-" +
+      String(d.getDate()).padStart(2, "0");
+    let blocks;
+    try { blocks = ttBlocksFor(iso, ttStore); } catch { blocks = []; }
+    const keys = new Set();
+    for (const b of blocks) {
+      const key = `${b.code}|${b.start}|${b.end}|${b.room || ""}`;
+      keys.add(key);
+      if (!seriesDates.has(key)) seriesDates.set(key, []);
+      seriesDates.get(key).push(iso);
+    }
+    byDate.set(iso, keys);
+  }
+
+  let n = 0;
+  for (const [key, dates] of seriesDates) {
+    if (!dates.length) continue;
+    const [code, hhmm, endHm, room] = key.split("|");
+    const first = dates[0];
+    const firstDow = new Date(first + "T12:00:00").getDay();
+
+    // Every same-weekday date in the term where this class does NOT run.
+    const exdates = [];
+    for (let d = new Date(first + "T12:00:00"); d <= end; d.setDate(d.getDate() + 7)) {
+      const iso = d.getFullYear() + "-" +
+        String(d.getMonth() + 1).padStart(2, "0") + "-" +
+        String(d.getDate()).padStart(2, "0");
+      if (!(byDate.get(iso) || new Set()).has(key)) exdates.push(iso);
+    }
+    // Dates the class runs on a *different* weekday (schedule swaps) get their
+    // own single-occurrence events.
+    const offCycle = dates.filter(iso => new Date(iso + "T12:00:00").getDay() !== firstDow);
+
+    const dayStamp = first.replace(/-/g, "");
+    const hm = hhmm.replace(":", "") + "00";
+    const endStamp = endHm.replace(":", "") + "00";
+
+    lineVEvent(out, {
+      uid: `tt-${code}-${hhmm}-${n++}@iitmandiforum`,
+      stamp,
+      dtstart: `${dayStamp}T${hm}`,
+      dtend: `${dayStamp}T${endStamp}`,
+      rrule: `FREQ=WEEKLY;BYDAY=${ICS_DAY[firstDow]};UNTIL=${TT_TERM_END.replace(/-/g, "")}T235900`,
+      exdates: exdates.map(iso => `${iso.replace(/-/g, "")}T${hm}`),
+      summary: code,
+      description: room ? `Room ${room}` : "",
+    });
+
+    for (const iso of offCycle) {
+      const ds = iso.replace(/-/g, "");
+      lineVEvent(out, {
+        uid: `tt-${code}-${ds}-${n++}@iitmandiforum`,
+        stamp,
+        dtstart: `${ds}T${hm}`,
+        dtend: `${ds}T${endStamp}`,
+        summary: code,
+        description: room ? `Room ${room}` : "",
+      });
+    }
+  }
+  return out;
+}
+
+function lineVEvent(out, e) {
+  out.push("BEGIN:VEVENT");
+  out.push(`UID:${e.uid}`);
+  out.push(`DTSTAMP:${e.stamp}`);
+  out.push(`DTSTART:${e.dtstart}`);
+  out.push(`DTEND:${e.dtend}`);
+  if (e.rrule) out.push(`RRULE:${e.rrule}`);
+  if (e.exdates && e.exdates.length) {
+    // Chunked so no single line grows unreasonably long.
+    for (let i = 0; i < e.exdates.length; i += 10) {
+      out.push(`EXDATE:${e.exdates.slice(i, i + 10).join(",")}`);
+    }
+  }
+  out.push(`SUMMARY:${icsEscape(e.summary)}`);
+  if (e.description) out.push(`DESCRIPTION:${icsEscape(e.description)}`);
+  out.push("BEGIN:VALARM");
+  out.push("ACTION:DISPLAY");
+  out.push(`DESCRIPTION:${icsEscape(e.summary)}`);
+  out.push("TRIGGER:-PT10M");
+  out.push("END:VALARM");
+  out.push("END:VEVENT");
+}
+
 function exportICS() {
   const startISO = CALENDAR_YEAR + "-01-01";
   const endISO = CALENDAR_YEAR + "-12-31";
@@ -456,7 +621,7 @@ function exportICS() {
     date: e.date, title: e.title, note: e.note, time: e.time, type: "personal", id: e.id
   }));
   const all = [...builtIn, ...personal];
-  if (!all.length) { showToast("Nothing to export yet.", "error"); return; }
+  if (!all.length && !ttStore) { showToast("Nothing to export yet.", "error"); return; }
 
   const stamp = new Date().toISOString().replace(/[-:]/g, "").slice(0, 15) + "Z";
   const lines = [
@@ -486,6 +651,12 @@ function exportICS() {
     lines.push("END:VALARM");
     lines.push("END:VEVENT");
   });
+
+  // Weekly classes: one recurring VEVENT each, ending on the last teaching day,
+  // with every holiday / break / vacation day excluded so an imported calendar
+  // doesn't claim you have a lecture on Diwali.
+  lines.push(...classVEvents(stamp));
+
   lines.push("END:VCALENDAR");
 
   const blob = new Blob([lines.join("\r\n")], { type: "text/calendar" });
@@ -759,6 +930,29 @@ function boot() {
     }
     checkUpcomingReminders();
   });
+
+  // Pull in the student's timetable, then re-render so classes appear.
+  loadTimetable().then(ok => {
+    if (!ok) return;
+    const btn = document.getElementById("calClassesBtn");
+    if (btn) {
+      btn.hidden = false;
+      syncClassesBtn(btn);
+      btn.addEventListener("click", () => {
+        localStorage.setItem(SHOW_CLASSES_KEY, showClasses() ? "0" : "1");
+        syncClassesBtn(btn);
+        if (currentView === "month") renderMonth(); else renderUpcoming();
+        if (selectedDate) renderDrawerEvents();
+      });
+    }
+    if (currentView === "month") renderMonth(); else renderUpcoming();
+  });
+}
+
+function syncClassesBtn(btn) {
+  const on = showClasses();
+  btn.textContent = on ? "🎓 Classes on" : "🎓 Classes off";
+  btn.setAttribute("aria-pressed", String(on));
 }
 
 if (document.readyState === "loading") {

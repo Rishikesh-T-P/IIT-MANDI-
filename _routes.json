@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "include": ["/*"],
+  "exclude": [
+    "/world",
+    "/world.html",
+    "/world-*",
+    "/world/*",
+    "/vendor/three/*",
+    "/vendor/maplibre/*"
+  ]
+}

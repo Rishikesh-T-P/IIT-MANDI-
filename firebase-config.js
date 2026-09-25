@@ -219,6 +219,8 @@ export function checkDailyLimit(action) {
 }
 
 /* ── VISIT STREAK ──────────────────────────────────────────────────── */
+const STREAK_MILESTONES = [3, 7, 14, 30, 60, 100];
+
 export function updateStreak() {
   const today = new Date().toISOString().slice(0, 10);
   const lastDate = localStorage.getItem("streakLastDate") || "";
@@ -234,6 +236,13 @@ export function updateStreak() {
   }
   localStorage.setItem("streakLastDate", today);
   localStorage.setItem("streakCount", count.toString());
+  if (STREAK_MILESTONES.includes(count)) {
+    // Delay so the toast container / listeners exist by the time it fires.
+    setTimeout(() => {
+      showToast(`🔥 ${count}-day streak! You're on fire.`, "info");
+      window.dispatchEvent(new CustomEvent("streak-milestone", { detail: { count } }));
+    }, 1200);
+  }
   return count;
 }
 
@@ -287,6 +296,8 @@ export const FEATURE_KEYS = {
   communities: { label: "Communities",    emoji: "🏘️" },
   askCampus:   { label: "Ask Campus",     emoji: "🤖" },
   lostFound:   { label: "Lost & Found",   emoji: "🧳" },
+  timetable:   { label: "My Timetable",   emoji: "🗓️" },
+  world:       { label: "Campus World",   emoji: "🏔️" },
 };
 
 export async function trackFeatureOpen(key) {
@@ -371,9 +382,92 @@ export async function logAdminAction(action, targetId, targetNickname) {
   } catch (_) { /* silently ignored */ }
 }
 
+/* ── REFERRAL GROWTH ─────────────────────────────────────────────────
+   Anonymous referral attribution. Every device has a deterministic short
+   code = sha256(deviceId).slice(0,8). Links carry ?ref=<code>; the server
+   (/api/ref/*) owns all validation and credit — nothing here is trusted. */
+
+async function sha256Hex(text) {
+  const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
+  return Array.from(new Uint8Array(buf)).map(b => b.toString(16).padStart(2, "0")).join("");
+}
+
+/** This device's referral short code (deterministic, no storage needed). */
+export async function getRefCode() {
+  return (await sha256Hex(getDeviceId())).slice(0, 8);
+}
+
+/** Increment growth counters on usageStats/{today} + usageStats/all. Fire-and-forget. */
+export async function trackGrowth(key, n = 1) {
+  const today = todayKey();
+  try {
+    await setDoc(doc(db, "usageStats", "all"), { [key]: increment(n) }, { merge: true });
+    await setDoc(doc(db, "usageStats", today), { [key]: increment(n) }, { merge: true });
+  } catch (_) { /* ignore */ }
+}
+
+const REF_CODE_RE = /^[a-z0-9][a-z0-9-]{3,23}$/i;
+
+/** Capture ?ref=<code> landings + trigger the (server-validated) claim. */
+async function refGrowthTick() {
+  const deviceId = getDeviceId();
+  const myCode = await getRefCode();
+
+  // 1. Landing capture — first ?ref= this device ever sees wins.
+  try {
+    const code = new URLSearchParams(location.search).get("ref");
+    if (code && REF_CODE_RE.test(code) && code !== myCode &&
+        !localStorage.getItem("refClaimed") && !localStorage.getItem("pendingRef")) {
+      localStorage.setItem("pendingRef", JSON.stringify({ code, ts: Date.now() }));
+      fetch("/api/ref/land", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ code, deviceId })
+      }).catch(() => {});
+    }
+  } catch (_) {}
+
+  // 2. Claim — server enforces the real rules (12h gap / install, one per
+  //    device, self-referral, IP caps). Client just picks the trigger moment.
+  const tryClaim = async (via) => {
+    if (localStorage.getItem("refClaimed")) return;
+    let pending = null;
+    try { pending = JSON.parse(localStorage.getItem("pendingRef") || "null"); } catch (_) {}
+    if (!pending || !pending.code) return;
+    try {
+      const resp = await fetch("/api/ref/claim", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ deviceId, via })
+      });
+      if (resp.ok) {
+        localStorage.setItem("refClaimed", "1");
+        localStorage.removeItem("pendingRef");
+      } else if (resp.status === 409) {
+        // Already claimed / permanently rejected — stop retrying.
+        localStorage.setItem("refClaimed", "1");
+        localStorage.removeItem("pendingRef");
+      } // 425 (too early) → keep pendingRef, retry on a later visit
+    } catch (_) {}
+  };
+
+  const standalone = window.matchMedia("(display-mode: standalone)").matches || window.navigator.standalone;
+  if (standalone) {
+    tryClaim("install");
+  } else {
+    let pending = null;
+    try { pending = JSON.parse(localStorage.getItem("pendingRef") || "null"); } catch (_) {}
+    if (pending && new Date(pending.ts).toISOString().slice(0, 10) !== todayKey()) {
+      tryClaim("second_day");
+    }
+  }
+  window.addEventListener("appinstalled", () => tryClaim("install"));
+}
+
 // Kick off daily visit tracking and streak update (once per day, non-blocking)
 trackVisit().catch(() => {});
 updateStreak();
+refGrowthTick().catch(() => {});
 
 export function showToast(message, type = "success") {
   let container = document.getElementById("toastContainer");

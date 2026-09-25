@@ -1,6 +1,8 @@
 import { db, getDeviceId, getMyNickname, setMyNickname, nicknames, timeAgo, hashPassword, showToast, escapeHtml, verifyAdminSession, setModSession, verifyModSession, trackEvent, logAdminAction, loadFilterSetting, checkDailyLimit, trackFeatureOpen } from "./firebase-config.js";
 trackFeatureOpen("communities");
 import { containsNSFW, isForbiddenUsername, setFilterEnabled } from "./filter.js";
+import { openShareSheet, maybeNudge } from "./share.js";
+import { renderBadge, topBadgeCached } from "./rewards.js";
 
 loadFilterSetting(setFilterEnabled).catch(() => {});
 import { compressAndUpload } from "./upload.js";
@@ -710,6 +712,8 @@ window.addPost = async function() {
       subredditName: subredditData.name
     };
     if (imageUrl) postData.imageUrl = imageUrl;
+    const earnedBadge = topBadgeCached();
+    if (earnedBadge) postData.authorBadge = earnedBadge;
 
     const postRef = doc(collection(db, "subreddits", subredditId, "posts"));
     await setDoc(postRef, postData);
@@ -724,6 +728,7 @@ window.addPost = async function() {
     })).catch(() => {});
     // Update lastPostAt on the subreddit so home page can show new-posts dot
     updateDoc(doc(db, "subreddits", subredditId), { lastPostAt: serverTimestamp() }).catch(() => {});
+    setTimeout(() => maybeNudge("post"), 2500);
 
     document.getElementById("flairInput").value = "";
     document.getElementById("messageInput").value = "";
@@ -1271,42 +1276,21 @@ window.votePoll = async function(postId, optionIndex) {
   }
 };
 
-/* ── SHARE WHOLE COMMUNITY ── */
+/* ── SHARE WHOLE COMMUNITY ── referral share sheet (WhatsApp-first) ── */
 window.shareSub = function() {
-  const url = window.location.origin + window.location.pathname + "?sub=" + encodeURIComponent(subSlug);
-  const title = "r/" + subSlug + " — IIT Mandi Campus";
-  const text = "Join r/" + subSlug + " on IIT Mandi Campus 🏔️";
-  if (navigator.share) {
-    navigator.share({ title, text, url }).catch(() => {});
-  } else if (navigator.clipboard && navigator.clipboard.writeText) {
-    navigator.clipboard.writeText(url).then(() => showToast("📋 Link copied — paste it in any chat!"));
-  } else {
-    const ta = document.createElement("textarea");
-    ta.value = url;
-    document.body.appendChild(ta);
-    ta.select();
-    try { document.execCommand("copy"); showToast("📋 Link copied!"); } catch (_) {}
-    ta.remove();
-  }
+  openShareSheet({
+    context: "community",
+    path: "/r.html?sub=" + encodeURIComponent(subSlug),
+    title: "Share r/" + subSlug
+  });
 };
 
-/* ── SHARE ── */
+/* ── SHARE A POST ── referral share sheet; the OG rewriter in _worker.js turns
+   this link into a rich WhatsApp preview of the actual post. ── */
 window.sharePost = function(postId) {
-  const base = window.location.origin + window.location.pathname + "?sub=" + encodeURIComponent(subSlug);
-  const url = postId ? base + "&post=" + encodeURIComponent(postId) : base;
-  if (navigator.share) {
-    navigator.share({ title: "Post on r/" + subSlug, url }).catch(() => {});
-  } else if (navigator.clipboard) {
-    navigator.clipboard.writeText(url).then(() => showToast("📋 Link copied to clipboard!"));
-  } else {
-    const ta = document.createElement("textarea");
-    ta.value = url;
-    document.body.appendChild(ta);
-    ta.select();
-    document.execCommand("copy");
-    ta.remove();
-    showToast("📋 Link copied!");
-  }
+  const path = "/r.html?sub=" + encodeURIComponent(subSlug) +
+    (postId ? "&post=" + encodeURIComponent(postId) : "");
+  openShareSheet({ context: "post", path, title: "Share this post" });
 };
 
 /* ── MOD / ADMIN ACTIONS ── */
@@ -1698,7 +1682,7 @@ function render() {
           ${p.pinned ? `<div class="pin-badge">📌 Pinned by moderator</div>` : ""}
           <div class="post-meta">
             <span class="post-flair" style="background:var(--accent)">📊 Poll</span>
-            Posted by <a class="post-author" href="${profileUrl}" onclick="event.stopPropagation()">${escapeHtml(p.from || "Anonymous")}</a>
+            Posted by <a class="post-author" href="${profileUrl}" onclick="event.stopPropagation()">${escapeHtml(p.from || "Anonymous")}</a>${renderBadge(p.authorBadge)}
             <span>•</span><span>${timeAgo(p.createdAt)}</span>
           </div>
           <div class="poll-question">${escapeHtml(p.question || p.message)}</div>
@@ -1747,7 +1731,7 @@ function render() {
       ? `chat.html?to=${encodeURIComponent(p.authorId)}&nick=${encodeURIComponent(p.from || "")}`
       : null;
     const authorLink = `<a class="post-author" href="${profileUrl}" onclick="event.stopPropagation()"
-      >${escapeHtml(p.from || "Anonymous")}</a>${chatUrl ? `<a class="post-dm-btn" href="${chatUrl}" title="Send message" onclick="event.stopPropagation()">💬</a>` : ""}`;
+      >${escapeHtml(p.from || "Anonymous")}</a>${renderBadge(p.authorBadge)}${chatUrl ? `<a class="post-dm-btn" href="${chatUrl}" title="Send message" onclick="event.stopPropagation()">💬</a>` : ""}`;
 
     const canModerate = isMod || isAdmin;
     const modActions = canModerate ? `

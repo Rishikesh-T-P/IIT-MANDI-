@@ -15,6 +15,7 @@
   --cal-break:     #06b6d4;   /* cyan     */
   --cal-festival:  #ec4899;   /* pink     */
   --cal-personal:  #84cc16;   /* lime     */
+  --cal-class:     #d4704a;   /* accent — your own classes */
 }
 
 /* ---------- Shell ---------- */
@@ -130,6 +131,7 @@
 .cal-dot-break     { background: var(--cal-break); }
 .cal-dot-festival  { background: var(--cal-festival); }
 .cal-dot-personal  { background: var(--cal-personal); border: 1px dashed var(--text2); }
+.cal-dot-class     { background: var(--cal-class); }
 
 /* ---------- Weekday header ---------- */
 .cal-weekdays {
@@ -249,6 +251,7 @@
 .cal-chip.type-event     { background: var(--cal-event); }
 .cal-chip.type-break     { background: var(--cal-break); }
 .cal-chip.type-festival  { background: var(--cal-festival); }
+.cal-chip.type-class     { background: var(--cal-class); font-weight: 700; }
 
 /* ---------- Upcoming view ---------- */
 .cal-upcoming-title {

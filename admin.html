@@ -7,7 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&display=swap">
-  <link rel="stylesheet" href="style.css?v=bdce8a9f92">
+  <link rel="stylesheet" href="style.css?v=9155374caf">
   <link rel="manifest" href="manifest.json">
   <meta name="theme-color" content="#111318">
 <script>
@@ -137,6 +137,9 @@
     /* Sub-cards row (smaller stat tiles inside a panel) */
     .mini-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 10px; margin-bottom: 14px; }
     .mini-card { background: var(--surface2); border: 1px solid var(--border); border-radius: var(--radius); padding: 12px 14px; }
+    /* Non-zero = referral credit is being denied to real students. */
+    .mini-card-warn { border-color: var(--warn); background: rgba(196,162,72,.10); }
+    .mini-card-warn .mini-card-value { color: var(--warn); }
     .mini-card-value { font-size: 20px; font-weight: 800; color: var(--text); line-height: 1.1; font-variant-numeric: tabular-nums; }
     .mini-card-label { font-size: 11px; color: var(--text2); margin-top: 3px; }
 
@@ -248,6 +251,21 @@
   <div class="admin-section">
     <div class="admin-section-title">🔥 Most Used Features</div>
     <div id="mostUsedPanel"><div class="admin-empty">Loading…</div></div>
+  </div>
+
+  <!-- ── REFERRAL GROWTH ── -->
+  <div class="admin-section">
+    <div class="admin-section-title">🎁 Referral Growth</div>
+    <div id="referralPanel"><div class="admin-empty">Loading…</div></div>
+    <div style="margin-top:12px;padding-top:12px;border-top:1px solid var(--border)">
+      <div style="font-size:13px;font-weight:700;margin-bottom:6px">🖨️ QR poster for notice boards</div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+        <input type="text" id="posterName" placeholder="location e.g. mess, parashar, library" maxlength="14"
+          style="flex:1;min-width:180px;padding:8px 10px;border-radius:6px;border:1px solid var(--border);background:var(--surface3);color:var(--text);font-size:13px">
+        <button class="btn-ghost" onclick="generatePosterQr()">Generate printable QR</button>
+      </div>
+      <div style="font-size:11.5px;color:var(--text3);margin-top:6px">Each location gets its own trackable code (poster-&lt;name&gt;) — conversions show up in refClaims.</div>
+    </div>
   </div>
 
   <!-- ── ENGAGEMENT & RETENTION ── -->
@@ -391,6 +409,15 @@
             <option value="604800">1 week</option>
           </select>
         </label>
+        <label class="broadcast-duration-label" title="Delivers via web push even when the app is closed (needs VAPID keys configured)">
+          <input type="checkbox" id="broadcastPush"> 📲 Also send as push
+        </label>
+        <label class="broadcast-duration-label" title="Adds an 'Invite friends' button to the banner that opens the referral share sheet">
+          <input type="checkbox" id="broadcastCta"> 🎁 Invite button
+        </label>
+        <label class="broadcast-duration-label" title="Sends the full rewards card instead of the plain banner: tier ladder, the student's own invite progress, and a leaderboard link. Overrides the invite button.">
+          <input type="checkbox" id="broadcastRewards"> 🏆 Rewards card
+        </label>
         <button class="btn-primary" id="broadcastSendBtn" onclick="sendBroadcast()">📣 Send to All Students</button>
       </div>
     </div>
@@ -499,6 +526,6 @@
   <a href="/" class="btn-primary" style="text-decoration:none;padding:10px 20px;border-radius:var(--radius)">← Go to Home</a>
 </div>
 
-<script type="module" src="admin.js?v=169173f642"></script>
+<script type="module" src="admin.js?v=d9331b8357"></script>
 </body>
 </html>

@@ -12,7 +12,7 @@
  * _headers (same posture as firebase-config.js).
  */
 
-import { db, getDeviceId, escapeHtml, trackNotif } from "./firebase-config.js";
+import { db, getDeviceId, escapeHtml, trackNotif, getStreak, trackGrowth } from "./firebase-config.js";
 import { getSupabase } from "./supabase-config.js";
 import { fetchInboxRows, subscribeInbox, subscribeIncomingMessages } from "./dm-2.js";
 import {
@@ -449,6 +449,97 @@ function setupCabPoolListener() {
   return () => { supabase.removeChannel(channel); };
 }
 
+/* ── TRUE PUSH (app fully closed) ────────────────────────────────────────────
+   Sent by _worker.js via raw VAPID web-push. The subscription is stored in
+   Firestore pushSubs/{deviceId} (worker-written). A daily heartbeat refreshes
+   streak/lastVisitDate so the server can send streak-at-risk reminders. */
+
+function _vapidKeyBytes() {
+  const key = window.__APP_CONFIG__?.vapidPublicKey || "";
+  if (!key) return null;
+  const normalized = key.replace(/-/g, "+").replace(/_/g, "/");
+  const padded = normalized + "=".repeat((4 - normalized.length % 4) % 4);
+  const binary = atob(padded);
+  return Uint8Array.from(binary, c => c.charCodeAt(0));
+}
+
+async function syncPushSubscription() {
+  try {
+    if (!("serviceWorker" in navigator) || !("PushManager" in window)) return;
+    if (Notification.permission !== "granted") return;
+    if (localStorage.getItem("notif_enabled") === "0") return;
+    const appKey = _vapidKeyBytes();
+    if (!appKey) return; // push not configured yet
+    const reg = await navigator.serviceWorker.ready;
+    let sub = await reg.pushManager.getSubscription();
+    if (!sub) {
+      sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: appKey });
+      if (!localStorage.getItem("push_tracked")) {
+        localStorage.setItem("push_tracked", "1");
+        trackGrowth("pushSubscribed");
+      }
+    }
+    // Daily heartbeat (also re-syncs after pushsubscriptionchange rotations)
+    const today = new Date().toISOString().slice(0, 10);
+    if (localStorage.getItem("push_heartbeat") === today) return;
+    const json = sub.toJSON();
+    if (!json?.endpoint || !json.keys?.p256dh || !json.keys?.auth) return;
+    const resp = await fetch("/api/push/subscribe", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        deviceId: myId,
+        endpoint: json.endpoint,
+        p256dh: json.keys.p256dh,
+        auth: json.keys.auth,
+        streak: getStreak(),
+        lastVisitDate: today,
+      })
+    });
+    if (resp.ok) localStorage.setItem("push_heartbeat", today);
+  } catch (_) { /* best-effort */ }
+}
+
+async function removePushSubscription() {
+  try {
+    const reg = await navigator.serviceWorker.ready;
+    const sub = await reg.pushManager.getSubscription();
+    if (sub) await sub.unsubscribe();
+    localStorage.removeItem("push_heartbeat");
+    fetch("/api/push/unsubscribe", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ deviceId: myId })
+    }).catch(() => {});
+  } catch (_) {}
+}
+
+// SW asks us to re-register after a push-service key rotation.
+if ("serviceWorker" in navigator) {
+  navigator.serviceWorker.addEventListener("message", (e) => {
+    if (e.data?.type === "push-resubscribed") {
+      localStorage.removeItem("push_heartbeat");
+      syncPushSubscription();
+    }
+  });
+}
+
+/* Idempotent "turn it on" for callers that already obtained permission
+   (e.g. the welcome modal) — unlike toggleNotifications this never flips off. */
+window.enableNotificationsAfterGrant = function() {
+  if (!("Notification" in window) || Notification.permission !== "granted") return;
+  localStorage.setItem("notif_enabled", "1");
+  if (!listenersStarted) {
+    listenersStarted = true;
+    dmCleanup = setupMessageListener();
+    commentCleanup = setupCommentListener();
+    randomCleanup = setupRandomQueueListener();
+    cabCleanup = setupCabPoolListener();
+  }
+  syncPushSubscription();
+  updateBellUI();
+};
+
 window.toggleNotifications = async function() {
   if (!("Notification" in window)) {
     showNotifToast("Your browser doesn't support notifications.", false);
@@ -470,6 +561,7 @@ window.toggleNotifications = async function() {
   if (perm === "granted" && enabled) {
     localStorage.setItem("notif_enabled", "0");
     stopNotificationListeners();
+    removePushSubscription();
     updateBellUI();
     showNotifToast("🔕 Notifications turned off.", false);
     return;
@@ -485,6 +577,7 @@ window.toggleNotifications = async function() {
       randomCleanup = setupRandomQueueListener();
       cabCleanup = setupCabPoolListener();
     }
+    syncPushSubscription();
     showNotifToast("🔔 Notifications turned on! You'll get alerts for new messages and comments.", true);
     return;
   }
@@ -502,6 +595,7 @@ window.toggleNotifications = async function() {
         randomCleanup = setupRandomQueueListener();
         cabCleanup = setupCabPoolListener();
       }
+      syncPushSubscription();
       showNotifToast("🔔 Done! You'll now get notified for new messages and comments.", true);
     } else if (result === "denied") {
       trackNotif("denied");
@@ -531,7 +625,8 @@ async function checkBroadcast() {
     localStorage.setItem("lastBroadcastTs", String(ts));
 
     const { emoji, color } = BROADCAST_TYPES[data.type] || BROADCAST_TYPES.info;
-    showInAppBroadcast(emoji, data.title, data.message, color);
+    if (data.cta === "rewards") showRewardsBroadcast(data.title, data.message);
+    else showInAppBroadcast(emoji, data.title, data.message, color, data.cta);
 
     if ("Notification" in window && Notification.permission === "granted"
         && shouldNotify("broadcast", null, data.type === "alert")) {
@@ -547,7 +642,86 @@ async function checkBroadcast() {
   } catch (_) {}
 }
 
-function showInAppBroadcast(emoji, title, message, color) {
+/* Rewards announcement card (cta:"rewards"). The plain banner below is a
+   10-second dark strip — right for "bus cancelled", wrong for explaining a
+   reward ladder most students have never seen. This one is theme-aware, waits
+   for an explicit dismiss, and builds its tier list from REFERRAL_TIERS so it
+   can never drift from the real unlock thresholds. Progress comes from the
+   server-verified `activated` count, so a student sees where they actually
+   stand instead of a generic pitch. */
+async function showRewardsBroadcast(title, message) {
+  if (document.getElementById("rwBroadcast")) return;
+
+  let tiers = [], state = { activated: 0 };
+  try {
+    const rw = await import("./rewards.js");
+    tiers = rw.REFERRAL_TIERS || [];
+    state = (await rw.getRewardState()) || state;
+  } catch (_) { /* card still renders without progress */ }
+
+  const done = state.activated || 0;
+  const next = tiers.find(t => done < t.need);
+  const goal = next ? next.need : (tiers[tiers.length - 1]?.need || 1);
+  const pct  = Math.max(0, Math.min(100, Math.round(done / goal * 100)));
+
+  const wrap = document.createElement("div");
+  wrap.id = "rwBroadcast";
+  wrap.className = "rw-overlay";
+  wrap.innerHTML = `
+    <div class="rw-card" role="dialog" aria-modal="true" aria-labelledby="rwTitle">
+      <button class="rw-x" type="button" aria-label="Close">&times;</button>
+      <div class="rw-halo" aria-hidden="true"></div>
+      <div class="rw-crest" aria-hidden="true">🎁</div>
+      <h2 class="rw-title" id="rwTitle">${escapeHtml(title)}</h2>
+      <p class="rw-msg">${escapeHtml(message)}</p>
+      <div class="rw-progress">
+        <div class="rw-progress-top">
+          <span class="rw-progress-count">${done} invite${done === 1 ? "" : "s"} so far</span>
+          ${next
+            ? `<span class="rw-progress-next">${next.need - done} more → ${next.emoji} ${escapeHtml(next.name)}</span>`
+            : `<span class="rw-progress-next">Every tier unlocked 👑</span>`}
+        </div>
+        <div class="rw-bar"><span class="rw-bar-fill" style="width:${pct}%"></span></div>
+      </div>
+      <ul class="rw-tiers">
+        ${tiers.map(t => `
+          <li class="rw-tier${done >= t.need ? " is-done" : ""}">
+            <span class="rw-tier-emoji">${t.emoji}</span>
+            <span class="rw-tier-body">
+              <span class="rw-tier-name">${escapeHtml(t.name)}</span>
+              <span class="rw-tier-unlock">${escapeHtml(t.unlock)}</span>
+            </span>
+            <span class="rw-tier-need">${done >= t.need ? "✓" : t.need}</span>
+          </li>`).join("")}
+      </ul>
+      <div class="rw-actions">
+        <button class="rw-btn rw-btn-primary" type="button" id="rwInvite">📲 Invite &amp; earn</button>
+        <a class="rw-btn rw-btn-ghost" href="/leaderboard.html" id="rwBoard">🏆 Leaderboard</a>
+      </div>
+      <p class="rw-foot">An invite counts once your friend installs or comes back the next day.</p>
+    </div>`;
+
+  const close = () => {
+    wrap.classList.remove("show");
+    setTimeout(() => wrap.remove(), 220);
+    document.removeEventListener("keydown", onKey);
+  };
+  const onKey = (e) => { if (e.key === "Escape") close(); };
+
+  wrap.querySelector(".rw-x").addEventListener("click", close);
+  wrap.addEventListener("click", (e) => { if (e.target === wrap) close(); });
+  document.addEventListener("keydown", onKey);
+  wrap.querySelector("#rwInvite").addEventListener("click", () => {
+    close();
+    import("./share.js").then(m => m.openShareSheet({ context: "reward", path: "/" })).catch(() => {});
+  });
+  wrap.querySelector("#rwBoard").addEventListener("click", close);
+
+  document.body.appendChild(wrap);
+  requestAnimationFrame(() => wrap.classList.add("show"));
+}
+
+function showInAppBroadcast(emoji, title, message, color, cta) {
   const existing = document.getElementById("broadcastBanner");
   if (existing) existing.remove();
 
@@ -566,15 +740,48 @@ function showInAppBroadcast(emoji, title, message, color) {
     <div style="flex:1;min-width:0">
       <div style="font-weight:700;font-size:14px;color:#fff;margin-bottom:2px">${escapeHtml(title)}</div>
       <div style="font-size:13px;color:#ccc;line-height:1.4">${escapeHtml(message)}</div>
+      ${cta === "invite" ? `<button id="broadcastCtaBtn" style="margin-top:8px;background:${color};border:none;color:#fff;border-radius:8px;padding:7px 14px;font-size:13px;font-weight:700;cursor:pointer">🎁 Invite friends</button>` : ""}
     </div>
     <button style="background:none;border:none;color:#fff;font-size:18px;cursor:pointer;padding:0 0 0 4px"
       onclick="this.parentElement.remove()">×</button>
   `;
   document.body.appendChild(banner);
+  if (cta === "invite") {
+    banner.querySelector("#broadcastCtaBtn")?.addEventListener("click", () => {
+      banner.remove();
+      import("./share.js").then(m => m.openShareSheet({ context: "reward", path: "/" })).catch(() => {});
+    });
+  }
 
   setTimeout(() => {
     if (banner.parentNode) banner.remove();
   }, 10000);
+}
+
+/* Value-framed soft prompt — shown once, only after the user has been around
+   a bit (second+ session), never steals the one-shot browser permission. */
+function maybeShowNotifNudge() {
+  try {
+    const firstSeen = localStorage.getItem("firstSeen");
+    const today = new Date().toISOString().slice(0, 10);
+    if (!firstSeen || firstSeen === today) return; // not in the first session
+    if (localStorage.getItem("notif_nudged")) return;
+    localStorage.setItem("notif_nudged", "1");
+  } catch (_) { return; }
+  const bar = document.createElement("div");
+  bar.className = "share-nudge";
+  bar.innerHTML = `
+    <span class="share-nudge-text">🔔 Get pinged when someone DMs you or replies to your post</span>
+    <button type="button" class="share-nudge-btn">Enable</button>
+    <button type="button" class="share-nudge-x" aria-label="Dismiss">✕</button>`;
+  bar.querySelector(".share-nudge-btn").addEventListener("click", () => {
+    bar.remove();
+    window.toggleNotifications();
+  });
+  bar.querySelector(".share-nudge-x").addEventListener("click", () => bar.remove());
+  document.body.appendChild(bar);
+  requestAnimationFrame(() => bar.classList.add("show"));
+  setTimeout(() => { bar.classList.remove("show"); setTimeout(() => bar.remove(), 400); }, 12000);
 }
 
 async function initNotifications() {
@@ -589,26 +796,20 @@ async function initNotifications() {
 
   const enabled = localStorage.getItem("notif_enabled") !== "0";
 
+  // NOTE: we deliberately do NOT auto-fire Notification.requestPermission()
+  // on first load anymore — browsers punish unprompted requests (Chrome
+  // auto-denies for many users, and "denied" is permanent). The permission is
+  // requested only from a user gesture: the welcome modal button or the 🔔
+  // bell (window.toggleNotifications). A soft nudge appears instead.
   if (Notification.permission === "default" && !localStorage.getItem("notif_asked")) {
-    localStorage.setItem("notif_asked", "1");
-    try {
-      const perm = await Notification.requestPermission();
-      if (perm === "granted") {
-        localStorage.setItem("notif_enabled", "1");
-        listenersStarted = true;
-        dmCleanup = setupMessageListener();
-        commentCleanup = setupCommentListener();
-        randomCleanup = setupRandomQueueListener();
-        cabCleanup = setupCabPoolListener();
-      }
-    } catch (_) {}
-    updateBellUI();
+    maybeShowNotifNudge();
   } else if (Notification.permission === "granted" && enabled) {
     listenersStarted = true;
     dmCleanup = setupMessageListener();
     commentCleanup = setupCommentListener();
     randomCleanup = setupRandomQueueListener();
     cabCleanup = setupCabPoolListener();
+    syncPushSubscription();
   }
 
   checkBroadcast();

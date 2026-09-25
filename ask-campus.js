@@ -102,7 +102,7 @@ const INTENTS = {
     "what to bring", "what to pack", "packing list", "essentials",
     "documents required", "documents needed", "document verification", "reporting day"
   ],
-  study: ["pyq", "paper", "sgpa", "cgpa", "grade", "timetable"],
+  study: ["pyq", "paper", "sgpa", "cgpa", "grade", "timetable", "slot", "classroom", "venue"],
   // Bare "course" was a huge false-positive — "is there such course", "course code",
   // "course credits" all wrongly hit the reviews card. Reviews intent now requires
   // explicit review-related phrasing.
@@ -717,7 +717,7 @@ function setupAmbient() {
 async function buildTickerLines() {
   const lines = [];
   try {
-    const buses = getNextBuses(new Date(), 1);
+    const buses = getNextBuses("all", 1);
     if (buses && buses[0]) {
       lines.push(`next bus ${buses[0].time} · ${buses[0].route || buses[0].direction || ""}`);
     }
@@ -1696,7 +1696,7 @@ function detectIntents(q) {
   if (/\b(cs|ee|me|ce|ph|ch|ma|hs|sm|sc|bm|de|id|me|mt|mn|ec|it|am|ds|en|ev|ba|bb|hp|cp|cm)\s*-?\s*\d{3,4}\b/i.test(q) && !intents.includes("study")) intents.push("study");
   // Advisory / personal / semester-specific asks must go to the LLM, not the static knowledge card / reviews list.
   // E.g. "which spring 2026 courses can I take as MTech" trips knowledge+reviews keywords but is really a filter/eligibility question.
-  const advisoryOverride = /\b(can i|should i|which|what should|recommend|recommendation|suggest|sugest|suggestion|advise|advice|eligible|eligibility|allowed|take this|register|enroll|filter|easiest|hardest|best|fit me|fits me|suit me|suits me|spring 2026|fall 2025|fall 2026|this sem|this semester|next sem|next semester|last sem|last semester|research student|research scholar|research topic|research area|phd student|phd scholar|mtech student|btech student|mtech in|phd in|btech in|msc in|teaches|teaching|who is teaching|who teaches|instructor|professor of|my research|my topic|my interest|my advisor|my supervisor|my guide|credits to|credits left|credits remaining|credit short|credit shortfall)\b/i;
+  const advisoryOverride = /\b(can i|should i|which|what should|recommend|recommendation|suggest|sugest|suggestion|advise|advice|eligible|eligibility|allowed|take this|register|enroll|filter|easiest|hardest|best|fit me|fits me|suit me|suits me|spring 2026|fall 2025|fall 2026|this sem|this semester|next sem|next semester|last sem|last semester|research student|research scholar|research topic|research area|phd student|phd scholar|mtech student|btech student|mtech in|phd in|btech in|msc in|teaches|teaching|who is teaching|who teaches|instructor|professor of|my research|my topic|my interest|my advisor|my supervisor|my guide|credits to|credits left|credits remaining|credit short|credit shortfall|compared?|comparison|versus|vs\.?|difference|different from|better than|worse than|cheaper|costlier|more expensive|less expensive|affordable|worth it|other iits?|other colleges?|other institutes?|than iit|than other|why is|why are|why does|fee hike|hiked?|increased?|refund|installment|instalment|emi|education loan|pay in parts|partial payment)\b/i;
   // Personal/self-reference with a degree term — strong signal this is advisory, not a generic "tell me about IIT Mandi" lookup.
   const personalDegreeOverride = /\b(i\s+am|i'?m|i\s+have|i\s+need|i\s+want|me\s+a|me\s+some|my|doing|pursuing|enrolled\s+in)\b[^.?!]{0,80}\b(mtech|m\.?tech|mtech\s*r|phd|ph\.?d|btech|b\.?tech|msc|m\.?sc|mba|dual\s*degree|research\s+scholar)\b/i;
   if (advisoryOverride.test(q) || personalDegreeOverride.test(q)) {
@@ -1944,8 +1944,8 @@ function getStudyResult(q) {
   if (hasAny(q, ["sgpa", "cgpa", "grade", "grades", "calculator"])) {
     return { title: "SGPA / CGPA calculator", body: "Open the IIT Mandi 10-point grading calculator.", actions: [{ href: "study/grades.html", label: "Open Calculator" }], rows: [] };
   }
-  if (q.includes("timetable") || q.includes("schedule")) {
-    return { title: "My Timetable", body: "Build your weekly class grid and spot course conflicts.", actions: [{ href: "study/timetable.html", label: "Open Timetable" }], rows: [] };
+  if (q.includes("timetable") || q.includes("schedule") || q.includes("which slot") || q.includes("class venue")) {
+    return { title: "My Timetable", body: "Pick your courses from the official Aug–Nov 2026 schedule — slots, rooms, campus and the shuttle you need to catch.", actions: [{ href: "study/timetable.html", label: "Open Timetable" }], rows: [] };
   }
   return getPapersResult(q);
 }
@@ -2021,6 +2021,18 @@ function friendCacheSet(key, text) {
 // Shared SSE consumer used by both friendFallback (full-page) and
 // inlineLlmFallback (homepage card). The worker JSON-encodes every data chunk
 // so whitespace is preserved exactly. onChunk(text, accumulated) fires on
+// After the 3rd successful answer (lifetime), softly suggest sharing Ask
+// Campus to the user's WhatsApp group. share.js frequency-caps the nudge.
+function bumpAskNudge() {
+  try {
+    const n = (parseInt(localStorage.getItem("ac_answers") || "0", 10) || 0) + 1;
+    localStorage.setItem("ac_answers", String(n));
+    if (n === 3 || (n > 3 && n % 15 === 0)) {
+      import("./share.js").then(m => m.maybeNudge("askCampus")).catch(() => {});
+    }
+  } catch (_) {}
+}
+
 // every non-empty data chunk; returns { accumulated, errored }.
 async function consumeAskSse(body, onChunk) {
   const reader = body.getReader();
@@ -2252,6 +2264,7 @@ async function friendFallback(raw, typingBubble, opts = {}) {
   // R8.1 C3: context-aware followup chips derived from last query + reply.
   renderFollowups(bubble, "llm", null, { lastQuery: raw, lastReply: cleaned });
   pushHistory({ role: "assistant", html: bubble?.outerHTML || "" });
+  bumpAskNudge();
 }
 
 // Compact-card LLM fallback (homepage version). Streams a single short reply
@@ -2359,6 +2372,7 @@ async function inlineLlmFallback(raw) {
     }
   } catch {}
   try { renderFollowups(card, "llm", null, { lastQuery: raw, lastReply: cleaned }); } catch {}
+  bumpAskNudge();
 }
 
 async function ask(raw, opts = {}) {

@@ -1,5 +1,8 @@
 import { db, getDeviceId, getMyNickname, hashPassword, showToast, timeAgo, escapeHtml, setAdminSession, verifyAdminSession, trackEvent, logAdminAction, loadFilterSetting, loadFeatureToggle, getStreak, trackSearch } from "./firebase-config.js";
 import { containsNSFWStrict, isForbiddenCommunityName, setFilterEnabled } from "./filter.js";
+import { openShareSheet } from "./share.js";
+
+window.openInviteSheet = () => openShareSheet({ context: "app", path: "/" });
 
 loadFilterSetting(setFilterEnabled).catch(() => {});
 import {
@@ -230,7 +233,31 @@ function applySubs() {
 /* ── WELCOME BANNER (first visit only) ── */
 function showWelcomeBanner() {
   if (localStorage.getItem("hasVisited")) return;
+  // Referred visitors clicked a friend's link — show them the app, not a modal
+  // wall. A slim intro banner appears instead (see showReferredBanner).
+  if (new URLSearchParams(location.search).has("ref")) {
+    showReferredBanner();
+    return;
+  }
   document.getElementById("welcomeOverlay").style.display = "flex";
+}
+
+function showReferredBanner() {
+  if (document.getElementById("referredBanner")) return;
+  const bar = document.createElement("div");
+  bar.id = "referredBanner";
+  bar.className = "share-nudge show";
+  bar.style.bottom = "auto";
+  bar.style.top = "62px";
+  bar.innerHTML = `
+    <span class="share-nudge-text">👋 A friend invited you — this is IIT Mandi's own student app. Anonymous, no login.</span>
+    <button type="button" class="share-nudge-x" aria-label="Dismiss">✕</button>`;
+  bar.querySelector(".share-nudge-x").addEventListener("click", () => {
+    localStorage.setItem("hasVisited", "1");
+    bar.remove();
+  });
+  document.body.appendChild(bar);
+  setTimeout(() => { localStorage.setItem("hasVisited", "1"); bar.remove(); }, 10000);
 }
 
 window.dismissWelcome = function() {
@@ -247,12 +274,11 @@ window.welcomeEnableNotifs = async function() {
       const result = await Notification.requestPermission();
       if (result === "granted") {
         showToast("🔔 Notifications enabled! You'll know when someone DMs you.");
-        // Let notifications.js know it's now active
-        window.toggleNotifications?.();
+        window.enableNotificationsAfterGrant?.();
       }
     } catch (_) {}
   } else if (Notification.permission === "granted") {
-    window.toggleNotifications?.();
+    window.enableNotificationsAfterGrant?.();
     showToast("🔔 Notifications already enabled!");
   }
 };
@@ -699,26 +725,14 @@ window.toggleJoin = function(e, subId, btn) {
   sessionStorage.removeItem("iitmandi_subs_v1");
 };
 
-/* ── SHARE A COMMUNITY ── native share sheet → clipboard → legacy fallback ── */
+/* ── SHARE A COMMUNITY ── referral share sheet (WhatsApp-first, ?ref= link) ── */
 window.shareCommunity = function(e, slug, name) {
   if (e) e.stopPropagation();
-  const url = window.location.origin + "/r.html?sub=" + encodeURIComponent(slug);
-  const title = "r/" + name + " — IIT Mandi Campus";
-  const text = "Join r/" + name + " on IIT Mandi Campus 🏔️";
-  if (navigator.share) {
-    navigator.share({ title, text, url }).catch(() => {});
-  } else if (navigator.clipboard && navigator.clipboard.writeText) {
-    navigator.clipboard.writeText(url)
-      .then(() => showToast("📋 Link copied — paste it in any chat!"))
-      .catch(() => showToast("Couldn't copy link.", "error"));
-  } else {
-    const ta = document.createElement("textarea");
-    ta.value = url;
-    document.body.appendChild(ta);
-    ta.select();
-    try { document.execCommand("copy"); showToast("📋 Link copied!"); } catch (_) {}
-    ta.remove();
-  }
+  openShareSheet({
+    context: "community",
+    path: "/r.html?sub=" + encodeURIComponent(slug),
+    title: "Share r/" + name
+  });
 };
 
 function handleSearchInput(q) {
@@ -1212,6 +1226,63 @@ init();
   } catch (_) {}
 })();
 
+/* ── NEXT CLASS PILL + LIVE TILE SUBTITLE ────────────────────────────
+   Reads the student's own timetable (localStorage, zero network) and
+   answers "where am I meant to be next" without a tap. Silent no-op for
+   anyone who hasn't set a timetable up. */
+(async function loadNextClass() {
+  try {
+    const pill = document.getElementById("nextClassPill");
+    const sub = document.getElementById("timetableStripSub");
+    if (!pill && !sub) return;
+
+    const m = await import("./timetable-store.js");
+    const store = m.loadStore();
+    if (!store.courses.length && !store.events.length) return;
+
+    const state = m.nextUp(store);
+    const upcoming = m.nextClassAnyDay(store);
+    const DAY = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+    const pretty = t => {
+      const [h, mm] = String(t).split(":").map(Number);
+      const ap = h >= 12 ? "pm" : "am";
+      const hh = h % 12 === 0 ? 12 : h % 12;
+      return mm ? `${hh}:${String(mm).padStart(2, "0")}${ap}` : `${hh}${ap}`;
+    };
+
+    let text = "";
+    if (state.current) {
+      text = `🎓 Now — ${state.current.code}${state.current.room ? " · " + state.current.room : ""}`;
+    } else if (state.hop && state.minsToLeave !== null && state.minsToLeave <= 45) {
+      const dir = state.hop.to === "N" ? "North" : "South";
+      text = state.minsToLeave <= 0
+        ? `🚌 Leave now for ${state.next.code} — shuttle to ${dir}`
+        : `🚌 Leave in ${state.minsToLeave} min — ${state.next.code}, ${dir} Campus`;
+    } else if (state.next) {
+      const mins = state.minsToNext;
+      const when = mins < 60 ? `in ${mins} min` : `at ${pretty(state.next.start)}`;
+      text = `🎓 Next — ${state.next.code} ${when}${state.next.room ? " · " + state.next.room : ""}`;
+    } else if (upcoming) {
+      const d = new Date(upcoming.iso + "T12:00:00");
+      const when = upcoming.daysAhead === 1 ? "tomorrow" : DAY[d.getDay()];
+      text = `🎓 Next class ${when} — ${upcoming.block.code} ${pretty(upcoming.block.start)}`;
+    }
+
+    if (!text) return;
+
+    if (pill) {
+      pill.textContent = text;
+      pill.style.display = "inline-flex";
+      pill.style.cursor = "pointer";
+      pill.onclick = () => { window.location.href = "study/timetable.html"; };
+    }
+    if (sub) {
+      // Same answer on the tile, minus the leading emoji.
+      sub.textContent = text.replace(/^\S+\s/, "");
+    }
+  } catch (_) { /* timetable module unavailable — leave the page as-is */ }
+})();
+
 /* ── EXAM COUNTDOWN PILL (Phase 3) ───────────────────────────────────
    Pulls Exam / Deadline events from calendar-data.js and shows the
    nearest one as a small pill at the top of the home page. */
@@ -1297,6 +1368,91 @@ init();
         <div class="mess-menu-body">${escapeHtml(meal)}</div>
       </div>`;
     card.style.display = "flex";
+  } catch (_) { /* leave hidden */ }
+})();
+
+/* ── LIVE WEATHER CARD (Open-Meteo, keyless free tier) ────────────────
+   Compact glass row under the mess card: animated condition scene + temp.
+   Tap to expand for feels-like / humidity / wind / rain chance + a Kamand
+   hint. Fail-silent: any error keeps the card hidden (zero layout risk).
+   Shares its 15-min sessionStorage cache with the bus-map weather layer. */
+(async function loadWeather() {
+  const card = document.getElementById("weatherCard");
+  if (!card) return;
+  const KEY = "wx_kamand_v1", TTL = 15 * 60 * 1000;
+  const URL = "https://api.open-meteo.com/v1/forecast?latitude=31.78&longitude=76.99" +
+    "&current=temperature_2m,apparent_temperature,relative_humidity_2m,weather_code,wind_speed_10m,is_day" +
+    "&daily=temperature_2m_max,temperature_2m_min,precipitation_probability_max&timezone=Asia%2FKolkata";
+  const kindOf = c =>
+    c >= 95 ? "thunder" :
+    ((c >= 71 && c <= 77) || c === 85 || c === 86) ? "snow" :
+    ((c >= 51 && c <= 67) || (c >= 80 && c <= 82)) ? "rain" :
+    (c === 45 || c === 48) ? "fog" : c >= 2 ? "cloud" : "clear";
+  const labelOf = c => ({ 0: "Clear", 1: "Mostly clear", 2: "Partly cloudy", 3: "Overcast", 45: "Foggy", 48: "Icy fog",
+    51: "Light drizzle", 53: "Drizzle", 55: "Heavy drizzle", 56: "Freezing drizzle", 57: "Freezing drizzle",
+    61: "Light rain", 63: "Rain", 65: "Heavy rain", 66: "Freezing rain", 67: "Freezing rain",
+    71: "Light snow", 73: "Snow", 75: "Heavy snow", 77: "Snow grains",
+    80: "Light showers", 81: "Showers", 82: "Violent showers", 85: "Snow showers", 86: "Snow showers",
+    95: "Thunderstorm", 96: "Thunder + hail", 99: "Thunder + hail" }[c] || "—");
+  const emojiOf = (c, day) => {
+    const k = kindOf(c);
+    return k === "thunder" ? "⛈" : k === "snow" ? "🌨" : k === "rain" ? (c >= 80 ? "🌧" : "🌦")
+      : k === "fog" ? "🌫" : k === "cloud" ? (c === 3 ? "☁️" : "⛅") : day ? "☀️" : "🌙";
+  };
+  const hintOf = (k, rainPct) => {
+    if (k === "thunder") return "storm over the valley — stay in, buses may pause";
+    if (k === "rain" || rainPct >= 60) return "umbrella day — monsoon road, buses may run late";
+    if (k === "snow") return "snow day! layer up, roads go slow ❄️";
+    if (k === "fog") return "valley fog — give the shuttle a few extra minutes";
+    return "jacket after sunset — Kamand cools down fast";
+  };
+  // scene: a handful of animated particles matching the condition (CSS keyframes)
+  const sceneHtml = k => {
+    const n = (cls, count) => Array.from({ length: count }, (_, i) =>
+      `<i class="${cls}" style="--d:${(i * 0.37 % 1.9).toFixed(2)}s;--x:${(7 + i * 89) % 100}%;--s:${(0.6 + (i * 0.13) % 0.7).toFixed(2)}"></i>`).join("");
+    if (k === "rain")    return `<span class="wx-scene wx-rain">${n("wxdrop", 9)}</span>`;
+    if (k === "thunder") return `<span class="wx-scene wx-thunder">${n("wxdrop", 9)}<i class="wxbolt">⚡</i></span>`;
+    if (k === "snow")    return `<span class="wx-scene wx-snow">${n("wxflake", 9)}</span>`;
+    if (k === "fog")     return `<span class="wx-scene wx-fogmist"><i></i><i></i></span>`;
+    if (k === "cloud")   return `<span class="wx-scene wx-clouds"><i>☁️</i><i>☁️</i></span>`;
+    return `<span class="wx-scene wx-clear"><i class="wxray"></i>${n("wxstar", 5)}</span>`;
+  };
+  try {
+    let data = null;
+    try { const c = JSON.parse(sessionStorage.getItem(KEY) || "null"); if (c && Date.now() - c.t < TTL) data = c.data; } catch (_) {}
+    if (!data) {
+      const res = await fetch(URL);
+      if (!res.ok) return;
+      data = await res.json();
+      try { sessionStorage.setItem(KEY, JSON.stringify({ t: Date.now(), data })); } catch (_) {}
+    }
+    const cur = data.current, day = data.daily || {};
+    if (!cur || cur.temperature_2m == null) return;
+    const k = kindOf(cur.weather_code);
+    const hi = Array.isArray(day.temperature_2m_max) ? Math.round(day.temperature_2m_max[0]) : null;
+    const lo = Array.isArray(day.temperature_2m_min) ? Math.round(day.temperature_2m_min[0]) : null;
+    const rainPct = Array.isArray(day.precipitation_probability_max) ? day.precipitation_probability_max[0] : null;
+    card.className = `weather-card wx-${k}${cur.is_day ? "" : " wx-night"}`;
+    card.innerHTML = `
+      ${sceneHtml(cur.is_day || k !== "clear" ? k : "clear")}
+      <div class="wx-row">
+        <span class="wx-icon" aria-hidden="true">${emojiOf(cur.weather_code, cur.is_day)}</span>
+        <span class="wx-temp">${Math.round(cur.temperature_2m)}°</span>
+        <span class="wx-cond">${labelOf(cur.weather_code)}</span>
+        <span class="wx-hilo">${hi != null && lo != null ? `${hi}°/${lo}°` : ""}</span>
+        <span class="wx-chev" aria-hidden="true">▾</span>
+      </div>
+      <div class="wx-detail">
+        <span>🌡 feels ${Math.round(cur.apparent_temperature)}°</span>
+        <span>💧 ${cur.relative_humidity_2m}%</span>
+        <span>🍃 ${Math.round(cur.wind_speed_10m)} km/h</span>
+        ${rainPct != null ? `<span>🌧 ${rainPct}% today</span>` : ""}
+        <span class="wx-hint">${hintOf(k, rainPct || 0)}</span>
+      </div>`;
+    const toggle = () => card.classList.toggle("open");
+    card.addEventListener("click", toggle);
+    card.addEventListener("keydown", e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); toggle(); } });
+    card.style.display = "block";
   } catch (_) { /* leave hidden */ }
 })();
 

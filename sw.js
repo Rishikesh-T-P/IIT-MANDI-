@@ -1,4 +1,4 @@
-const CACHE = "iitmandi-v109";
+const CACHE = "iitmandi-v127";
 const PRECACHE = [
   "/index.html",
   "/r.html",
@@ -48,29 +48,41 @@ const PRECACHE = [
   "/upload.js",
   "/picker.js",
   "/mess-menu-data.js",
+  "/share.js",
+  "/share-cards.js",
+  "/rewards.js",
+  "/leaderboard.html",
+  "/leaderboard.js",
+  "/vendor/qrcode/qrcode.js",
   "/study/grades.html",
   "/study/grades.js",
   "/study/timetable.html",
   "/study/timetable.js",
+  "/study/timetable.css",
+  "/timetable-data.js",
+  "/timetable-store.js",
   "/study/papers.html",
   "/study/papers.js",
-  "/study/study.css"
+  "/study/study.css",
+  "/world.html"
 ];
 
 self.addEventListener("install", e => {
   self.skipWaiting();
-  e.waitUntil(
-    caches.open(CACHE).then(c => c.addAll(PRECACHE).catch(() => {}))
-  );
+  // A failed precache must fail installation; otherwise activation would remove
+  // the previous working offline build and strand returning players.
+  e.waitUntil(caches.open(CACHE).then(c => c.addAll(PRECACHE)));
 });
 
 self.addEventListener("activate", e => {
-  e.waitUntil(
-    caches.keys().then(keys =>
-      Promise.all(keys.filter(k => k !== CACHE).map(k => caches.delete(k)))
-    )
-  );
-  self.clients.claim();
+  e.waitUntil((async () => {
+    const keys = await caches.keys();
+    const older = keys.filter(k => /^iitmandi-v\d+$/.test(k) && k !== CACHE)
+      .sort((a, b) => Number(b.slice(10)) - Number(a.slice(10)));
+    const keep = new Set([CACHE, older[0]]);
+    await Promise.all(keys.filter(k => /^iitmandi-v\d+$/.test(k) && !keep.has(k)).map(k => caches.delete(k)));
+    await self.clients.claim();
+  })());
 });
 
 // Bare-specifier modules can't be ?v-busted and are served `immutable` by /*.js, so a returning
@@ -79,7 +91,8 @@ self.addEventListener("activate", e => {
 const FORCE_RELOAD = new Set([
   "/firebase-config.js", "/notifications-2.js", "/dm-2.js",
   "/bus-geometry-2.js", "/bus-route-geometry.js", "/bus-data.js", "/calendar-data.js",
-  "/mess-menu-data.js",
+  "/mess-menu-data.js", "/share.js", "/share-cards.js", "/rewards.js",
+  "/timetable-data.js", "/timetable-store.js", "/timetable-card.js",
 ]);
 
 self.addEventListener("fetch", e => {
@@ -91,7 +104,8 @@ self.addEventListener("fetch", e => {
 
   // Network-first: always try to get fresh files, fall back to cache only if offline.
   // For the bare-import modules, bypass the (immutable) HTTP cache to dislodge stale pins.
-  const req = FORCE_RELOAD.has(url.pathname) ? new Request(e.request.url, { cache: "reload" }) : e.request;
+  const reloadWorldModule = url.pathname.startsWith("/world/") && !url.search && !url.pathname.startsWith("/world/assets/");
+  const req = FORCE_RELOAD.has(url.pathname) || reloadWorldModule ? new Request(e.request.url, { cache: "reload" }) : e.request;
   e.respondWith(
     fetch(req)
       .then(res => {
@@ -99,8 +113,42 @@ self.addEventListener("fetch", e => {
         caches.open(CACHE).then(c => c.put(e.request, clone));
         return res;
       })
-      .catch(() => caches.match(e.request))
+      .catch(async () => (await caches.match(e.request)) || caches.match(url.pathname, { ignoreSearch: true }))
   );
+});
+
+/* ── WEB PUSH — true background notifications (sent by _worker.js via VAPID) ── */
+self.addEventListener("push", e => {
+  let data = {};
+  try { data = e.data ? e.data.json() : {}; } catch (_) {}
+  const title = data.title || "IIT Mandi Campus 🏔️";
+  e.waitUntil(
+    self.registration.showNotification(title, {
+      body: data.body || "",
+      icon: "/icon-192.png",
+      badge: "/icon-192.png",
+      tag: data.tag || "general",
+      data: { url: data.url || "/" },
+    })
+  );
+});
+
+/* Re-subscribe if the push service rotates the subscription. */
+self.addEventListener("pushsubscriptionchange", e => {
+  e.waitUntil((async () => {
+    try {
+      const oldKey = e.oldSubscription?.options?.applicationServerKey;
+      if (!oldKey) return;
+      const sub = await self.registration.pushManager.subscribe({
+        userVisibleOnly: true,
+        applicationServerKey: oldKey,
+      });
+      // deviceId isn't available in SW scope — clients re-sync on next visit;
+      // best-effort ping keeps the endpoint fresh under the same key rotation.
+      const clientsList = await self.clients.matchAll();
+      clientsList.forEach(c => c.postMessage({ type: "push-resubscribed", sub: sub.toJSON() }));
+    } catch (_) {}
+  })());
 });
 
 /* ── NOTIFICATION CLICK — navigate to the chat URL when user taps notification ── */

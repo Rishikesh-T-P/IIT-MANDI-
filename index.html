@@ -28,7 +28,7 @@
   <link rel="preconnect" href="https://firestore.googleapis.com" crossorigin>
   <link rel="dns-prefetch" href="https://firestore.googleapis.com">
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&display=swap">
-  <link rel="stylesheet" href="style.css?v=bdce8a9f92">
+  <link rel="stylesheet" href="style.css?v=9155374caf">
   <link rel="stylesheet" href="micro/micro.css">
   <link rel="stylesheet" href="midnight.css">
   <link rel="manifest" href="manifest.json">
@@ -119,21 +119,41 @@
 
 <main id="main">
 
+<!-- NEXT CLASS PILL (populated by home.js from the student's timetable) -->
+<div id="nextClassPill" class="exam-countdown-pill" style="display:none" role="status" aria-live="polite"></div>
+
 <!-- EXAM COUNTDOWN PILL (populated by home.js) -->
 <div id="examCountdownPill" class="exam-countdown-pill" style="display:none" role="status" aria-live="polite"></div>
 
 <!-- MESS MENU CARD (populated by home.js from settings) -->
 <div id="messMenuCard" class="mess-menu-card" style="display:none"></div>
 
+<!-- LIVE WEATHER CARD (populated by home.js from Open-Meteo; fail-silent) -->
+<div id="weatherCard" class="weather-card" style="display:none" role="button" tabindex="0" aria-label="Campus weather — tap for details"></div>
+
 <!-- HOME HERO -->
 <div class="home-hero">
   <div class="home-hero-content">
-    <div class="home-hero-icon">🏔️</div>
-    <h1 class="home-hero-title">IIT Mandi Campus</h1>
+    <a href="/world" class="home-world-link" id="homeWorldLink" aria-label="Open IIT Mandi Campus World in 3D" title="Explore Campus World in 3D">
+      <span class="home-world-tip" id="homeWorldTip" aria-hidden="true">🎮 New! Walk around Kamand in 3D. Tap the mountain</span>
+      <div class="home-hero-icon"><span class="home-world-ring" aria-hidden="true"></span>🏔️<span class="home-world-badge" aria-hidden="true">3D</span></div>
+      <h1 class="home-hero-title">IIT Mandi Campus</h1>
+      <span class="home-world-cta">Explore Campus World <span aria-hidden="true">→</span></span>
+    </a>
+    <script>
+      /* Campus World invite: the mountain pulses and a "try it" bubble shows until the student has opened it once */
+      (function () {
+        var a = document.getElementById('homeWorldLink'); if (!a) return;
+        var seen = false; try { seen = localStorage.getItem('cw_world_opened') === '1'; } catch (e) {}
+        a.classList.add(seen ? 'is-seen' : 'is-new');
+        a.addEventListener('click', function () { try { localStorage.setItem('cw_world_opened', '1'); } catch (e) {} });
+      })();
+    </script>
     <p class="home-hero-sub">Your corner of campus — anonymous, judgment-free. Find your people and say what you actually think.</p>
     <div style="display:flex;gap:10px;flex-wrap:wrap;justify-content:center;margin-bottom:6px">
       <button class="btn-primary btn-lg" onclick="openCreateModal()">+ Create a Community</button>
       <button class="btn-primary btn-lg" id="heroInstallBtn" onclick="window.showInstallOverlay && window.showInstallOverlay(true)" style="background:#d4704a;display:none">📲 Install App</button>
+      <button class="btn-primary btn-lg" id="heroInviteBtn" onclick="window.openInviteSheet && window.openInviteSheet()" style="background:#5d9c6a">🎁 Invite Friends</button>
     </div>
     <div class="streak-badge" id="streakBadge" style="display:none" tabindex="0"
          title="You earn a streak by posting or commenting at least once a day. Miss a day and it resets!"
@@ -288,7 +308,7 @@
     </a>
     <a href="study/timetable.html" class="feature-tile" id="timetableStrip">
       <span class="feature-tile-icon">🗓️</span>
-      <strong>My Timetable</strong><span class="feature-tile-sub">Build your weekly grid &amp; spot conflicts</span>
+      <strong>My Timetable</strong><span class="feature-tile-sub" id="timetableStripSub">Your real class schedule, rooms &amp; slots</span>
       <span class="feature-tile-arrow">→</span>
     </a>
     <a href="study/grades.html" class="feature-tile" id="gradesStrip">
@@ -650,10 +670,14 @@
       const platform = /iphone|ipad|ipod/i.test(ua) ? "ios"
                      : /android/i.test(ua) ? "android"
                      : "desktop";
+      // Referral attribution: which code (if any) brought this install
+      let refCode = "";
+      try { refCode = (JSON.parse(localStorage.getItem("pendingRef") || "null") || {}).code || ""; } catch (e) {}
       await setDoc(doc(db, "pwa_installs", id), {
         deviceId: id,
         platform,
         source,            // "appinstalled" | "standalone_first_load"
+        refCode,           // "" = organic
         userAgent: ua.slice(0, 200),
         installedAt: serverTimestamp()
       }, { merge: true });
@@ -794,14 +818,20 @@
 
     if (isStandalone) return;
 
-    // Auto-popup on first visit (suppressed for 7 days if dismissed)
+    // Referred visitors (?ref= link from a friend) get the content first —
+    // no install wall on the landing view. They'll see it next session.
+    if (new URLSearchParams(location.search).has("ref")) return;
+
+    // Auto-popup (suppressed for 7 days if dismissed) — but only after the
+    // first meaningful interaction, not as a boot-time wall.
     const dismissed = localStorage.getItem("iitmandi_install_dismissed");
     if (dismissed && (Date.now() - parseInt(dismissed,10)) < 7*24*60*60*1000) return;
 
-    if (true) {
-      // Defer slightly so it doesn't fight the boot splash
-      setTimeout(function(){ window.showInstallOverlay(false); }, 1500);
-    }
+    setTimeout(function(){
+      document.addEventListener("click", function(){
+        setTimeout(function(){ window.showInstallOverlay(false); }, 900);
+      }, { once: true, passive: true });
+    }, 2000);
   })();
 </script>
 <script src="app-config.js"></script>
@@ -811,8 +841,8 @@
 <script src="micro/interactions-a.js"></script>
 <script src="micro/interactions-b.js"></script>
 <script src="micro/init.js"></script>
-<script type="module" src="ask-campus.js?v=1b6f00a0e5"></script>
-<script type="module" src="home.js?v=266d318c30"></script>
+<script type="module" src="ask-campus.js?v=37fe515c71"></script>
+<script type="module" src="home.js?v=d640b8fa5b"></script>
 <script type="module" src="feedback.js?v=d31c633dfe"></script>
 <script type="module" src="notifications-2.js"></script>
 </body>

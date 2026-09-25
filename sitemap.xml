@@ -2,6 +2,7 @@
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
   <url><loc>https://iitmandiforum.pages.dev/</loc><changefreq>daily</changefreq><priority>1.0</priority></url>
   <url><loc>https://iitmandiforum.pages.dev/bus</loc><changefreq>daily</changefreq><priority>0.9</priority></url>
+  <url><loc>https://iitmandiforum.pages.dev/world</loc><changefreq>weekly</changefreq><priority>0.8</priority></url>
   <url><loc>https://iitmandiforum.pages.dev/chat</loc><changefreq>daily</changefreq><priority>0.8</priority></url>
   <url><loc>https://iitmandiforum.pages.dev/calendar</loc><changefreq>weekly</changefreq><priority>0.8</priority></url>
   <url><loc>https://iitmandiforum.pages.dev/marketplace</loc><changefreq>daily</changefreq><priority>0.7</priority></url>

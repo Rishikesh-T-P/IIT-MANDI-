@@ -471,6 +471,7 @@ function render(data) {
   renderMostUsed(data.usage, data.daily7, data.featureCounts, data.overview, data.feedHistory, data.installs, data.askLogs);
   renderEngagement(data.daily30, data.usage);
   renderGrowth(data.daily30, data.installs, data.usage, data.feedHistory);
+  renderReferralGrowth(data.usage, data.installs);
   renderFunnel(data.daily30, data.installs, data.usage, data.overview);
   renderSearch(data.searchStats);
   renderFeatureAdoption(data.featureCounts, data.overview, data.communities, data.askLogs);
@@ -510,6 +511,9 @@ function renderStatCards(overview, daily7, data = {}) {
   const fb         = data.feedback || [];
   const avgRating  = fb.length ? (fb.reduce((s, f) => s + (f.rating || 0), 0) / fb.length) : 0;
   const askToday   = (data.askLogs || []).filter(l => isToday(l.created_at)).length;
+  // Distinct students, not requests — one student asking 20 questions counts once.
+  const askersToday = askUniqueDevices(data.askLogs, l => isToday(l.created_at));
+  const askers7d    = askUniqueDevices(data.askLogs);
   const usg        = data.usage || { all: {}, daily: [] };
   const todayUsage = (usg.daily || [])[(usg.daily || []).length - 1] || {};
   const opensToday = Object.keys(FEATURE_KEYS).reduce((s, k) => s + (todayUsage[k] || 0), 0);
@@ -521,6 +525,7 @@ function renderStatCards(overview, daily7, data = {}) {
     { icon: "📲", value: installs, label: "App Installs", delta: null },
     { icon: "🔥", value: opensToday, label: "Feature Opens Today", delta: null },
     { icon: "🤖", value: askToday, label: "Ask Calls Today", delta: null },
+    { icon: "🧑‍🎓", value: askersToday, label: `Students Asking Today (${askers7d} total)`, delta: null },
     { icon: "⭐", value: avgRating ? avgRating.toFixed(1) : "–", label: `Avg Rating (${fb.length})`, delta: null, raw: true },
     { icon: "📝", value: overview.posts || 0, label: "Total Posts", delta: null },
     { icon: "🗨️", value: overview.comments || 0, label: "Total Comments", delta: null },
@@ -785,23 +790,104 @@ window.sendBroadcast = async function() {
   const expiresAt = Math.floor(Date.now() / 1000) + duration;
 
   try {
-    await setDoc(doc(db, "broadcasts", "latest"), {
+    const broadcastDoc = {
       title, message: msg, type,
       sentBy: "admin",
       adminToken: sessionStorage.getItem("adminToken") || "",
       createdAt: serverTimestamp(),
       expiresAt
-    });
+    };
+    // "rewards" renders the full tier card client-side; it supersedes the
+    // plain invite button, so check it first.
+    if (document.getElementById("broadcastRewards")?.checked) broadcastDoc.cta = "rewards";
+    else if (document.getElementById("broadcastCta")?.checked) broadcastDoc.cta = "invite";
+    await setDoc(doc(db, "broadcasts", "latest"), broadcastDoc);
+
+    // Optional: also deliver as true push (reaches devices with the app closed)
+    let pushNote = "";
+    if (document.getElementById("broadcastPush")?.checked) {
+      try {
+        const resp = await fetch("/api/push/send", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "Authorization": `Bearer ${sessionStorage.getItem("adminToken") || ""}`
+          },
+          body: JSON.stringify({ title, body: msg, url: "/" })
+        });
+        const data = await resp.json().catch(() => ({}));
+        pushNote = resp.ok
+          ? `\n📲 Push queued to ${data.subscribers ?? "?"} subscribed device(s).`
+          : "\n⚠️ Push failed (check VAPID env vars).";
+      } catch (_) {
+        pushNote = "\n⚠️ Push failed (network).";
+      }
+    }
+
     document.getElementById("broadcastTitle").value = "";
     document.getElementById("broadcastMsg").value = "";
     const hours = Math.round(duration / 3600);
-    alert(`✅ Broadcast sent! Students will see it for ${hours < 24 ? hours + "h" : Math.round(hours/24) + " day(s)"}.`);
+    alert(`✅ Broadcast sent! Students will see it for ${hours < 24 ? hours + "h" : Math.round(hours/24) + " day(s)"}.${pushNote}`);
   } catch (e) {
     alert("Failed to send broadcast. Check your admin session.");
   } finally {
     btn.disabled = false;
     btn.textContent = "📣 Send to All Students";
   }
+};
+
+/* ── QR POSTER GENERATOR (trackable notice-board posters) ── */
+window.generatePosterQr = async function() {
+  const name = document.getElementById("posterName")?.value.trim();
+  if (!name) { alert("Enter a location name (e.g. mess, library)."); return; }
+  let code;
+  try {
+    const resp = await fetch("/api/ref/poster", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "Authorization": `Bearer ${sessionStorage.getItem("adminToken") || ""}`
+      },
+      body: JSON.stringify({ name })
+    });
+    const data = await resp.json();
+    if (!resp.ok || !data.code) { alert("Failed to register poster code. Check admin session."); return; }
+    code = data.code;
+  } catch { alert("Network error."); return; }
+
+  // Load the self-hosted QR generator, then open a printable poster.
+  if (!window.qrcode) {
+    await new Promise((res, rej) => {
+      const s = document.createElement("script");
+      s.src = "/vendor/qrcode/qrcode.js";
+      s.onload = res; s.onerror = rej;
+      document.head.appendChild(s);
+    }).catch(() => {});
+  }
+  if (!window.qrcode) { alert("QR library failed to load."); return; }
+  const link = `https://iitmandiforum.pages.dev/?ref=${code}`;
+  const qr = window.qrcode(0, "M");
+  qr.addData(link);
+  qr.make();
+  const svg = qr.createSvgTag({ cellSize: 8, margin: 4, scalable: true });
+
+  const w = window.open("", "_blank");
+  if (!w) { alert("Popup blocked — allow popups to print the poster."); return; }
+  w.document.write(`<!DOCTYPE html><html><head><title>IIT Mandi Campus — Poster (${code})</title>
+    <style>body{font-family:Inter,system-ui,sans-serif;text-align:center;padding:40px;color:#111}
+    .qr{width:70mm;margin:24px auto}.qr svg{width:100%;height:auto}
+    h1{font-size:34px;margin:0 0 6px}p{font-size:18px;color:#444;margin:4px 0}
+    .url{font-size:20px;font-weight:700;color:#c05030;margin-top:14px}
+    .tag{font-size:13px;color:#999;margin-top:26px}</style></head><body>
+    <h1>🏔️ IIT Mandi Campus</h1>
+    <p>Live bus tracking · Mess menu · PYQs · Anonymous forum · Marketplace</p>
+    <p><b>No login. Made by students.</b></p>
+    <div class="qr">${svg}</div>
+    <p>📱 Scan to open — install in one tap</p>
+    <div class="url">iitmandiforum.pages.dev</div>
+    <div class="tag">${code}</div>
+    <script>window.print()<\/script></body></html>`);
+  w.document.close();
 };
 
 /* ── UNBLOCK ── */
@@ -1112,24 +1198,47 @@ async function fetchFeedback() {
     return snap.docs.map(d => ({ id: d.id, ...d.data() }));
   } catch { return []; }
 }
+// Last read problem, surfaced in the UI instead of silently rendering "no data".
+// RLS on ask_logs blocks anon SELECT by design (it holds the text students typed),
+// so the dashboard reads the ask_logs_stats VIEW, which exposes only provider,
+// latency, code, reply LENGTH and a salted device hash. If that view is missing,
+// every Ask Campus panel used to just say "no calls logged yet" — indistinguishable
+// from a quiet day. See supabase/ask_logs_setup.sql.
+let askLogsError = null;
 async function fetchAskLogs() {
+  askLogsError = null;
   try {
     const supabase = getSupabase();
     const { data, error } = await supabase
-      .from("ask_logs")
-      .select("provider,latency_ms,code,reply,created_at")
+      .from("ask_logs_stats")
+      .select("provider,latency_ms,code,reply_len,device_hash,created_at")
       .order("created_at", { ascending: false })
       .limit(2000);
     if (error) throw error;
-    // Store compact rows (drop the reply text, keep only its length for token est)
-    return (data || []).map(r => ({
+    if (!data || !data.length) {
+      // Distinguish "genuinely empty" from "view missing / not readable" by
+      // checking whether the raw table accepts a head-count at all.
+      askLogsError = "The ask_logs_stats view returned no rows. If students have been using Ask Campus, run supabase/ask_logs_setup.sql in the Supabase SQL editor — RLS is likely still blocking reads.";
+      return [];
+    }
+    return data.map(r => ({
       provider: normProvider(r.provider),
       latency_ms: r.latency_ms || 0,
       code: r.code || "",
-      rlen: (r.reply || "").length,
+      rlen: r.reply_len || 0,
+      device: r.device_hash || "",
       created_at: r.created_at
     }));
-  } catch { return []; }
+  } catch (e) {
+    askLogsError = `Could not read ask_logs_stats (${e?.message || e}). Run supabase/ask_logs_setup.sql in the Supabase SQL editor to create the view and its grants.`;
+    return [];
+  }
+}
+// Unique askers = distinct salted device hashes. Rows logged before the
+// device_hash column existed have none, so they're excluded and reported.
+function askUniqueDevices(askLogs, filterFn) {
+  const rows = (askLogs || []).filter(l => (filterFn ? filterFn(l) : true) && l.device);
+  return new Set(rows.map(l => l.device)).size;
 }
 async function supaCount(table) {
   try {
@@ -1236,7 +1345,12 @@ function renderLLM(askLogs) {
   const el = document.getElementById("llmPanel");
   if (!el) return;
   askLogs = askLogs || [];
-  if (!askLogs.length) { el.innerHTML = `<div class="admin-empty">No Ask Campus calls logged yet (or Supabase ask_logs unavailable).</div>`; return; }
+  if (!askLogs.length) {
+    el.innerHTML = askLogsError
+      ? `<div class="admin-empty">⚠️ ${escapeHtml(askLogsError)}</div>`
+      : `<div class="admin-empty">No Ask Campus calls logged yet.</div>`;
+    return;
+  }
 
   const todayRows = askLogs.filter(l => isToday(l.created_at));
   const n = askLogs.length;
@@ -1596,7 +1710,13 @@ function renderEngagement(daily30, usage) {
   const dau = visits[visits.length - 1] || 0;
   const wau = sum(visits.slice(-7));
   const mau = sum(visits);
-  const sticky = mau ? Math.round(dau / mau * 100) : 0;
+  // NOT DAU/MAU: `mau` is 30 days of daily visit counts summed, so it counts a
+  // returning device once per day it shows up. Dividing people by visit-events
+  // always yields a misleadingly tiny %. Compare today against a typical day
+  // instead — same units on both sides. A true DAU/MAU needs a unique-device
+  // rollup over the window, which we don't store.
+  const avgDay = visits.length ? mau / visits.length : 0;
+  const vsAvg = avgDay ? Math.round(dau / avgDay * 100) : 0;
   const ud = (usage?.daily || []).slice(-7);
   const newD = sum(ud.map(d => d.newDevices));
   const retD = sum(ud.map(d => d.returningDevices));
@@ -1607,14 +1727,14 @@ function renderEngagement(daily30, usage) {
       <div class="mini-card"><div class="mini-card-value">${dau.toLocaleString()}</div><div class="mini-card-label">DAU (today)</div></div>
       <div class="mini-card"><div class="mini-card-value">${wau.toLocaleString()}</div><div class="mini-card-label">WAU (7d visits)</div></div>
       <div class="mini-card"><div class="mini-card-value">${mau.toLocaleString()}</div><div class="mini-card-label">MAU (30d visits)</div></div>
-      <div class="mini-card"><div class="mini-card-value">${sticky}%</div><div class="mini-card-label">Stickiness (DAU/MAU)</div></div>
+      <div class="mini-card"><div class="mini-card-value">${vsAvg}%</div><div class="mini-card-label">Today vs 30d avg day</div></div>
       <div class="mini-card"><div class="mini-card-value">${newD.toLocaleString()}</div><div class="mini-card-label">New (7d)</div></div>
       <div class="mini-card"><div class="mini-card-value">${retD.toLocaleString()}</div><div class="mini-card-label">Returning (7d)</div></div>
     </div>
     <div class="hbar-list"><div class="hbar-row"><span class="hbar-name">New vs returning</span>
       <span class="hbar-track"><span class="hbar-fill" style="width:${newPct}%;background:#6b93c4"></span></span>
       <span class="hbar-val">${newPct}% new</span></div></div>
-    <div class="panel-note">WAU/MAU are summed daily-visit counts (per-device once/day), a close proxy for active users. New vs returning tracked from go-live.</div>
+    <div class="panel-note">WAU/MAU are summed daily-visit counts (per-device once/day) — visit volume, not unique students, so a real DAU/MAU can't be derived from them. "Today vs 30d avg day" compares today's visits against a typical day in the window. New vs returning tracked from go-live.</div>
   `;
 }
 
@@ -1671,6 +1791,43 @@ function renderFunnel(daily30, installs, usage, overview) {
       <div class="funnel-track"><div class="funnel-fill" style="width:${Math.max(3, pct)}%"></div></div>
     </div>`;
   }).join("") + `<div class="panel-note">Mixed time windows (labelled) — a directional funnel from existing data, not a strict same-cohort funnel.</div>`;
+}
+
+/* ── REFERRAL GROWTH (share sheet → landings → activations) ── */
+function renderReferralGrowth(usage, installs) {
+  const el = document.getElementById("referralPanel");
+  if (!el) return;
+  const daily = usage?.daily || [];
+  const last7 = daily.slice(-7);
+  const all = usage?.all || {};
+  const g = k => sum(last7.map(d => d[k]));
+
+  const sharesOpened = g("sharesOpened"), sharesDone = g("sharesCompleted"), wa = g("sharesWhatsapp");
+  const lands = g("refLands"), activated = g("refActivated"), capped = g("refCapped");
+  const cards = g("cardShares"), qr = g("qrShown");
+  const weeklyActives = sum(last7.map(d => (d.newDevices || 0) + (d.returningDevices || 0))) || 1;
+  const kFactor = (activated / weeklyActives).toFixed(2);
+  const refInstalls = (installs || []).filter(i => i.refCode).length;
+
+  if (!(all.sharesOpened || all.refLands || sharesOpened || lands)) {
+    el.innerHTML = `<div class="admin-empty">No referral activity yet. Counters go live with the share sheet — this fills in as students start inviting.</div>`;
+    return;
+  }
+
+  el.innerHTML = `
+    <div class="mini-cards">
+      <div class="mini-card"><div class="mini-card-value">${sharesOpened.toLocaleString()}</div><div class="mini-card-label">Share sheets opened (7d)</div></div>
+      <div class="mini-card"><div class="mini-card-value">${sharesDone.toLocaleString()}</div><div class="mini-card-label">Shares completed (7d)</div></div>
+      <div class="mini-card"><div class="mini-card-value">${lands.toLocaleString()}</div><div class="mini-card-label">Link landings (7d)</div></div>
+      <div class="mini-card"><div class="mini-card-value">${activated.toLocaleString()}</div><div class="mini-card-label">Activated referrals (7d)</div></div>
+      <div class="mini-card${capped ? " mini-card-warn" : ""}"><div class="mini-card-value">${capped.toLocaleString()}</div><div class="mini-card-label">Blocked by abuse caps (7d)</div></div>
+      <div class="mini-card"><div class="mini-card-value">${kFactor}</div><div class="mini-card-label">K-factor (activated ÷ weekly actives)</div></div>
+      <div class="mini-card"><div class="mini-card-value">${refInstalls.toLocaleString()}</div><div class="mini-card-label">Installs via referral (all-time)</div></div>
+      <div class="mini-card"><div class="mini-card-value">${wa.toLocaleString()}</div><div class="mini-card-label">WhatsApp shares (7d)</div></div>
+      <div class="mini-card"><div class="mini-card-value">${cards.toLocaleString()} / ${qr.toLocaleString()}</div><div class="mini-card-label">Image cards / QRs (7d)</div></div>
+    </div>
+    <div class="panel-note">Blocked = a real friend joined but the referrer got no credit because an abuse cap fired; persistently non-zero means the caps are mis-tuned, not that students are cheating. Funnel: share opened → link landed on a new device → activated (returned next day or installed). K-factor ≥ 0.15 means the referral loop meaningfully compounds. Leaderboard: <a href="leaderboard.html">leaderboard.html</a></div>
+  `;
 }
 
 /* ── SEARCH INSIGHTS ── */

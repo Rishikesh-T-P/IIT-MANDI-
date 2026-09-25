@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Referral Leaderboard — IIT Mandi Campus</title>
+  <meta property="og:title" content="Referral Leaderboard — IIT Mandi">
+  <meta property="og:description" content="Who's bringing the most students to the campus app? Invite friends, earn rewards, rep your hostel 🏆">
+  <meta property="og:url" content="https://iitmandiforum.pages.dev/leaderboard.html">
+  <meta property="og:image" content="https://iitmandiforum.pages.dev/icon-512.png">
+  <meta property="og:type" content="website">
+  <meta name="twitter:card" content="summary">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&display=swap">
+  <link rel="stylesheet" href="style.css?v=9155374caf">
+  <link rel="manifest" href="manifest.json">
+  <meta name="theme-color" content="#111318">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+<script>
+  (function(){var s=localStorage.getItem('theme')||'auto',t=s;if(s==='auto'){var h=new Date().getHours();t=(h>=22||h<6)?'dark':'light'}else if(s==='oled'){t='oled'}document.documentElement.setAttribute('data-theme',t);var ac=localStorage.getItem('iitmandi_accent');if(ac){var ds=document.documentElement.style;ds.setProperty('--accent',ac);var a2=localStorage.getItem('iitmandi_accent2');if(a2)ds.setProperty('--accent2',a2);var ab=localStorage.getItem('iitmandi_accent_bg');if(ab)ds.setProperty('--accent-bg',ab)}})();
+</script>
+</head>
+<body>
+
+<header class="navbar">
+  <a href="/" class="nav-left nav-link">
+    <div class="nav-logo">🏔️</div>
+    <span class="nav-brand">IIT Mandi <strong>Campus</strong></span>
+  </a>
+  <div class="nav-right">
+    <a href="/" class="btn-ghost nav-communities-link"><span class="nav-home-text">← Home</span><span class="nav-home-icon" style="display:none">🏠</span></a>
+  </div>
+</header>
+
+<main style="max-width:640px;margin:0 auto;padding:16px 12px 80px">
+  <h1 style="font-size:20px;font-weight:800;margin-bottom:4px">🏆 Referral Leaderboard</h1>
+  <p style="font-size:13px;color:var(--text2);margin-bottom:14px">
+    Every friend who joins through your link counts here. Rewards at 1, 3, 5 &amp; 10 invites 🎁
+  </p>
+
+  <div class="cat-tabs">
+    <button type="button" class="cat-tab active" id="tabPeople">👤 Students</button>
+    <button type="button" class="cat-tab" id="tabHostels">🏠 Hostels</button>
+  </div>
+
+  <div id="lbList"><p style="color:var(--text3);font-size:13px">Loading…</p></div>
+
+  <div style="margin-top:20px;display:flex;flex-direction:column;gap:8px">
+    <button type="button" class="btn-primary full-width" id="lbInviteBtn">🎁 Invite friends &amp; climb</button>
+    <a href="profile.html" class="btn-ghost full-width" style="text-align:center;text-decoration:none">See my rewards →</a>
+  </div>
+</main>
+
+<div id="toastContainer" class="toast-container" aria-live="polite"></div>
+
+<script type="module" src="leaderboard.js?v=6c142a05dd"></script>
+</body>
+</html>

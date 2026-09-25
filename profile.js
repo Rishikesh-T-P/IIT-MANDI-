@@ -1,6 +1,11 @@
 import { db, getDeviceId, getMyNickname, setMyNickname, nicknames, showToast, timeAgo, escapeHtml, getStreak } from "./firebase-config.js";
 import { isForbiddenUsername } from "./filter.js";
 import { getNotifPrefs, saveNotifPrefs } from "./notifications-2.js";
+import { openShareSheet, getRefLink, showQrOverlay } from "./share.js";
+import {
+  REFERRAL_TIERS, STREAK_TIERS, REWARD_THEMES, HOSTELS, canonicalHostel, NICK_COLORS,
+  getRewardState, unlockedThemes, applyRewardTheme, setNickColor, setHostel
+} from "./rewards.js";
 import {
   collectionGroup, query, where, getDocs, limit
 } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js";
@@ -130,6 +135,7 @@ function renderProfile(posts, comments) {
     document.getElementById("profileActions").innerHTML = `
       <button type="button" class="btn-primary" onclick="openNicknameModal()">✏️ Edit Nickname</button>
     `;
+    document.getElementById("ptab-rewards").style.display = "";
     document.getElementById("ptab-settings").style.display = "";
   } else {
     const blockedUsers = JSON.parse(localStorage.getItem("blockedUserIds") || "[]");
@@ -197,14 +203,101 @@ window.switchProfileTab = function(tab) {
   document.getElementById("profilePostsSection").style.display    = tab === "posts"    ? "block" : "none";
   document.getElementById("profileCommentsSection").style.display = tab === "comments" ? "block" : "none";
   document.getElementById("profileSavedSection").style.display    = tab === "saved"    ? "block" : "none";
+  document.getElementById("profileRewardsSection").style.display  = tab === "rewards"  ? "block" : "none";
   document.getElementById("profileSettingsSection").style.display = tab === "settings" ? "block" : "none";
   document.getElementById("ptab-posts").classList.toggle("active",    tab === "posts");
   document.getElementById("ptab-comments").classList.toggle("active", tab === "comments");
   document.getElementById("ptab-saved").classList.toggle("active",    tab === "saved");
+  document.getElementById("ptab-rewards").classList.toggle("active",  tab === "rewards");
   document.getElementById("ptab-settings").classList.toggle("active", tab === "settings");
   if (tab === "saved") renderSavedPosts();
+  if (tab === "rewards") renderRewards();
   if (tab === "settings") renderSettings();
 };
+
+/* ── REWARDS TAB ─────────────────────────────────────────────────────────── */
+async function renderRewards() {
+  const body = document.getElementById("profileRewardsBody");
+  const state = await getRewardState(true);
+  const next = REFERRAL_TIERS.find(t => state.activated < t.need);
+  const prevNeed = [...REFERRAL_TIERS].reverse().find(t => state.activated >= t.need)?.need || 0;
+  const pct = next ? Math.round(((state.activated - prevNeed) / (next.need - prevNeed)) * 100) : 100;
+  const refLink = await getRefLink("/");
+  const currentTheme = localStorage.getItem("theme") || "auto";
+  const unlocked = new Set(unlockedThemes(state).map(t => t.id));
+  const myColor = localStorage.getItem("nickColor") || "";
+
+  body.innerHTML = `
+    <div class="profile-post-card" style="cursor:default">
+      <h3 style="margin:0 0 4px;font-size:15px">🎁 Invite friends, earn rewards</h3>
+      <p style="font-size:13px;color:var(--text2);margin:0 0 10px">
+        <b style="color:var(--accent2)">${state.activated}</b> friend${state.activated === 1 ? "" : "s"} joined through your link
+        ${next ? `· <b>${next.need - state.activated}</b> more for <b>${next.emoji} ${next.name}</b>` : "· all tiers earned 👑"}
+      </p>
+      <div class="reward-progress"><div class="reward-progress-fill" style="width:${pct}%"></div></div>
+      ${REFERRAL_TIERS.map(t => `
+        <div class="reward-tier ${state.activated >= t.need ? "earned" : "locked"}">
+          <span class="reward-tier-emoji">${t.emoji}</span>
+          <div><div class="reward-tier-name">${t.name}</div><div class="reward-tier-desc">${t.unlock}</div></div>
+          <span class="reward-tier-need">${state.activated >= t.need ? "✓ earned" : t.need + " invite" + (t.need > 1 ? "s" : "")}</span>
+        </div>`).join("")}
+      <div style="display:flex;gap:8px;margin-top:12px">
+        <button type="button" class="btn-primary" style="flex:1" id="rwShareBtn">📲 Share invite link</button>
+        <button type="button" class="btn-ghost" id="rwQrBtn">🔳 QR</button>
+        <button type="button" class="btn-ghost" id="rwCopyBtn">📋</button>
+      </div>
+      <p style="font-size:12px;color:var(--text3);margin:10px 0 0">
+        A friend counts after they open your link and come back the next day (or install the app).
+        <a href="leaderboard.html">See the leaderboard →</a>
+      </p>
+    </div>
+
+    <div class="profile-post-card" style="cursor:default">
+      <h3 style="margin:0 0 10px;font-size:15px">🎨 Exclusive themes</h3>
+      <div class="theme-pick-row">
+        ${REWARD_THEMES.map(t => `
+          <button type="button" class="theme-pick ${currentTheme === t.id ? "active" : ""} ${unlocked.has(t.id) ? "" : "locked"}" data-theme-id="${t.id}">
+            ${t.emoji} ${t.name} ${unlocked.has(t.id) ? "" : "🔒"}
+          </button>`).join("")}
+      </div>
+      <p style="font-size:12px;color:var(--text3);margin:8px 0 0">Aurora &amp; Parashar unlock at 5 invites · Midnight+ at a 14-day streak</p>
+    </div>
+
+    <div class="profile-post-card" style="cursor:default">
+      <h3 style="margin:0 0 10px;font-size:15px">✨ Nickname color ${state.activated >= 3 ? "" : "🔒 (3 invites)"}</h3>
+      <div class="nick-color-row">
+        ${NICK_COLORS.map(c => `
+          <button type="button" class="nick-color-dot ${myColor === c ? "active" : ""}" data-color="${c}" title="${c}">
+            <span class="nick-${c}">Aa</span>
+          </button>`).join("")}
+        <button type="button" class="nick-color-dot ${myColor === "" ? "active" : ""}" data-color="" title="Default">✕</button>
+      </div>
+    </div>
+
+    <div class="profile-post-card" style="cursor:default">
+      <h3 style="margin:0 0 6px;font-size:15px">🏠 Rep your hostel</h3>
+      <p style="font-size:12.5px;color:var(--text2);margin:0 0 10px">Every friend you invite scores for your hostel on the <a href="leaderboard.html">hostel leaderboard</a>.</p>
+      <select id="rwHostelSel" class="nav-search" style="width:100%;max-width:280px">
+        <option value="">— pick your hostel —</option>
+        ${HOSTELS.map(h => `<option value="${h}" ${canonicalHostel(state.hostel) === h ? "selected" : ""}>${h}</option>`).join("")}
+      </select>
+    </div>`;
+
+  document.getElementById("rwShareBtn").addEventListener("click", () => openShareSheet({ context: "reward", path: "/" }));
+  document.getElementById("rwQrBtn").addEventListener("click", () => showQrOverlay(refLink));
+  document.getElementById("rwCopyBtn").addEventListener("click", () => {
+    navigator.clipboard?.writeText(refLink).then(() => showToast("📋 Invite link copied!"));
+  });
+  body.querySelectorAll("[data-theme-id]").forEach(btn => btn.addEventListener("click", () => {
+    if (applyRewardTheme(btn.dataset.themeId, state)) renderRewards();
+  }));
+  body.querySelectorAll("[data-color]").forEach(btn => btn.addEventListener("click", () => {
+    if (setNickColor(btn.dataset.color, state)) renderRewards();
+  }));
+  document.getElementById("rwHostelSel").addEventListener("change", (e) => {
+    if (e.target.value) setHostel(e.target.value);
+  });
+}
 
 /* ── SETTINGS TAB (own profile) ── */
 function renderSettings() {

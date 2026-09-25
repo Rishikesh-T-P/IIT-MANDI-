@@ -1,0 +1,275 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <title>Campus World — Explore IIT Mandi in 3D</title>
+  <meta name="description" content="Walk, ride and drive through IIT Mandi's real Kamand valley in 3D — North and South Campus, the campus shuttle on its real timetable, today's mess menu. Free, no sign-in.">
+  <link rel="canonical" href="https://iitmandiforum.pages.dev/world">
+  <meta name="robots" content="index, follow">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="Campus World — Explore IIT Mandi in 3D">
+  <meta property="og:description" content="The real Kamand valley, both campuses, the shuttle on its real timetable. Walk, ride, drive — free, no sign-in.">
+  <meta property="og:url" content="https://iitmandiforum.pages.dev/world">
+  <meta property="og:image" content="https://iitmandiforum.pages.dev/icon-512.png">
+  <meta name="twitter:card" content="summary">
+  <meta name="theme-color" content="#0f1714">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <link rel="manifest" href="manifest.json">
+  <link rel="apple-touch-icon" href="apple-touch-icon.png">
+  <link rel="stylesheet" href="/world/world.css?v=6a2c74882d">
+  <script type="importmap" data-hash="world">
+{
+  "imports": {
+    "three": "/vendor/three/three.module.min.js?v=4d8e72afd9",
+    "/vendor/three/addons/loaders/GLTFLoader.js": "/vendor/three/addons/loaders/GLTFLoader.js?v=11772761f8",
+    "/vendor/three/addons/postprocessing/EffectComposer.js": "/vendor/three/addons/postprocessing/EffectComposer.js?v=06b484269b",
+    "/vendor/three/addons/postprocessing/MaskPass.js": "/vendor/three/addons/postprocessing/MaskPass.js?v=69df96b569",
+    "/vendor/three/addons/postprocessing/OutputPass.js": "/vendor/three/addons/postprocessing/OutputPass.js?v=9d27c81d2b",
+    "/vendor/three/addons/postprocessing/Pass.js": "/vendor/three/addons/postprocessing/Pass.js?v=b512aa1f85",
+    "/vendor/three/addons/postprocessing/SMAAPass.js": "/vendor/three/addons/postprocessing/SMAAPass.js?v=43046b99b9",
+    "/vendor/three/addons/postprocessing/ShaderPass.js": "/vendor/three/addons/postprocessing/ShaderPass.js?v=211b9296e3",
+    "/vendor/three/addons/postprocessing/UnrealBloomPass.js": "/vendor/three/addons/postprocessing/UnrealBloomPass.js?v=cadd843da2",
+    "/vendor/three/addons/shaders/CopyShader.js": "/vendor/three/addons/shaders/CopyShader.js?v=09e1041463",
+    "/vendor/three/addons/shaders/FXAAShader.js": "/vendor/three/addons/shaders/FXAAShader.js?v=121807975f",
+    "/vendor/three/addons/shaders/LuminosityHighPassShader.js": "/vendor/three/addons/shaders/LuminosityHighPassShader.js?v=9276a00ab5",
+    "/vendor/three/addons/shaders/OutputShader.js": "/vendor/three/addons/shaders/OutputShader.js?v=d63453959e",
+    "/vendor/three/addons/shaders/SMAAShader.js": "/vendor/three/addons/shaders/SMAAShader.js?v=37eaaddc77",
+    "/vendor/three/addons/utils/BufferGeometryUtils.js": "/vendor/three/addons/utils/BufferGeometryUtils.js?v=5430276bdb",
+    "/vendor/three/addons/utils/SkeletonUtils.js": "/vendor/three/addons/utils/SkeletonUtils.js?v=683ef0c8d9",
+    "/world/actors/assets.js": "/world/actors/assets.js?v=4821aa3bdd",
+    "/world/actors/camera.js": "/world/actors/camera.js?v=80662ae16d",
+    "/world/actors/character.js": "/world/actors/character.js?v=003ab0fd22",
+    "/world/actors/fauna.js": "/world/actors/fauna.js?v=791bd6fe99",
+    "/world/actors/life.js": "/world/actors/life.js?v=1e1a35b2e8",
+    "/world/actors/vehicles.js": "/world/actors/vehicles.js?v=c2a12033be",
+    "/world/assets/manifest.js": "/world/assets/manifest.js?v=701fe38ff0",
+    "/world/audio/audio.js": "/world/audio/audio.js?v=a52ed388f7",
+    "/world/core/commands.js": "/world/core/commands.js?v=9e247f052c",
+    "/world/core/controls.js": "/world/core/controls.js?v=c349a219c6",
+    "/world/core/events.js": "/world/core/events.js?v=5e6888fd7e",
+    "/world/core/guard.js": "/world/core/guard.js?v=87f462f6b4",
+    "/world/core/live-weather.js": "/world/core/live-weather.js?v=a48c42f7bf",
+    "/world/core/offline.js": "/world/core/offline.js?v=4e50abcd08",
+    "/world/core/save.js": "/world/core/save.js?v=5f829fc4df",
+    "/world/data/achievements.js": "/world/data/achievements.js?v=2c9e375575",
+    "/world/data/activities.js": "/world/data/activities.js?v=1a05911cfa",
+    "/world/data/astro.js": "/world/data/astro.js?v=2c3657fdbf",
+    "/world/data/clearance.js": "/world/data/clearance.js?v=c0671917e8",
+    "/world/data/collision.js": "/world/data/collision.js?v=ddfad75dc5",
+    "/world/data/crowd.js": "/world/data/crowd.js?v=efe52bb4b1",
+    "/world/data/entity-state.js": "/world/data/entity-state.js?v=b88f5685b0",
+    "/world/data/events.js": "/world/data/events.js?v=968a1c4755",
+    "/world/data/explore.js": "/world/data/explore.js?v=678fcbf85a",
+    "/world/data/floorplan.js": "/world/data/floorplan.js?v=6805808c5f",
+    "/world/data/fm.js": "/world/data/fm.js?v=09a9f03546",
+    "/world/data/ground.js": "/world/data/ground.js?v=dd1d64626c",
+    "/world/data/heightfield.js": "/world/data/heightfield.js?v=3446960795",
+    "/world/data/hrtc.js": "/world/data/hrtc.js?v=b644b9b698",
+    "/world/data/hunt.js": "/world/data/hunt.js?v=897827fa86",
+    "/world/data/i18n.js": "/world/data/i18n.js?v=2ab71852ee",
+    "/world/data/layout.js": "/world/data/layout.js?v=f2b6aae23a",
+    "/world/data/map.js": "/world/data/map.js?v=7243832e51",
+    "/world/data/minigames.js": "/world/data/minigames.js?v=23f74f851d",
+    "/world/data/missions.js": "/world/data/missions.js?v=fda027b153",
+    "/world/data/myday.js": "/world/data/myday.js?v=040fa85609",
+    "/world/data/navigation-intent.js": "/world/data/navigation-intent.js?v=8ebfb94431",
+    "/world/data/notes.js": "/world/data/notes.js?v=6977d74aa5",
+    "/world/data/outer.js": "/world/data/outer.js?v=e68261c1b2",
+    "/world/data/photobook.js": "/world/data/photobook.js?v=c4072b5bce",
+    "/world/data/pickups.js": "/world/data/pickups.js?v=1dc2006645",
+    "/world/data/placement.js": "/world/data/placement.js?v=becc7e0900",
+    "/world/data/progression.js": "/world/data/progression.js?v=7fc5c03f1f",
+    "/world/data/qr.js": "/world/data/qr.js?v=b2e90bb59a",
+    "/world/data/races.js": "/world/data/races.js?v=c7269032f9",
+    "/world/data/roadgraph.js": "/world/data/roadgraph.js?v=fe5f39e65b",
+    "/world/data/shuttle.js": "/world/data/shuttle.js?v=0b20cd0e20",
+    "/world/data/vehicle-defs.js": "/world/data/vehicle-defs.js?v=90d60fd105",
+    "/world/data/world-data.js": "/world/data/world-data.js?v=1ffec67fe3",
+    "/world/engine.js": "/world/engine.js?v=29eb76ba44",
+    "/world/features/dog.js": "/world/features/dog.js?v=7b417ce703",
+    "/world/features/extras.js": "/world/features/extras.js?v=591a9c96a8",
+    "/world/features/haptics.js": "/world/features/haptics.js?v=c65e7ca8fb",
+    "/world/features/hunt.js": "/world/features/hunt.js?v=87d2484ee5",
+    "/world/features/sandbox.js": "/world/features/sandbox.js?v=9024669528",
+    "/world/features/screensaver.js": "/world/features/screensaver.js?v=f7b12e4c6b",
+    "/world/features/seasons.js": "/world/features/seasons.js?v=216d6f2d8e",
+    "/world/features/showoff.js": "/world/features/showoff.js?v=3ec5dd2c09",
+    "/world/features/tricks.js": "/world/features/tricks.js?v=b4864c8a64",
+    "/world/features/wildlife.js": "/world/features/wildlife.js?v=2c63a477dc",
+    "/world/geomkit/buildings.js": "/world/geomkit/buildings.js?v=a313112171",
+    "/world/geomkit/roads.js": "/world/geomkit/roads.js?v=735f38c001",
+    "/world/geomkit/scatter.js": "/world/geomkit/scatter.js?v=0fa5f05795",
+    "/world/geomkit/terrain.js": "/world/geomkit/terrain.js?v=f4073ce5e4",
+    "/world/interiors/interiors.js": "/world/interiors/interiors.js?v=2b359d6c4c",
+    "/world/main.js": "/world/main.js?v=ece26f37e0",
+    "/world/render/buildings.js": "/world/render/buildings.js?v=511ba50344",
+    "/world/render/effects.js": "/world/render/effects.js?v=f71da52bb8",
+    "/world/render/geo.js": "/world/render/geo.js?v=abf0d87768",
+    "/world/render/ground.js": "/world/render/ground.js?v=1f79e2ce34",
+    "/world/render/outer.js": "/world/render/outer.js?v=bfe099aab7",
+    "/world/render/post.js": "/world/render/post.js?v=83609868bb",
+    "/world/render/props.js": "/world/render/props.js?v=bbb93e2706",
+    "/world/render/quality.js": "/world/render/quality.js?v=b0c0880f72",
+    "/world/render/roads.js": "/world/render/roads.js?v=450ecc7cb1",
+    "/world/render/sky.js": "/world/render/sky.js?v=f2d74b8b7e",
+    "/world/render/terrain.js": "/world/render/terrain.js?v=ec0f68b2e6",
+    "/world/render/vegetation.js": "/world/render/vegetation.js?v=3b4783486f",
+    "/world/render/water.js": "/world/render/water.js?v=77388c4b95",
+    "/world/render/weather.js": "/world/render/weather.js?v=0f735e6409",
+    "/world/render/wonders.js": "/world/render/wonders.js?v=2e22a36379",
+    "/world/sim/drone-race.js": "/world/sim/drone-race.js?v=d8208db0c1",
+    "/world/sim/flight.js": "/world/sim/flight.js?v=9284b97557",
+    "/world/sim/player-physics.js": "/world/sim/player-physics.js?v=b9922541ee",
+    "/world/sim/raft.js": "/world/sim/raft.js?v=9940925ffb",
+    "/world/sim/replay.js": "/world/sim/replay.js?v=2d66ce0b10",
+    "/world/sim/tricks.js": "/world/sim/tricks.js?v=1354b47e2f",
+    "/world/sim/vehicle-physics.js": "/world/sim/vehicle-physics.js?v=5e0edb4202",
+    "/world/systems/districts.js": "/world/systems/districts.js?v=fd5f98d9ab",
+    "/world/systems/extras-ctx.js": "/world/systems/extras-ctx.js?v=b90583158e",
+    "/world/systems/interaction.js": "/world/systems/interaction.js?v=001fe68181",
+    "/world/systems/jobs.js": "/world/systems/jobs.js?v=694f139618",
+    "/world/systems/looks.js": "/world/systems/looks.js?v=02aea042fb",
+    "/world/systems/loop.js": "/world/systems/loop.js?v=a37a31bd9c",
+    "/world/systems/minigame.js": "/world/systems/minigame.js?v=d3dce8777a",
+    "/world/systems/minigames-ui.js": "/world/systems/minigames-ui.js?v=0d3d9da22e",
+    "/world/systems/navigation.js": "/world/systems/navigation.js?v=ac5e7dd765",
+    "/world/systems/onboard-ui.js": "/world/systems/onboard-ui.js?v=9c7f65ffc9",
+    "/world/systems/overview.js": "/world/systems/overview.js?v=653d0ef6b3",
+    "/world/systems/phone-app.js": "/world/systems/phone-app.js?v=aa060e0291",
+    "/world/systems/photo.js": "/world/systems/photo.js?v=0c1b41ec43",
+    "/world/systems/player-mode.js": "/world/systems/player-mode.js?v=c9cb31746b",
+    "/world/systems/progression.js": "/world/systems/progression.js?v=85a0f1d808",
+    "/world/systems/races.js": "/world/systems/races.js?v=5bfdf8da5b",
+    "/world/systems/stars.js": "/world/systems/stars.js?v=2356c4cdbf",
+    "/world/systems/test-api.js": "/world/systems/test-api.js?v=ba2e6de5f4",
+    "/world/systems/weather.js": "/world/systems/weather.js?v=a9febd7da3",
+    "/world/systems/wonders.js": "/world/systems/wonders.js?v=6e2bf9e993",
+    "/world/ui/focus.js": "/world/ui/focus.js?v=ae95275ac5",
+    "/world/ui/hud.js": "/world/ui/hud.js?v=df60806cc0",
+    "/world/ui/mapscreen.js": "/world/ui/mapscreen.js?v=acb78e457c",
+    "/world/ui/minigame.js": "/world/ui/minigame.js?v=2eac028c37",
+    "/world/ui/panels.js": "/world/ui/panels.js?v=8699bc0de9",
+    "/world/ui/phone.js": "/world/ui/phone.js?v=3ecb9b29cb",
+    "/world/ui/replay.js": "/world/ui/replay.js?v=a8dd50260b",
+    "/world/workers/build.js": "/world/workers/build.js?v=05a0d8978f"
+  }
+}
+</script>
+</head>
+<body class="world-page">
+<main id="worldStage" class="ws">
+  <div id="worldCanvas" class="ws-canvas" aria-label="Campus World 3D view. Use W A S D to move, E to interact, M for the map, drag to look."></div>
+
+  <noscript><div class="w-unavailable"><h1>Campus World needs JavaScript</h1><p>Please enable it, or go back to the <a href="/">campus home</a>.</p></div></noscript>
+
+  <!-- loading -->
+  <section id="wLoading" class="w-loading" aria-live="polite">
+    <div class="wl-card">
+      <div class="wl-peak" aria-hidden="true">🏔️</div>
+      <p class="wl-kicker">IIT MANDI · CAMPUS WORLD</p>
+      <h1>Kamand valley</h1>
+      <div class="wl-bar"><span id="loadBar"></span></div>
+      <p class="wl-row"><span id="loadStatus">Starting…</span><b id="loadPct">0%</b></p>
+      <p class="wl-tip" id="loadTip"></p>
+    </div>
+  </section>
+
+  <!-- onboarding (customiser first) -->
+  <section id="wOnboard" class="w-onboard" hidden aria-label="Set up your character">
+    <div class="ob-card">
+      <p class="ob-kicker">WELCOME TO KAMAND</p>
+      <div class="ob-steps"></div>
+      <div class="ob-body"></div>
+      <p class="ob-err" aria-live="polite"></p>
+      <div class="ob-nav"><button type="button" id="obBack" class="ob-sec" aria-label="Previous entry step">← Back</button><button type="button" id="obNext" class="ob-pri" aria-label="Continue entry">Next →</button></div>
+      <p class="ob-foot">Solo play · no account · progress stays on this device</p>
+    </div>
+  </section>
+
+  <!-- HUD -->
+  <div class="w-hud" aria-label="Game status">
+    <div class="hud-tl">
+      <div class="hud-pill"><span class="hud-name" id="hudName">Guest</span><span>⭐ <b id="hudPoints">0</b></span><span>🎒 <b id="hudCollect">0/48</b></span><span>📍 <b id="hudPlaces">0</b></span></div>
+      <div class="hud-sub"><span id="hudClock">16:30</span> · <span id="hudMood">Golden hour</span></div>
+    </div>
+    <div class="hud-tr">
+      <canvas id="miniMap" class="hud-mini" width="150" height="150" title="Open map (M)" aria-label="Minimap — tap to open the map"></canvas>
+      <div class="hud-btns">
+        <button type="button" id="hudPhone" aria-label="Phone (P)">📱</button>
+        <button type="button" id="hudMenu" aria-label="Menu and settings">⚙️</button>
+        <button type="button" id="wFull" aria-label="Full screen">⛶</button>
+        <button type="button" id="wExit" aria-label="Leave Campus World">✕</button>
+      </div>
+    </div>
+    <div class="hud-turn" id="hudTurn" aria-live="polite"></div>
+    <button type="button" class="hud-clear-route" id="hudClearRoute" aria-label="Clear navigation route" hidden>Clear route ×</button>
+    <div class="hud-fm" id="fmTicker" aria-live="off"></div>
+    <div class="hud-bl">
+      <div class="hud-loc"><b id="hudLoc"></b><small id="hudLocSub"></small></div>
+      <div class="hud-next-wrap" id="hudNextWrap">
+        <button type="button" class="hud-next" id="hudNext" aria-label="Open Explore map"><span class="hn-key">M</span><span class="hn-body"><small>WHERE TO NEXT?</small><b id="hudNextText">Collect anything with a number</b></span><span class="hn-arrow">›</span></button>
+        <button type="button" class="hud-next-x" id="hudNextX" aria-label="Hide the Where to next card">×</button>
+        <button type="button" class="hud-next-chip" id="hudNextChip" aria-label="Show Where to next">🧭</button>
+      </div>
+    </div>
+    <div class="hud-speed" id="hudSpeed"></div>
+    <div class="hud-prompt" id="hudPrompt"></div>
+    <div class="hud-fps" id="hudFps"></div>
+  </div>
+  <div id="wLabels" class="w-labels" aria-hidden="true"></div>
+
+  <!-- touch -->
+  <div class="w-touch" aria-label="Touch controls">
+    <div id="tJoy" class="t-joy" aria-hidden="true"><span id="tKnob"></span><i>MOVE</i></div>
+    <div class="t-foot">
+      <button type="button" id="tWave" aria-label="Wave">👋</button>
+      <button type="button" id="tJump" aria-label="Jump">⤒</button>
+      <button type="button" id="tAct" class="t-act" aria-label="Interact">E</button>
+    </div>
+    <div class="t-drive">
+      <button type="button" id="tHorn" aria-label="Horn">📯</button>
+      <button type="button" id="tHand" aria-label="Handbrake">⏏</button>
+      <button type="button" id="tExit" class="t-act" aria-label="Exit vehicle">Exit</button>
+    </div>
+    <div class="t-fly">
+      <button type="button" id="tLeave" aria-label="Leave the flight now">✕</button>
+      <button type="button" id="tUp" aria-label="Climb">▲</button>
+      <button type="button" id="tLand" class="t-act" aria-label="Land">🛬</button>
+      <button type="button" id="tDown" aria-label="Descend">▼</button>
+    </div>
+    <div class="t-top"><button type="button" id="tMap" aria-label="Map">🗺️</button><button type="button" id="tCam" aria-label="Camera">📷</button></div>
+  </div>
+
+  <!-- map screen -->
+  <section id="wMap" class="w-screen" hidden aria-label="Campus map">
+    <header><div><small>IIT MANDI · KAMAND</small><h2>Explore campus</h2></div>
+      <div class="map-tabs"><button type="button" data-maptab="places" aria-label="Places">Places</button><button type="button" data-maptab="missions" aria-label="Missions">Missions</button><button type="button" data-maptab="garage" aria-label="Garage">Garage</button><button type="button" id="mapSatellite" aria-label="Real-map satellite overview">🛰️ Satellite</button></div>
+      <button type="button" id="mapClose" class="x" aria-label="Close map">✕</button></header>
+    <div class="map-body">
+      <div class="map-view"><canvas id="mapCanvas"></canvas>
+        <div class="map-ctl"><button type="button" id="mapClearRoute" aria-label="Clear navigation route" title="Clear route">×</button><button type="button" id="mapZoomIn" aria-label="Zoom in">＋</button><button type="button" id="mapZoomOut" aria-label="Zoom out">－</button><button type="button" id="mapCenter" aria-label="Centre on me">◎</button></div>
+        <div class="map-history"><label for="mapYear">Then &amp; Now</label><input id="mapYear" type="range" min="0" max="3" step="1" value="3" aria-label="Satellite image year: 2025"><strong id="mapYearLabel">2025</strong><small id="mapYearSource">Contains modified Copernicus Sentinel data · 10 m</small></div>
+        <label class="map-real" title="Compare the game map with self-hosted satellite imagery">Game <input type="range" id="mapReal" min="0" max="100" value="0" aria-label="Compare with the real satellite view"> Real</label></div>
+      <div class="map-list" id="mapList"></div>
+    </div>
+  </section>
+
+  <!-- settings -->
+  <section id="wSettings" class="w-screen w-settings" hidden aria-label="Settings">
+    <header><div><small>CAMPUS WORLD</small><h2>Settings</h2></div><button type="button" data-close class="x" aria-label="Close settings">✕</button></header>
+    <div class="set-body"></div>
+  </section>
+
+  <!-- real-terrain satellite view -->
+  <section id="wOverview" class="w-overview" hidden><div class="ov-map"></div><p class="ov-status"></p><button type="button" id="ovBack" class="ob-pri" aria-label="Return to Campus World game">← Back to game</button></section>
+
+  <div id="wFade" class="w-fade"></div>
+  <div id="wContext" class="w-unavailable" hidden><h1>Graphics paused</h1><p>Your device paused 3D rendering.</p><button type="button" id="wContextBtn" class="ob-pri" aria-label="Restore 3D graphics">Tap to restore</button></div>
+  <div id="wToasts" class="w-toasts"></div>
+  <div id="wLive" class="sr-only" aria-live="polite"></div>
+</main>
+<script type="module" src="/world/main.js?v=ece26f37e0"></script>
+</body>
+</html>

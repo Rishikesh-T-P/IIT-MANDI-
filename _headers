@@ -4,7 +4,7 @@
   Referrer-Policy: strict-origin-when-cross-origin
   Permissions-Policy: geolocation=(self), camera=(), microphone=(self)
 
-  Content-Security-Policy: default-src 'self'; script-src 'self' 'unsafe-inline' https://www.gstatic.com https://esm.sh; worker-src 'self' blob:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; connect-src 'self' https://*.googleapis.com https://firestore.googleapis.com https://firebase.googleapis.com https://*.firebaseio.com wss://*.firebaseio.com https://api.cloudinary.com https://api.giphy.com https://*.supabase.co wss://*.supabase.co https://tiles.openfreemap.org https://elevation-tiles-prod.s3.amazonaws.com https://server.arcgisonline.com https://services.arcgisonline.com https://basemaps.cartocdn.com; img-src 'self' data: blob: https://res.cloudinary.com https://media.tenor.com https://c.tenor.com https://*.giphy.com https://*.supabase.co https://www.google.com https://*.tile.openstreetmap.org https://tiles.openfreemap.org https://elevation-tiles-prod.s3.amazonaws.com https://server.arcgisonline.com https://services.arcgisonline.com https://basemaps.cartocdn.com; media-src 'self' blob:; object-src 'none'; frame-ancestors 'none';
+  Content-Security-Policy: default-src 'self'; script-src 'self' 'unsafe-inline' https://www.gstatic.com https://esm.sh https://cdn.jsdelivr.net; worker-src 'self' blob:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; connect-src 'self' https://*.googleapis.com https://firestore.googleapis.com https://firebase.googleapis.com https://*.firebaseio.com wss://*.firebaseio.com https://api.cloudinary.com https://api.giphy.com https://*.supabase.co wss://*.supabase.co https://tiles.openfreemap.org https://elevation-tiles-prod.s3.amazonaws.com https://server.arcgisonline.com https://services.arcgisonline.com https://basemaps.cartocdn.com https://api.open-meteo.com; img-src 'self' data: blob: https://res.cloudinary.com https://media.tenor.com https://c.tenor.com https://*.giphy.com https://*.supabase.co https://www.google.com https://*.tile.openstreetmap.org https://tiles.openfreemap.org https://elevation-tiles-prod.s3.amazonaws.com https://server.arcgisonline.com https://services.arcgisonline.com https://basemaps.cartocdn.com; media-src 'self' blob:; object-src 'none'; frame-ancestors 'none';
 
 # HTML: short TTL so deploys roll out fast, but cache is allowed for navigation perf.
 /*.html
@@ -54,8 +54,49 @@
 /calendar-data.js
   Cache-Control: public, max-age=0, must-revalidate
 
+# Same exception: the timetable modules are imported by bare specifier from
+# study/timetable.js, calendar.js and home.js, so they can't be ?v-busted.
+# timetable-data.js is regenerated from the institute spreadsheet each term —
+# keep it revalidating so a corrected schedule actually reaches students.
+/timetable-data.js
+  Cache-Control: public, max-age=0, must-revalidate
+
+/timetable-store.js
+  Cache-Control: public, max-age=0, must-revalidate
+
+/timetable-card.js
+  Cache-Control: public, max-age=0, must-revalidate
+
 /mess-menu-data.js
   Cache-Control: public, max-age=0, must-revalidate
+
+# Same exception: share.js (referral/share sheet) is imported by bare specifier
+# from home.js, subreddit.js and others — keep revalidating so new share
+# contexts / reward hooks roll out immediately.
+/share.js
+  Cache-Control: public, max-age=0, must-revalidate
+
+/share-cards.js
+  Cache-Control: public, max-age=0, must-revalidate
+
+/rewards.js
+  Cache-Control: public, max-age=0, must-revalidate
+
+/vendor/three/three.module.min.js
+  ! Cache-Control
+  Cache-Control: public, max-age=31536000, immutable
+
+/vendor/three/addons/*
+  ! Cache-Control
+  Cache-Control: public, max-age=31536000, immutable
+
+/world/*
+  ! Cache-Control
+  Cache-Control: public, max-age=31536000, immutable
+
+/world/assets/*
+  ! Cache-Control
+  Cache-Control: public, max-age=31536000, immutable
 
 /*.css
   Cache-Control: public, max-age=31536000, immutable

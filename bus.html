@@ -97,6 +97,13 @@
     }
 
     /* Schedule table */
+    .sched-note {
+      display: none; font-size: 12.5px; line-height: 1.5; color: var(--text2);
+      background: var(--surface2); border: 1px solid var(--border);
+      border-radius: var(--radius-lg); padding: 9px 12px; margin-bottom: 10px;
+    }
+    .sched-note b { color: var(--text); }
+    .sched-note a { color: var(--accent); font-weight: 600; text-decoration: none; }
     .sched-filters { display: flex; gap: 6px; margin-bottom: 12px; flex-wrap: wrap; }
     .sched-filter {
       padding: 5px 12px; border-radius: 16px; font-size: 12px; font-weight: 600;
@@ -138,6 +145,146 @@
     .sched-route-tag.n2s { background: #0079d322; color: #0079d3; }
     .sched-route-tag.mandi { background: #f0a03022; color: #f0a030; }
     .sched-route-tag.hrtc { background: #ff444422; color: #ff4444; }
+    .sched-day-badge {
+      display: inline-flex; align-items: center; margin-left: 6px; padding: 1px 7px;
+      font-size: 10px; font-weight: 700; border-radius: 8px; white-space: nowrap;
+      background: var(--card2, rgba(128,128,128,.15)); color: var(--text2);
+      border: 1px solid transparent;
+    }
+    /* day-badge tints: weekday=terracotta, sun/hol=blue, daily=green, sat=amber */
+    .sched-day-badge.d-week  { background: var(--accent-bg, rgba(212,112,74,.15)); color: var(--accent); }
+    .sched-day-badge.d-sun   { background: #0079d31f; color: #4dabf7; }
+    .sched-day-badge.d-daily { background: #46d1601f; color: #46d160; }
+    .sched-day-badge.d-sat   { background: #f0a0301f; color: #f0a030; }
+    [data-theme="light"] .sched-day-badge.d-sun   { color: #1971c2; }
+    [data-theme="light"] .sched-day-badge.d-daily { color: #2b8a3e; }
+    [data-theme="light"] .sched-day-badge.d-sat   { color: #b07515; }
+    .sched-day-badge.off { opacity: .6; font-style: italic; }
+
+    /* per-letter bus chips (deterministic hue from the letter) */
+    .bus-chip {
+      display: inline-flex; align-items: center; justify-content: center;
+      min-width: 20px; height: 20px; padding: 0 5px; margin-right: 4px;
+      border-radius: 999px; font-size: 11px; font-weight: 800; vertical-align: middle;
+      background: hsla(var(--chip-h), 70%, 55%, .16);
+      color: hsl(var(--chip-h), 75%, 70%);
+      border: 1px solid hsla(var(--chip-h), 70%, 50%, .35);
+    }
+    [data-theme="light"] .bus-chip { color: hsl(var(--chip-h), 65%, 34%); }
+    .bus-chip-txt {
+      background: var(--surface3, rgba(128,128,128,.15)); color: var(--text2);
+      border-color: var(--border); min-width: auto;
+    }
+    .bus-select-card .bus-chip { min-width: 26px; height: 26px; font-size: 14px; margin-right: 0; }
+
+    /* schedule "now" divider */
+    .sched-now-row td { padding: 4px 8px; border-bottom: none; background: transparent; }
+    .sched-now-wrap { display: flex; align-items: center; gap: 8px; }
+    .sched-now-line { flex: 1; height: 2px; border-radius: 1px; background: linear-gradient(90deg, transparent, #ff922b); }
+    .sched-now-wrap .sched-now-line:last-child { background: linear-gradient(90deg, #ff922b, transparent); }
+    .sched-now-pill {
+      font-size: 10px; font-weight: 800; letter-spacing: .5px; color: #fff; white-space: nowrap;
+      background: linear-gradient(135deg, #e8590c, #ff922b); padding: 2px 10px; border-radius: 999px;
+      animation: nowPulse 2s infinite;
+    }
+    @keyframes nowPulse {
+      0%   { box-shadow: 0 0 0 0 rgba(232,89,12,.35); }
+      70%  { box-shadow: 0 0 0 7px transparent; }
+      100% { box-shadow: 0 0 0 0 transparent; }
+    }
+
+    /* collapsed past rows + expander */
+    .sched-past-hidden { display: none; }
+    .sched-expander td { padding: 0; border-bottom: 1px solid var(--border); }
+    .sched-expander-btn {
+      width: 100%; min-height: 40px; padding: 8px; border: none; cursor: pointer;
+      background: var(--surface2); color: var(--text2);
+      font-family: inherit; font-size: 12px; font-weight: 600;
+    }
+    .sched-expander-btn:hover { color: var(--accent); }
+
+    /* day-preview segmented control */
+    .sched-preview {
+      display: flex; margin-bottom: 10px; border: 1px solid var(--border);
+      border-radius: 10px; overflow: hidden; background: var(--surface2);
+    }
+    .sp-btn {
+      flex: 1; min-height: 40px; padding: 7px 6px; border: none; cursor: pointer;
+      font-family: inherit; font-size: 12px; font-weight: 700;
+      background: transparent; color: var(--text2); transition: all .15s;
+    }
+    .sp-btn + .sp-btn { border-left: 1px solid var(--border); }
+    .sp-btn.active { background: var(--accent); color: #fff; }
+    .sp-btn:not(.active):hover { background: var(--surface3); color: var(--text); }
+
+    /* hero (next departure) card — fixed sunset palette, theme-invariant */
+    .bus-hero {
+      position: relative; overflow: hidden; color: #fff; border: 1px solid transparent;
+      background: linear-gradient(135deg, #e8590c 0%, #ff922b 55%, #ffc078 130%);
+      box-shadow: 0 8px 28px rgba(232,89,12,.35);
+      padding: 16px 16px 14px;
+    }
+    .bus-hero:hover { border-color: transparent; }
+    .bus-hero::after {
+      content: ""; position: absolute; inset: 0; pointer-events: none;
+      background: radial-gradient(120% 90% at 85% -10%, rgba(255,255,255,.28), transparent 55%);
+    }
+    .bus-hero > * { position: relative; z-index: 1; }
+    .bus-hero .bus-name, .bus-hero .bus-time { color: #fff; }
+    .bus-hero .bus-route, .bus-hero .bus-arrives { color: #fff; opacity: .85; }
+    .bus-hero .bus-eta { background: rgba(255,255,255,.22); color: #fff; }
+    .bus-hero .bus-eta.soon, .bus-hero .bus-eta.medium, .bus-hero .bus-eta.far { background: rgba(255,255,255,.22); color: #fff; }
+    .bus-hero .bus-chip { background: rgba(255,255,255,.22); color: #fff; border-color: rgba(255,255,255,.35); }
+    .bus-hero .bus-countdown { color: #fff; }
+    .bus-hero .bus-countdown.departing { color: #eaffea; }
+    .hero-count {
+      font-size: 26px; font-weight: 800; margin-top: 8px;
+      font-variant-numeric: tabular-nums; text-shadow: 0 1px 8px rgba(0,0,0,.18);
+    }
+    .hero-progress { height: 4px; margin-top: 10px; border-radius: 2px; background: rgba(255,255,255,.25); overflow: hidden; }
+    .hero-progress-fill {
+      height: 100%; border-radius: 2px; background: #fff;
+      box-shadow: 0 0 8px rgba(255,255,255,.7); transition: width 1s linear;
+    }
+    .hero-route {
+      display: flex; align-items: center; gap: 8px; margin-top: 10px;
+      font-size: 11px; font-weight: 700; letter-spacing: .3px;
+    }
+    .hr-track { flex: 1; display: flex; align-items: center; }
+    .hr-line { flex: 1; height: 2px; background: rgba(255,255,255,.5); }
+    .hr-dot { width: 8px; height: 8px; border-radius: 50%; background: rgba(255,255,255,.4); flex: none; }
+    .hr-dot.on { background: #fff; box-shadow: 0 0 0 3px rgba(255,255,255,.3); }
+    .bus-hero .bus-remind-btn { background: rgba(255,255,255,.16); color: #fff; border-color: rgba(255,255,255,.4); }
+
+    /* glassy summer banner */
+    .summer-banner {
+      margin: 0 0 14px; padding: 10px 14px; display: flex; align-items: center; gap: 8px;
+      font-size: 13px; color: var(--text); line-height: 1.5; border-radius: 12px;
+      background: var(--surface2);
+      background: color-mix(in srgb, var(--surface2) 80%, transparent);
+      -webkit-backdrop-filter: blur(12px) saturate(1.3); backdrop-filter: blur(12px) saturate(1.3);
+      border: 1px solid var(--border); border-top: 2px solid #ff922b;
+      box-shadow: 0 4px 18px rgba(232,89,12,.12);
+    }
+    .sb-count {
+      margin-left: auto; font-size: 11px; font-weight: 800; white-space: nowrap; color: #fff;
+      background: linear-gradient(135deg, #e8590c, #ff922b); padding: 3px 10px; border-radius: 999px;
+    }
+
+    /* staggered entrance for next-bus cards */
+    @keyframes cardIn { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+    .next-bus-list .bus-card { animation: cardIn .28s ease both; animation-delay: calc(var(--i, 0) * 30ms); }
+
+    @media (prefers-reduced-motion: reduce) {
+      .sched-now-pill { animation: none; }
+      .next-bus-list .bus-card { animation: none; }
+      .hero-progress-fill { transition: none; }
+    }
+    @media (max-width: 420px) {
+      .bus-chip { min-width: 18px; height: 18px; font-size: 10px; }
+      .hero-count { font-size: 22px; }
+      .bus-hero .bus-card-top { flex-wrap: wrap; }
+    }
 
     .sched-scroll { max-height: 60vh; overflow-y: auto; border-radius: 10px; border: 1px solid var(--border); }
     @media (max-width: 600px) { .sched-scroll { max-height: 65vh; } }
@@ -157,90 +304,136 @@
 
     /* Live map (MapLibre GL — 3D terrain) */
     #liveMap {
-      height: 380px; border-radius: 12px; border: 1px solid var(--border);
+      position: relative; height: 380px; border-radius: 14px; border: 1px solid var(--border);
       overflow: hidden; z-index: 0; background: var(--surface2);
     }
+    /* cinematic inset vignette (stronger in 3D); doubles as fog haze + lightning flash surface */
+    #liveMap::after {
+      content: ""; position: absolute; inset: 0; pointer-events: none; z-index: 2;
+      box-shadow: inset 0 0 70px rgba(0,0,0,.30); opacity: .45;
+      transition: opacity .6s, background .12s; border-radius: 14px;
+    }
+    #liveMap.map3d::after { opacity: .8; }
+    #liveMap.wx-fog::after { box-shadow: inset 0 0 140px rgba(202,210,220,.55); opacity: 1; }
+    #liveMap.wx-flash::after { background: rgba(255,255,255,.3); }
+    .map-wx-canvas { position: absolute; inset: 0; z-index: 1; pointer-events: none; }
+    .map-wx-chip {
+      position: absolute; left: 10px; bottom: 30px; z-index: 3; pointer-events: none;
+      font-size: 11.5px; font-weight: 700; color: #fff; letter-spacing: .2px;
+      background: rgba(14,18,26,.72); backdrop-filter: blur(8px) saturate(1.2); -webkit-backdrop-filter: blur(8px) saturate(1.2);
+      border: 1px solid rgba(255,255,255,.22); border-radius: 999px; padding: 4px 11px;
+      box-shadow: 0 2px 12px rgba(0,0,0,.35);
+    }
+    .map-shimmer {
+      position: absolute; inset: 0; z-index: 4; pointer-events: none; opacity: 1; transition: opacity .8s;
+      background: linear-gradient(110deg, #10141c 20%, #1c2534 45%, #10141c 70%); background-size: 220% 100%;
+      animation: shimmerMove 1.3s linear infinite;
+    }
+    .map-shimmer.gone { opacity: 0; }
+    @keyframes shimmerMove { to { background-position: -220% 0; } }
     .maplibregl-map { font: inherit; }
+    /* glass chrome */
     .maplibregl-popup-content {
-      background: var(--surface); color: var(--text); border: 1px solid var(--border);
-      border-radius: 10px; box-shadow: 0 6px 20px rgba(0,0,0,.3); font-size: 13px; padding: 10px 12px;
+      background: var(--surface); background: color-mix(in srgb, var(--surface) 84%, transparent);
+      backdrop-filter: blur(14px) saturate(1.35); -webkit-backdrop-filter: blur(14px) saturate(1.35);
+      color: var(--text); border: 1px solid rgba(255,255,255,.14); border-top: 2px solid #ff922b;
+      border-radius: 14px; box-shadow: 0 10px 32px rgba(0,0,0,.35); font-size: 13px; padding: 11px 13px;
     }
     .maplibregl-popup-tip { border-top-color: var(--surface) !important; border-bottom-color: var(--surface) !important; }
-    .maplibregl-ctrl-group { background: var(--surface); border: 1px solid var(--border); }
+    .maplibregl-ctrl-group {
+      background: var(--surface); background: color-mix(in srgb, var(--surface) 80%, transparent);
+      backdrop-filter: blur(10px) saturate(1.3); -webkit-backdrop-filter: blur(10px) saturate(1.3);
+      border: 1px solid rgba(255,255,255,.14); border-radius: 12px; overflow: hidden;
+      box-shadow: 0 4px 16px rgba(0,0,0,.25);
+    }
     .maplibregl-ctrl-group button + button { border-top: 1px solid var(--border); }
+    .maplibregl-ctrl-scale {
+      background: rgba(14,18,26,.55); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px);
+      color: #fff; font-size: 10px; border: 1px solid rgba(255,255,255,.25); border-top: none;
+      border-radius: 0 0 8px 8px; opacity: .85;
+    }
     .maplibregl-ctrl-attrib { font-size: 9px; }
-    /* ── Animated side-profile bus with revolving wheels ── */
-    .bus-veh {
-      position: relative; width: 46px; height: 30px; cursor: pointer; will-change: transform;
-      transform-origin: 50% 80%;
+    /* ── Top-down bus that steers with the road ────────────────────────────
+       MapLibre owns the marker element's transform (position + rotation +
+       pitch flattening) — ALL visual transforms live on inner children.
+       The ID chip counter-rotates via --cbrg so it always reads upright. */
+    .bus-veh { position: relative; width: 30px; height: 62px; cursor: pointer; will-change: transform; --bus-c1: #35b45c; --bus-c2: #2e9e48; }
+    .veh-rig { position: absolute; inset: 0; transform: scale(var(--mscale, 1)); transform-origin: 50% 50%; }
+    .veh-top { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; filter: drop-shadow(0 1px 1.5px rgba(0,0,0,.45)); }
+    .b-body { fill: var(--bus-c1); stroke: rgba(255,255,255,.92); stroke-width: 1.5; }
+    .b-roof { fill: var(--bus-c2); opacity: .92; }
+    .b-windshield { fill: #14202e; opacity: .92; }
+    .b-rearwin { fill: #16232f; opacity: .8; }
+    .b-hatch { fill: rgba(255,255,255,.3); }
+    .b-mirror { fill: #202634; opacity: .85; }
+    .b-head { fill: #ffe9a8; opacity: 0; transition: opacity .5s; }
+    .b-brake { fill: #ff5a52; opacity: 0; transition: opacity .3s; }
+    /* headlights after dark; brake lights when a live bus sits at a stop */
+    #liveMap.tod-night .b-head, #liveMap.tod-dusk .b-head { opacity: .95; }
+    .bus-veh.live:not(.moving):not(.stale) .b-brake { opacity: .9; }
+    /* headlight cone on the road at night while moving */
+    .veh-lights {
+      position: absolute; left: 50%; top: -17px; width: 26px; height: 18px; transform: translateX(-50%);
+      background: linear-gradient(to top, rgba(255,236,170,.42), rgba(255,236,170,0));
+      clip-path: polygon(34% 100%, 66% 100%, 100% 0, 0 0); opacity: 0; transition: opacity .5s; pointer-events: none;
     }
-    .bus-veh.face-south { transform: scaleX(-1); }              /* face travel direction */
-    /* GPS dropped → dead-reckoned "estimated" position: slightly translucent + soft blue ring */
-    .bus-veh.estimated { opacity: .8; }
-    .bus-veh.estimated .veh-body { box-shadow: 0 0 0 2px rgba(91,156,255,.55), 0 0 8px rgba(91,156,255,.4); }
-    .bus-veh.moving .veh-body { animation: vehBob .5s ease-in-out infinite; }
-    @keyframes vehBob { 0%,100% { transform: translateY(0); } 50% { transform: translateY(-1px); } }
-    .veh-body {
-      position: absolute; left: 4px; right: 4px; top: 4px; height: 17px; z-index: 2;
-      border-radius: 6px 7px 5px 5px; background: linear-gradient(#3fbf63, #2e9e48);
-      border: 1.5px solid rgba(255,255,255,.92); box-shadow: 0 2px 6px rgba(0,0,0,.4);
+    #liveMap.tod-night .bus-veh.moving .veh-lights, #liveMap.tod-dusk .bus-veh.moving .veh-lights { opacity: .8; }
+    /* speed streaks trail behind while moving (speed sets --spin) */
+    .veh-streaks { position: absolute; left: 50%; bottom: -14px; width: 22px; height: 16px; transform: translateX(-50%); opacity: 0; transition: opacity .4s; pointer-events: none; }
+    .bus-veh.moving .veh-streaks { opacity: .7; }
+    .veh-streaks i {
+      position: absolute; top: 0; width: 2px; height: 9px; border-radius: 1px;
+      background: linear-gradient(rgba(255,255,255,.75), rgba(255,255,255,0));
+      animation: streak var(--spin, .6s) linear infinite;
     }
-    .veh-windows {
-      position: absolute; left: 4px; top: 3px; width: 22px; height: 6px; border-radius: 2px;
-      background: linear-gradient(#cde8ff, #9fd2f5); opacity: .92;
-      box-shadow: 7px 0 0 -1px rgba(0,0,0,.12), 14px 0 0 -1px rgba(0,0,0,.12);
-    }
-    .veh-id {
-      position: absolute; right: 3px; top: 1px; font-size: 11px; font-weight: 800; color: #fff;
-      line-height: 15px; text-shadow: 0 1px 1px rgba(0,0,0,.35);
-    }
-    .bus-veh.face-south .veh-id { transform: scaleX(-1); }      /* keep letter readable */
-    .veh-wheel {
-      position: absolute; bottom: 1px; width: 11px; height: 11px; border-radius: 50%; z-index: 3;
-      background: #15171c; border: 1.5px solid #3a3f49; box-shadow: 0 1px 2px rgba(0,0,0,.5);
-    }
-    .veh-wheel::before {
-      content: ""; position: absolute; inset: 2px; border-radius: 50%;
-      background: conic-gradient(#9aa3b2 0 12%, #2b2f37 0 25%, #9aa3b2 0 37%, #2b2f37 0 50%, #9aa3b2 0 62%, #2b2f37 0 75%, #9aa3b2 0 87%, #2b2f37 0);
-    }
-    .bus-veh.moving .veh-wheel::before { animation: wheelspin var(--spin, .6s) linear infinite; }
-    @keyframes wheelspin { to { transform: rotate(360deg); } }
-    .veh-wheel.w1 { left: 7px; } .veh-wheel.w2 { right: 7px; }
+    .veh-streaks i:nth-child(1) { left: 4px; } .veh-streaks i:nth-child(2) { left: 10px; animation-delay: .12s; } .veh-streaks i:nth-child(3) { left: 16px; animation-delay: .24s; }
+    @keyframes streak { from { transform: translateY(-4px); opacity: .9; } to { transform: translateY(10px); opacity: 0; } }
     .veh-shadow {
-      position: absolute; left: 50%; bottom: -2px; width: 34px; height: 6px; z-index: 0;
-      transform: translateX(-50%); border-radius: 50%;
-      background: radial-gradient(ellipse, rgba(0,0,0,.38) 0%, rgba(0,0,0,0) 70%);
+      position: absolute; left: 50%; top: 50%; width: 36px; height: 62px; transform: translate(-50%,-50%); z-index: -1;
+      border-radius: 50%; background: radial-gradient(ellipse, rgba(0,0,0,.30) 0%, rgba(0,0,0,0) 66%);
     }
-    #liveMap.map3d .veh-shadow { width: 42px; height: 9px; bottom: -4px; background: radial-gradient(ellipse, rgba(0,0,0,.45) 0%, rgba(0,0,0,0) 72%); }
-    /* 3D-mesh mode: a real three.js bus draws the vehicle; DOM keeps only a floating letter + tag */
-    #liveMap.mesh-mode .veh-wheel, #liveMap.mesh-mode .veh-shadow, #liveMap.mesh-mode .veh-windows { display: none; }
-    #liveMap.mesh-mode .veh-body { background: transparent; border: none; box-shadow: none; }
-    #liveMap.mesh-mode .veh-id { transform: translateY(-15px); text-shadow: 0 1px 3px #000, 0 0 5px #000; }
-    #liveMap.mesh-mode .bus-veh.face-south .veh-id { transform: translateY(-15px) scaleX(-1); }
+    #liveMap.map3d .veh-shadow { background: radial-gradient(ellipse, rgba(0,0,0,.40) 0%, rgba(0,0,0,0) 70%); }
     .veh-glow {
-      position: absolute; inset: -6px -2px; border-radius: 50%; z-index: 0;
-      background: radial-gradient(circle, rgba(70,209,96,.45) 0%, rgba(70,209,96,0) 68%);
-      animation: liveGlow 1.6s ease-in-out infinite;
+      position: absolute; left: 50%; top: 50%; width: 56px; height: 56px; transform: translate(-50%,-50%); z-index: -2;
+      border-radius: 50%; background: radial-gradient(circle, rgba(70,209,96,.4) 0%, rgba(70,209,96,0) 66%);
+      animation: liveGlow 1.8s ease-in-out infinite;
     }
-    .veh-tag {
-      position: absolute; top: -10px; left: 50%; transform: translateX(-50%); z-index: 4;
-      font-size: 8px; font-weight: 800; letter-spacing: .4px; color: #fff;
-      background: #2e9e48; padding: 0 4px; border-radius: 6px; line-height: 12px; box-shadow: 0 1px 3px rgba(0,0,0,.4);
+    /* floating glass ID chip — counter-rotated so it stays upright and readable */
+    .veh-chip {
+      position: absolute; left: 50%; top: 50%; z-index: 5;
+      transform: translate(-50%,-50%) rotate(var(--cbrg, 0deg)) translateY(-36px);
+      display: flex; align-items: center; gap: 3px; padding: 1px 6px 1px 6px;
+      background: rgba(14,18,26,.78); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px);
+      border: 1px solid rgba(255,255,255,.28); border-radius: 9px; box-shadow: 0 2px 8px rgba(0,0,0,.35);
+      white-space: nowrap;
     }
-    .bus-veh.face-south .veh-tag { transform: translateX(-50%) scaleX(-1); }
+    .veh-id { font-size: 11px; font-weight: 800; color: #fff; line-height: 15px; }
+    .veh-tag { font-size: 7.5px; font-weight: 800; letter-spacing: .4px; color: #5deda2; line-height: 15px; }
     .bus-veh.live .veh-tag::after { content: "LIVE"; }
+    /* GPS dropped → dead-reckoned: translucent + cool blue */
+    .bus-veh.estimated { opacity: .85; }
+    .bus-veh.estimated .veh-glow { background: radial-gradient(circle, rgba(91,156,255,.42) 0%, rgba(91,156,255,0) 66%); }
+    .bus-veh.estimated .veh-tag { color: #8ab8ff; }
+    .bus-veh.estimated .veh-tag::after { content: "EST"; }
     /* approximate (single source) → amber */
-    .bus-veh.approx .veh-body { background: linear-gradient(#e2a23c, #c8862a); }
-    .bus-veh.approx .veh-glow { background: radial-gradient(circle, rgba(240,160,48,.42) 0%, rgba(240,160,48,0) 68%); }
-    .bus-veh.approx .veh-tag { background: #c8862a; }
+    .bus-veh.approx { --bus-c1: #e2a23c; --bus-c2: #c8862a; }
+    .bus-veh.approx .veh-glow { background: radial-gradient(circle, rgba(240,160,48,.4) 0%, rgba(240,160,48,0) 66%); }
+    .bus-veh.approx .veh-tag { color: #ffce7a; }
     .bus-veh.approx .veh-tag::after { content: "~LIVE"; }
-    /* scheduled (timetable ghost) → blue, lighter glow */
-    .bus-veh.sched .veh-body { background: linear-gradient(#4f97e8, #2f7fe0); }
-    .bus-veh.sched .veh-glow { background: radial-gradient(circle, rgba(64,150,255,.42) 0%, rgba(64,150,255,0) 68%); animation: schedPulse 2s ease-in-out infinite; }
+    /* scheduled (timetable ghost) → cool blue, softer presence */
+    .bus-veh.sched { --bus-c1: #4f97e8; --bus-c2: #2f7fe0; opacity: .85; }
+    .bus-veh.sched .veh-glow { background: radial-gradient(circle, rgba(64,150,255,.35) 0%, rgba(64,150,255,0) 66%); animation: schedPulse 2.2s ease-in-out infinite; }
     .bus-veh.sched .veh-tag { display: none; }
-    .bus-veh.stale { opacity: .5; filter: grayscale(.55); }
-    @keyframes liveGlow { 0%,100% { transform: scale(1); opacity: .9; } 50% { transform: scale(1.3); opacity: .55; } }
-    @keyframes schedPulse { 0%,100% { transform: scale(1); opacity: .8; } 50% { transform: scale(1.35); opacity: .45; } }
+    .bus-veh.stale { opacity: .5; filter: grayscale(.6); }
+    /* 3D-mesh mode: the three.js bus is the vehicle; DOM keeps only the glass chip */
+    #liveMap.mesh-mode .veh-rig, #liveMap.mesh-mode .veh-glow { display: none; }
+    #liveMap.mesh-mode .veh-chip { transform: translate(-50%,-50%) translateY(-26px); }
+    @keyframes liveGlow { 0%,100% { transform: translate(-50%,-50%) scale(1); opacity: .9; } 50% { transform: translate(-50%,-50%) scale(1.3); opacity: .55; } }
+    @keyframes schedPulse { 0%,100% { transform: translate(-50%,-50%) scale(1); opacity: .8; } 50% { transform: translate(-50%,-50%) scale(1.35); opacity: .45; } }
+    @media (prefers-reduced-motion: reduce) {
+      .veh-streaks, .map-shimmer { display: none; }
+      .veh-glow, .bus-veh.sched .veh-glow { animation: none; }
+    }
     /* "you are here" viewer marker */
     .you-marker { width: 16px; height: 16px; }
     .you-marker .you-dot { position: absolute; inset: 3px; border-radius: 50%; background: #2f7fe0; border: 2px solid #fff; box-shadow: 0 0 0 1px #2f7fe0; }
@@ -266,17 +459,12 @@
       background: var(--accent-bg); border: 1px solid var(--accent); border-radius: 10px;
     }
     .home-stop-banner b { color: var(--text); }
-    /* bus-stop shelter marker */
-    .bus-stop-pin .bus-stop-dot {
-      width: 10px; height: 13px; border-radius: 3px 3px 0 0; background: var(--accent);
-      border: 1.5px solid #fff; box-shadow: 0 1px 3px rgba(0,0,0,.4); position: relative;
-    }
-    .bus-stop-pin .bus-stop-dot::after {
-      content: "🚏"; position: absolute; left: 50%; top: 50%; transform: translate(-50%,-52%); font-size: 9px;
-    }
-    /* stop arrival pulse */
-    .bus-stop-pin.near .bus-stop-dot { animation: stopPulse 1s ease-in-out infinite; }
-    @keyframes stopPulse { 0%,100% { box-shadow: 0 0 0 1px var(--accent); } 50% { box-shadow: 0 0 0 6px rgba(255,122,69,.35); } }
+    /* stop arrival / approach pulses (colors via per-campus --stop-c → currentColor) */
+    .bus-stop-pin.near .bus-stop-dot { animation: stopPulse .9s ease-in-out infinite; }
+    .bus-stop-pin.approach .bus-stop-dot { animation: stopBreath 2.2s ease-in-out infinite; }
+    .bus-stop-pin.near .bus-stop-name { box-shadow: 0 0 12px 1px currentColor; }
+    @keyframes stopPulse { 0%,100% { box-shadow: 0 0 0 2px currentColor; } 50% { box-shadow: 0 0 0 8px transparent; } }
+    @keyframes stopBreath { 0%,100% { box-shadow: 0 0 0 2px currentColor; } 50% { box-shadow: 0 0 0 5px transparent; } }
     /* one-time Live promo toast + NEW badge */
     .bus-tab-new {
       display: inline-block; margin-left: 4px; font-size: 8px; font-weight: 800; vertical-align: top;
@@ -296,21 +484,29 @@
     .confetti-piece { position: fixed; top: -12px; width: 8px; height: 12px; z-index: 9998; pointer-events: none; will-change: transform, opacity; }
     /* Map legend */
     .bus-map-legend {
-      display: flex; gap: 16px; flex-wrap: wrap; justify-content: center;
-      font-size: 12px; color: var(--text2); margin-top: -4px;
+      display: flex; gap: 14px; flex-wrap: wrap; justify-content: center;
+      font-size: 12px; color: var(--text2); margin-top: -2px;
+      padding: 6px 14px; border-radius: 999px; border: 1px solid var(--border);
+      background: var(--surface2); width: fit-content; margin-left: auto; margin-right: auto;
     }
     .bus-map-legend span { display: inline-flex; align-items: center; gap: 5px; }
     .bus-map-legend .lg-live { width: 9px; height: 9px; border-radius: 50%; background: #46d160; box-shadow: 0 0 0 3px rgba(70,209,96,.25); }
     .bus-map-legend .lg-sched { width: 9px; height: 9px; border-radius: 50%; background: var(--text3); opacity: .7; }
-    /* Stop pins on the map */
-    .bus-stop-pin { display: flex; align-items: center; gap: 3px; white-space: nowrap; }
+    /* Stop pins on the map — glass pills with per-campus tint */
+    .bus-stop-pin { display: flex; align-items: center; gap: 5px; white-space: nowrap; cursor: pointer; --stop-c: var(--accent); color: var(--stop-c); transition: transform .15s; }
+    .bus-stop-pin:hover { transform: scale(1.07); }
+    .bus-stop-pin.stop-north { --stop-c: #5c7cfa; }
+    .bus-stop-pin.stop-south { --stop-c: #9775fa; }
+    .bus-stop-pin.stop-mandi { --stop-c: #f06595; }
     .bus-stop-pin .bus-stop-dot {
-      width: 9px; height: 9px; border-radius: 50%; background: var(--accent);
-      border: 2px solid #fff; box-shadow: 0 0 0 1px var(--accent);
+      width: 11px; height: 11px; border-radius: 50%; background: var(--stop-c);
+      border: 2px solid #fff; box-shadow: 0 2px 6px rgba(0,0,0,.45);
     }
     .bus-stop-pin .bus-stop-name {
-      font-size: 10px; font-weight: 700; color: var(--text);
-      background: var(--surface); padding: 0 4px; border-radius: 4px; border: 1px solid var(--border);
+      font-size: 10.5px; font-weight: 700; color: #fff; letter-spacing: .2px;
+      background: rgba(14,18,26,.72); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px);
+      padding: 2px 9px; border-radius: 999px; border: 1px solid rgba(255,255,255,.22);
+      box-shadow: 0 2px 8px rgba(0,0,0,.3);
     }
     /* Contribution / gamification card */
     .bus-contrib-card {
@@ -378,6 +574,625 @@
       .bus-tab { font-size: 12px; padding: 9px 6px; }
       .route-stop-label { font-size: 8px; max-width: 45px; }
     }
+
+    /* ── PUBLIC (HRTC/Pvt) buses — berry livery, own tag ── */
+    .bus-veh.public { --bus-c1: #d6336c; --bus-c2: #a61e4d; }
+    .bus-veh.public .b-roof { fill: #f8f0f2; opacity: .95; }
+    .bus-veh.public .veh-glow { background: radial-gradient(circle, rgba(214,51,108,.38) 0%, rgba(214,51,108,0) 66%); animation: schedPulse 2.4s ease-in-out infinite; }
+    .bus-veh.public .veh-tag { display: inline; color: #ffa8c5; }  /* text set in JS: HRTC / PVT */
+    .bus-veh.public .veh-chip { border-color: rgba(255,168,197,.45); }
+    .bus-map-legend .lg-pub { width: 9px; height: 9px; border-radius: 50%; background: #d6336c; opacity: .85; }
+    .pub-cutoff-pin { display: flex; align-items: center; gap: 5px; white-space: nowrap; color: #74c0fc; }
+    .pub-cutoff-pin .pub-cutoff-dot { width: 9px; height: 9px; border-radius: 50%; background: #74c0fc; border: 2px solid #fff; box-shadow: 0 2px 6px rgba(0,0,0,.45); }
+    .pub-cutoff-pin .pub-cutoff-name {
+      font-size: 10px; font-weight: 700; color: #dbe9ff; letter-spacing: .2px;
+      background: rgba(14,18,26,.72); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px);
+      padding: 2px 8px; border-radius: 999px; border: 1px solid rgba(116,192,252,.4);
+    }
+    .bus-stop-pin.hop { animation: stopHop .5s ease; }
+    @keyframes stopHop { 30% { transform: translateY(-7px); } 60% { transform: translateY(2px); } }
+    .pov-btn {
+      display: inline-block; margin-top: 7px; padding: 5px 12px; border: none; border-radius: 999px;
+      font: 700 12px Inter, sans-serif; cursor: pointer; color: #fff;
+      background: linear-gradient(135deg, #e8590c, #d6336c); box-shadow: 0 3px 10px rgba(214,51,108,.35);
+    }
+    .pov-btn:active { transform: scale(.96); }
+
+    /* ── RIDE MODE (POV) ─────────────────────────────────────────────────
+       #liveMap.pov-mode goes fixed-fullscreen; #busPov overlays the map with
+       a panoramic interior strip. 1° of head-turn = 2vw of strip travel. */
+    #liveMap.pov-mode { position: fixed; inset: 0; z-index: 9000; height: 100vh; border-radius: 0; }
+    #liveMap.pov-mode::after { display: none; }        /* vignette replaced by POV's own */
+    .pov { position: absolute; inset: 0; z-index: 10; overflow: hidden; touch-action: none; cursor: grab; user-select: none; -webkit-user-select: none; }
+    .pov:active { cursor: grabbing; }
+    /* cinematic letterbox on entry */
+    .pov-bars { position: absolute; left: 0; right: 0; height: 7vh; background: #05070c; z-index: 9; animation: povBars .9s ease .1s both; }
+    .pov-bars.b-top { top: 0; } .pov-bars.b-bot { bottom: 0; }
+    @keyframes povBars { from { transform: scaleY(3.2); } to { transform: scaleY(1); } }
+    .pov-grain { position: absolute; inset: 0; z-index: 8; pointer-events: none; opacity: .028; mix-blend-mode: soft-light;
+      background-image: repeating-conic-gradient(#000 0 .0001%, #fff 0 .0002%); background-size: 240px 240px; }
+    .pov-vignette { position: absolute; inset: 0; z-index: 7; pointer-events: none; box-shadow: inset 0 0 22vw rgba(0,0,0,.55); }
+    /* the panoramic strip: pieces anchored by --deg, translated by --look */
+    .pov-strip { position: absolute; inset: 0; z-index: 5; pointer-events: none; }
+    .pov-piece { position: absolute; top: 0; bottom: 0; width: 240vw; left: calc(50vw - 120vw + (var(--deg) - var(--look, 0)) * 2vw); }
+    /* FRONT: windshield frame + dashboard */
+    .pov-front { width: 260vw; left: calc(50vw - 130vw + (0 - var(--look, 0)) * 2vw); }
+    .pov-front .pov-header {
+      position: absolute; top: 7vh; left: 50%; transform: translateX(-50%); width: 120vw; height: 8vh;
+      background: linear-gradient(#0d1118, #131a26 78%, rgba(19,26,38,0)); display: flex; align-items: center; justify-content: center; gap: 3vw;
+      border-bottom: 2px solid rgba(255,255,255,.06);
+    }
+    .pov-signboard { font: 800 clamp(11px, 2.6vh, 18px)/1 Inter, sans-serif; letter-spacing: .35em; color: #ffd66e; text-shadow: 0 0 12px rgba(255,180,60,.35); }
+    .pov-dest { font: 700 clamp(10px, 2.2vh, 15px)/1 Inter, sans-serif; letter-spacing: .2em; color: #7ee2a1; text-shadow: 0 0 10px rgba(70,209,96,.4); }
+    .pov-pillar { position: absolute; top: 0; bottom: 0; width: 7vw; z-index: 3;
+      background: linear-gradient(90deg, #0a0e15, #1a2231 55%, #0a0e15); box-shadow: 0 0 24px rgba(0,0,0,.5); }
+    .pov-pillar.pl { left: 62vw; border-radius: 0 14px 14px 0; }
+    .pov-pillar.pr { right: 62vw; border-radius: 14px 0 0 14px; }
+    .pov-mirror { position: absolute; top: 15.5vh; left: calc(50% + 18vw); width: 9vw; min-width: 64px; height: 6vh; z-index: 4;
+      background: linear-gradient(#232c3d, #0e131d); border: 2px solid #2c3547; border-radius: 8px;
+      box-shadow: 0 4px 14px rgba(0,0,0,.5), inset 0 0 14px rgba(120,150,200,.15); }
+    .pov-charm { position: absolute; left: 12%; top: 92%; font-size: clamp(14px, 3vh, 22px); transform-origin: 50% -8px;
+      transform: rotate(calc(var(--steer, 0deg) * -0.35)); transition: transform .45s cubic-bezier(.34,1.56,.64,1); filter: drop-shadow(0 2px 3px rgba(0,0,0,.6)); }
+    /* windshield glass: glare sweep that shifts with look */
+    .pov-glass { position: absolute; inset: 15vh 62vw 24vh 62vw; z-index: 1; pointer-events: none; border-radius: 0 0 26px 26px;
+      background: linear-gradient(calc(115deg + var(--look, 0) * .4deg), rgba(255,255,255,0) 38%, rgba(255,255,255,.055) 47%, rgba(255,255,255,0) 58%),
+                  linear-gradient(rgba(140,180,255,.045), rgba(255,255,255,0) 30%);
+      box-shadow: inset 0 -20px 34px -22px rgba(255,255,255,.14); }
+    /* dashboard */
+    .pov-dash { position: absolute; left: 55vw; right: 55vw; bottom: 0; height: 24vh; z-index: 4;
+      background: linear-gradient(#232b3a 0%, #161d29 26%, #0c1119 100%); border-top: 3px solid #2d384a;
+      border-radius: 46% 46% 0 0 / 26% 26% 0 0; box-shadow: 0 -10px 34px rgba(0,0,0,.55), inset 0 2px 0 rgba(255,255,255,.05); }
+    .pov-cluster { position: absolute; left: 50%; top: 14%; transform: translateX(-118%); display: flex; align-items: center; gap: 2vw; }
+    .pov-dial { position: relative; width: clamp(64px, 11vh, 100px); height: clamp(64px, 11vh, 100px); border-radius: 50%;
+      background: radial-gradient(circle at 50% 42%, #1c2534, #0a0f18 72%); border: 3px solid #323c50;
+      box-shadow: 0 0 0 2px #0a0e15, inset 0 0 18px rgba(0,0,0,.7), 0 0 16px rgba(90,140,255,.12);
+      display: flex; flex-direction: column; align-items: center; justify-content: flex-end; padding-bottom: 12%; }
+    .pov-needle { position: absolute; left: 50%; bottom: 50%; width: 3px; height: 42%; border-radius: 2px;
+      background: linear-gradient(#ff8787, #ffd0d0); transform-origin: 50% 100%;
+      transform: rotate(var(--speedang, -105deg)); transition: transform .5s cubic-bezier(.34,1.2,.5,1); box-shadow: 0 0 6px rgba(255,90,90,.6); }
+    .pov-dial b { font: 800 clamp(13px, 2.6vh, 19px)/1 Inter, sans-serif; color: #e8f0ff; }
+    .pov-dial small { font: 600 8px/1.4 Inter, sans-serif; color: #6b7690; letter-spacing: .12em; }
+    .pov-clock { font: 700 clamp(11px, 2.2vh, 15px)/1 "Courier New", monospace; color: #7ee2a1; background: #0a1410; border: 1px solid #1d3a2a;
+      border-radius: 6px; padding: 4px 8px; text-shadow: 0 0 8px rgba(70,209,96,.5); }
+    .pov-wheel { position: absolute; left: 50%; bottom: -30%;
+      transform: translateX(-50%) perspective(560px) rotateX(32deg) rotate(var(--steer, 0deg));
+      transition: transform .38s cubic-bezier(.25,.6,.3,1);
+      width: clamp(150px, 34vh, 300px); height: clamp(150px, 34vh, 300px); border-radius: 50%;
+      border: 13px solid #1a2029;
+      background: radial-gradient(circle at 50% 34%, rgba(255,255,255,.05), transparent 56%);
+      box-shadow: inset 0 0 0 3px #323d54, inset 0 8px 16px rgba(255,255,255,.05), inset 0 -6px 14px rgba(0,0,0,.4), 0 -8px 24px rgba(0,0,0,.55);
+      pointer-events: none; }
+    .pov-wheel::before { content: ""; position: absolute; left: 50%; top: 50%; width: 78%; height: 10px; transform: translate(-50%,-50%);
+      background: linear-gradient(#232c3d, #161b25); border-radius: 6px; box-shadow: 0 0 0 2px #262f40, 0 3px 5px rgba(0,0,0,.35); }
+    .pov-wheel::after { content: ""; position: absolute; left: 50%; top: 50%; width: 10px; height: 41%; transform: translate(-50%, 8%);
+      background: linear-gradient(#232c3d, #161b25); border-radius: 6px; box-shadow: 0 0 0 2px #262f40, 0 3px 5px rgba(0,0,0,.35); }
+    .pov-horn { position: absolute; left: 50%; top: 50%; transform: translate(-50%,-50%); width: 26%; height: 26%; border-radius: 50%;
+      background: radial-gradient(circle at 40% 35%, #39445c, #12161f); border: 2px solid #333e54; color: #cfd8ea; font-size: clamp(13px, 2.6vh, 20px);
+      cursor: pointer; pointer-events: auto; }
+    .pov-horn:active { transform: translate(-50%,-50%) scale(.92); }
+    .pov-radio, .pov-chai { position: absolute; bottom: 34%; font-size: clamp(14px, 3vh, 22px); background: none; border: none; cursor: pointer;
+      filter: drop-shadow(0 2px 3px rgba(0,0,0,.6)); pointer-events: auto; }
+    .pov-radio { left: calc(50% + 12vw); }
+    .pov-chai { left: calc(50% + 19vw); animation: chaiJiggle 2.3s ease-in-out infinite; }
+    @keyframes chaiJiggle { 0%,100% { transform: translateY(0) rotate(0); } 30% { transform: translateY(-1.5px) rotate(-3deg); } 65% { transform: translateY(.5px) rotate(2.5deg); } }
+    .pov-chai.jolt { animation: chaiJolt .35s ease; }
+    @keyframes chaiJolt { 40% { transform: translateY(-7px) rotate(-14deg) scale(1.15); } }
+    /* wipers (shown in rain) */
+    .pov-wipers { position: absolute; left: 50%; bottom: 22vh; width: 60vw; transform: translateX(-50%); height: 0; z-index: 2; pointer-events: none; }
+    .pov-wipers i { position: absolute; bottom: 0; width: 3px; height: 17vh; background: #0d1118; border-radius: 3px; transform-origin: 50% 100%; opacity: 0; }
+    .pov-wipers .w1 { left: 32%; } .pov-wipers .w2 { left: 62%; }
+    .pov-wx-rain .pov-wipers i, .pov-wx-thunder .pov-wipers i { opacity: .9; animation: wipe 1.5s ease-in-out infinite; }
+    .pov-wx-thunder .pov-wipers i { animation-duration: 1s; }
+    .pov-wipers .w2 { animation-delay: .08s !important; }
+    @keyframes wipe { 0%, 100% { transform: rotate(-52deg); } 50% { transform: rotate(52deg); } }
+    /* rain / snow on the glass */
+    .pov::before { content: ""; position: absolute; inset: 0; z-index: 6; pointer-events: none; opacity: 0; transition: opacity 1s; }
+    .pov-wx-rain::before, .pov-wx-thunder::before {
+      opacity: .5;
+      background-image: radial-gradient(1.5px 9px at 22% 18%, rgba(200,225,255,.5), transparent),
+        radial-gradient(1.5px 11px at 47% 41%, rgba(200,225,255,.4), transparent),
+        radial-gradient(1.5px 8px at 71% 26%, rgba(200,225,255,.5), transparent),
+        radial-gradient(1.5px 12px at 87% 55%, rgba(200,225,255,.4), transparent),
+        radial-gradient(1.5px 9px at 33% 68%, rgba(200,225,255,.45), transparent);
+      background-size: 60vw 60vh; animation: povRain 1.1s linear infinite;
+    }
+    @keyframes povRain { to { background-position: -4vw 60vh; } }
+    .pov-wx-snow::before { opacity: .55;
+      background-image: radial-gradient(2.5px 2.5px at 25% 20%, #fff, transparent), radial-gradient(2px 2px at 55% 45%, #fff, transparent),
+        radial-gradient(3px 3px at 80% 30%, #fff, transparent), radial-gradient(2px 2px at 40% 70%, #fff, transparent);
+      background-size: 55vw 55vh; animation: povSnow 4.5s linear infinite; }
+    @keyframes povSnow { to { background-position: 6vw 55vh; } }
+    .pov-wx-fog .pov-glass { background: linear-gradient(rgba(200,208,218,.16), rgba(200,208,218,.05) 45%, rgba(200,208,218,.14)); }
+    /* SIDES */
+    .pov-side { width: 200vw; }
+    .pov-side::before { content: ""; position: absolute; top: 0; bottom: 0; left: 0; right: 0;
+      background:
+        linear-gradient(#0d1118 0 8vh, transparent 8vh calc(100% - 30vh), #10161f calc(100% - 30vh) 100%),
+        repeating-linear-gradient(90deg, transparent 0 44vw, #10161f 44vw 47vw);
+      pointer-events: none; }
+    .pov-side::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 30vh;
+      background: linear-gradient(#1a2231, #0c1119); border-radius: 30px 30px 0 0;
+      background-image: repeating-linear-gradient(90deg, #202a3c 0 16vw, #131b29 16vw 19vw); opacity: .96; }
+    /* REAR cabin */
+    .pov-rear { width: 240vw; }
+    .pov-rear::before { content: ""; position: absolute; inset: 0;
+      background:
+        linear-gradient(#0d1118 0 10vh, rgba(13,17,24,.35) 10vh 26vh, transparent 26vh calc(100% - 26vh), #0f151f calc(100% - 26vh) 100%),
+        repeating-linear-gradient(90deg, rgba(20,27,40,.94) 0 13vw, rgba(9,13,20,.96) 13vw 15vw, transparent 15vw 24vw);
+    }
+    .pov-rear::after { content: "IIT MANDI SHUTTLE"; position: absolute; top: 4vh; left: 50%; transform: translateX(-50%);
+      font: 800 clamp(10px, 2.4vh, 16px)/1 Inter, sans-serif; letter-spacing: .5em; color: rgba(255,255,255,.35); }
+    .pov-strip.pov-hrtc .pov-rear::after { content: "HRTC · HIMACHAL PRADESH"; color: rgba(255,190,215,.4); }
+    .pov-strip.pov-hrtc .pov-side::after { background-image: repeating-linear-gradient(90deg, #1d3a2a 0 16vw, #12241b 16vw 19vw); }
+    .pov-strip.pov-hrtc .pov-dash { background: linear-gradient(#2b3a31 0%, #18251d 26%, #0c1410 100%); }
+    /* lean out — clean outside view */
+    .pov-leanout .pov-strip, .pov-leanout .pov-grain, .pov-leanout .pov-bars { opacity: 0; transition: opacity .4s; }
+    .pov-leanout .pov-vignette { box-shadow: inset 0 0 10vw rgba(0,0,0,.35); }
+    /* HUD */
+    .pov-hud { position: absolute; top: 0; left: 0; right: 0; z-index: 20; display: flex; align-items: center; gap: 10px; padding: max(10px, env(safe-area-inset-top)) 14px 0; }
+    .pov-exit, .pov-lean { width: 40px; height: 40px; border-radius: 50%; border: 1px solid rgba(255,255,255,.3); cursor: pointer;
+      background: rgba(10,14,20,.65); -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); color: #fff; font-size: 16px; }
+    .pov-exit { margin-left: auto; order: 3; }
+    .pov-hint { order: 1; font: 600 11px Inter, sans-serif; color: rgba(255,255,255,.75); background: rgba(10,14,20,.5);
+      padding: 5px 11px; border-radius: 999px; -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); animation: povHint 6s forwards; }
+    @keyframes povHint { 0%, 80% { opacity: 1; } 100% { opacity: 0; } }
+    /* honk + radio + wildlife */
+    .pov-honk { position: absolute; left: 50%; bottom: 30vh; transform: translateX(-50%); z-index: 22;
+      font: 800 clamp(18px, 5vh, 34px)/1 Inter, sans-serif; color: #ffd66e; text-shadow: 0 0 18px rgba(255,180,60,.6);
+      animation: honkPop .9s ease forwards; pointer-events: none; }
+    @keyframes honkPop { 0% { opacity: 0; transform: translateX(-50%) scale(.6); } 20% { opacity: 1; transform: translateX(-50%) scale(1.15); } 100% { opacity: 0; transform: translateX(-50%) translateY(-6vh) scale(1); } }
+    .pov-radio-ticker { position: absolute; bottom: max(12px, env(safe-area-inset-bottom)); left: 50%; transform: translateX(-50%); z-index: 21;
+      font: 700 12px Inter, sans-serif; color: #ffd66e; background: rgba(10,14,20,.7); border: 1px solid rgba(255,214,110,.3);
+      padding: 6px 14px; border-radius: 999px; opacity: 0; pointer-events: none; max-width: 86vw; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .pov-radio-ticker.on { animation: tickerIn 6s ease forwards; }
+    @keyframes tickerIn { 0% { opacity: 0; transform: translate(-50%, 8px); } 8%, 82% { opacity: 1; transform: translate(-50%, 0); } 100% { opacity: 0; } }
+    .pov-wild { position: absolute; right: 8vw; top: 34vh; z-index: 6; font-size: clamp(20px, 5vh, 34px); opacity: 0; pointer-events: none;
+      filter: brightness(0.25) drop-shadow(0 2px 4px rgba(0,0,0,.6)); transform: scaleX(-1); }
+    .pov-wild-on .pov-wild { animation: wildPeek 4.2s ease forwards; }
+    @keyframes wildPeek { 0% { opacity: 0; transform: scaleX(-1) translateY(8px); } 15%, 80% { opacity: .9; transform: scaleX(-1) translateY(0); } 100% { opacity: 0; } }
+    /* motion feel: engine idle + road hum while moving; body roll leans into curves */
+    .pov-roll { position: absolute; inset: 0; rotate: var(--roll, 0deg); transition: rotate .5s ease-out; will-change: rotate; }
+    .pov-moving .pov-roll { animation: engineIdle .16s linear infinite; }
+    .pov-strip { transform: translateY(var(--horizon, 0vh)); }
+    @keyframes engineIdle { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(.6px); } }
+    /* ghost ride */
+    .pov-ghost .pov-strip { filter: brightness(.55) hue-rotate(90deg) saturate(.7); }
+    .pov-ghost .pov-vignette { box-shadow: inset 0 0 30vw rgba(20,60,40,.75); }
+    .pov-ghost .pov-signboard::after { content: " 👻"; }
+    /* time-of-day cabin light (from #liveMap tod-* classes) */
+    #liveMap.tod-dusk .pov-strip { filter: sepia(.22) saturate(1.15) brightness(.96); }
+    #liveMap.tod-dawn .pov-strip { filter: hue-rotate(-8deg) brightness(.97); }
+    #liveMap.tod-night .pov-strip { filter: brightness(.72) saturate(.85); }
+    #liveMap.tod-night .pov-dial { box-shadow: 0 0 0 2px #0a0e15, inset 0 0 18px rgba(0,0,0,.7), 0 0 22px rgba(90,140,255,.35); }
+    #liveMap.tod-night .pov-glass { background: linear-gradient(rgba(20,30,60,.14), rgba(255,255,255,0) 40%); }
+    @media (prefers-reduced-motion: reduce) {
+      .pov-moving .pov-roll, .pov-chai, .pov-bars { animation: none !important; }
+      .pov::before { display: none; }
+      .pov-roll { rotate: 0deg !important; }
+    }
+
+    /* ── RIDE MODE v2 — living cabin, visible road, mobile controls ── */
+    /* sun visor + bonnet ground the cockpit */
+    .pov-visor { position: absolute; top: 15vh; left: 62vw; right: 62vw; height: 4.5vh; z-index: 3;
+      background: linear-gradient(#0a0e15ee, #0a0e1500); border-radius: 0 0 40% 40% / 0 0 100% 100%; }
+    .pov-bonnet { position: absolute; left: 55vw; right: 55vw; bottom: 21vh; height: 7vh; z-index: 3; pointer-events: none;
+      background: radial-gradient(140% 190% at 50% 130%, #10151f 55%, #1d2534 72%, rgba(29,37,52,0) 73%); opacity: .96; }
+    /* driver silhouette — arm follows the wheel */
+    .pov-driver { position: absolute; left: calc(50% - 31vw); bottom: 0; width: 15vw; min-width: 110px; height: 17vh; z-index: 5; pointer-events: none;
+      background: linear-gradient(#0c1017, #0a0d13); opacity: .97;
+      border-radius: 46% 54% 0 0 / 92% 98% 0 0;               /* shoulders */
+      box-shadow: 0 -2px 18px rgba(0,0,0,.55); }
+    .pov-driver::before { content: ""; position: absolute; left: 50%; top: -7.5vh; transform: translateX(-58%);
+      width: 8.2vh; height: 8.8vh; border-radius: 48%; background: #0b0f16; }   /* head */
+    .pov-driver-arm { position: absolute; right: -34%; top: 34%; width: 62%; height: 9%; border-radius: 8px;
+      background: linear-gradient(#0d1119, #141b28); transform-origin: 0 50%;
+      transform: rotate(calc(18deg + var(--steer, 0deg) * .22)); transition: transform .5s ease-out; }
+    /* fuller instrument cluster */
+    .pov-dial.small { width: clamp(44px, 7.5vh, 68px); height: clamp(44px, 7.5vh, 68px); }
+    .pov-needle.f { transform: rotate(var(--fuelang, 30deg)); background: linear-gradient(#ffd066, #fff3cf); box-shadow: 0 0 6px rgba(255,200,80,.5); }
+    .pov-mini { display: flex; flex-direction: column; align-items: center; gap: 3px; }
+    .pov-odo { font: 700 10px "Courier New", monospace; color: #9aa7c4; background: #0b0f18; border: 1px solid #232c3e; border-radius: 5px; padding: 2px 6px; }
+    .pov-blinker { position: absolute; font-size: clamp(11px, 2vh, 15px); color: #3a4356; top: 6%; }
+    .pov-blinker.bl { left: -16%; } .pov-blinker.br { right: -16%; }
+    .blink-l .pov-blinker.bl, .blink-r .pov-blinker.br { color: #ffb02e; animation: blinkTick .48s step-start infinite; text-shadow: 0 0 10px rgba(255,176,46,.8); }
+    @keyframes blinkTick { 50% { opacity: .15; } }
+    /* mirror life: swaying passengers + night light streak */
+    .pov-pass { position: absolute; bottom: 12%; width: 16%; height: 42%; border-radius: 50% 50% 22% 22%; background: #05070c;
+      transform-origin: 50% 100%; transform: rotate(calc(var(--steer, 0deg) * .06)); transition: transform .6s ease-out; }
+    .pov-pass.p1 { left: 14%; } .pov-pass.p2 { left: 42%; height: 36%; } .pov-pass.p3 { left: 70%; height: 46%; }
+    .pov-pass.sleepy { animation: sleepyBob 3.2s ease-in-out infinite; }
+    @keyframes sleepyBob { 0%, 100% { transform: rotate(6deg); } 55% { transform: rotate(11deg); } 62% { transform: rotate(4deg); } }
+    .pov-mirror-streak { position: absolute; inset: 0; overflow: hidden; border-radius: 6px; }
+    #liveMap.tod-night .pov-mirror-streak::after { content: ""; position: absolute; top: 0; bottom: 0; width: 18%;
+      background: linear-gradient(90deg, transparent, rgba(255,240,200,.35), transparent); animation: mirrorStreak 9s linear infinite; }
+    @keyframes mirrorStreak { 0%, 82% { left: -20%; } 100% { left: 120%; } }
+    /* sun flare — intensity driven by real look-vs-sun alignment (--flare 0..1) */
+    .pov-flare { position: absolute; inset: 15vh 55vw 24vh 55vw; z-index: 2; pointer-events: none; opacity: var(--flare, 0); transition: opacity .3s;
+      background: radial-gradient(26% 20% at 62% 30%, rgba(255,214,120,.75), rgba(255,190,90,.22) 45%, transparent 70%),
+                  radial-gradient(60% 50% at 62% 30%, rgba(255,235,190,.16), transparent 70%);
+      mix-blend-mode: screen; }
+    /* rain beading on glass */
+    .pov-drops { position: absolute; inset: 15vh 58vw 24vh 58vw; z-index: 2; pointer-events: none; opacity: 0; }
+    .pov-wx-rain .pov-drops, .pov-wx-thunder .pov-drops { opacity: 1; }
+    .pov-drops i { position: absolute; width: 7px; height: 9px; border-radius: 50% 50% 60% 60%;
+      background: radial-gradient(circle at 35% 30%, rgba(255,255,255,.5), rgba(200,225,255,.18) 60%, transparent);
+      animation: dropSlide 7s ease-in infinite; }
+    .pov-drops i:nth-child(1) { left: 12%; top: 14%; animation-delay: 0s; }
+    .pov-drops i:nth-child(2) { left: 68%; top: 8%; animation-delay: 1.6s; }
+    .pov-drops i:nth-child(3) { left: 40%; top: 26%; animation-delay: 3.1s; }
+    .pov-drops i:nth-child(4) { left: 84%; top: 34%; animation-delay: 4.4s; }
+    .pov-drops i:nth-child(5) { left: 26%; top: 47%; animation-delay: 5.7s; }
+    @keyframes dropSlide { 0%, 55% { transform: translateY(0); opacity: 1; } 90% { transform: translateY(16vh) translateX(3px); opacity: .5; } 100% { opacity: 0; } }
+    /* night headlight pool on the asphalt ahead */
+    .pov-headlight-pool { position: absolute; left: 50%; bottom: 24vh; width: 46vw; min-width: 280px; height: 15vh; z-index: 1;
+      transform: translateX(-50%); opacity: 0; transition: opacity .8s; pointer-events: none;
+      background: radial-gradient(50% 90% at 50% 100%, rgba(255,236,180,.28), rgba(255,236,180,.08) 55%, transparent 75%); }
+    #liveMap.tod-night .pov-moving .pov-headlight-pool, #liveMap.tod-dusk .pov-moving .pov-headlight-pool { opacity: 1; }
+    /* grab rail sway in side windows */
+    .pov-rail { position: absolute; top: 9vh; left: 10%; right: 10%; height: 5px; border-radius: 3px; background: #2c3547; box-shadow: 0 2px 6px rgba(0,0,0,.5); }
+    .pov-rail::before, .pov-rail::after { content: ""; position: absolute; top: 5px; width: 4px; height: 6vh; background: #232b3c; border-radius: 3px;
+      transform-origin: 50% 0; transform: rotate(calc(var(--steer, 0deg) * .1)); transition: transform .5s ease-out; }
+    .pov-rail::before { left: 30%; } .pov-rail::after { left: 64%; height: 5vh; }
+    /* the cow (once per ride) + oncoming traffic ghost lights */
+    .pov-cow { position: absolute; bottom: 26vh; left: -18vw; z-index: 4; font-size: clamp(34px, 9vh, 64px); opacity: 0; pointer-events: none;
+      filter: brightness(.3) drop-shadow(0 3px 5px rgba(0,0,0,.6)); }
+    .pov-cow-on .pov-cow { animation: cowWalk 5.4s linear forwards; }
+    @keyframes cowWalk { 0% { left: -18vw; opacity: 0; } 8% { opacity: 1; } 50% { left: 48vw; } 92% { opacity: 1; } 100% { left: 115vw; opacity: 0; } }
+    .pov-traffic { position: absolute; right: 24vw; bottom: 30vh; z-index: 1; opacity: 0; pointer-events: none; }
+    .pov-traffic i { position: absolute; width: 10px; height: 10px; border-radius: 50%; background: radial-gradient(circle, #fff8e0, rgba(255,244,200,.25) 60%, transparent); box-shadow: 0 0 18px 6px rgba(255,240,190,.5); }
+    .pov-traffic i:nth-child(2) { left: 18px; }
+    .pov-traffic-on .pov-traffic { animation: trafficPass 2.4s ease-in forwards; }
+    @keyframes trafficPass { 0% { opacity: 0; transform: scale(.15) translate(0, 0); } 25% { opacity: .9; } 85% { opacity: 1; transform: scale(2.6) translate(9vw, 4vh); } 100% { opacity: 0; transform: scale(3.4) translate(15vw, 7vh); } }
+    /* km stones + dhaba board sliding past the window edge */
+    .pov-stone { position: absolute; left: 6vw; bottom: 33vh; z-index: 6; opacity: 0; pointer-events: none;
+      font: 800 clamp(10px, 2vh, 14px)/1.2 Inter, sans-serif; color: #1b1b1b; text-align: center; letter-spacing: .04em;
+      background: linear-gradient(#ffd23e 0 34%, #f2f2ea 34%); border: 2px solid #333; border-radius: 10px 10px 3px 3px; padding: 8px 10px 6px; min-width: 74px; }
+    .pov-stone.on { animation: stoneBy 3s cubic-bezier(.2,.7,.4,1) forwards; }
+    @keyframes stoneBy { 0% { opacity: 0; transform: translateY(4vh) scale(.3); } 25% { opacity: 1; } 100% { opacity: 0; transform: translateY(16vh) translateX(-14vw) scale(2.1); } }
+    .pov-dhaba { position: absolute; right: 5vw; bottom: 36vh; z-index: 6; opacity: 0; pointer-events: none;
+      font: 800 clamp(10px, 2vh, 14px)/1.3 Inter, sans-serif; color: #ffe9b8; letter-spacing: .05em;
+      background: #4a2c14ee; border: 2px solid #7a5a30; border-radius: 8px; padding: 7px 12px; transform: rotate(2deg); }
+    .pov-dhaba.on { animation: dhabaBy 3.4s ease-in forwards; }
+    @keyframes dhabaBy { 0% { opacity: 0; transform: rotate(2deg) translateY(2vh) scale(.35); } 22% { opacity: 1; } 100% { opacity: 0; transform: rotate(4deg) translateY(12vh) translateX(12vw) scale(2.2); } }
+    /* ride HUD info bar + quick-look */
+    .pov-infobar { position: absolute; top: calc(15.4vh); left: 50%; transform: translateX(-50%); z-index: 21;
+      display: flex; align-items: center; gap: 10px; padding: 6px 14px; border-radius: 999px;
+      background: rgba(10,14,20,.62); -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px);
+      border: 1px solid rgba(255,255,255,.18); pointer-events: none; max-width: 92vw; }
+    .pov-nextstop { font: 700 12px Inter, sans-serif; color: #ffe9b8; white-space: nowrap; }
+    .pov-prog { position: relative; width: 26vw; max-width: 200px; height: 4px; border-radius: 2px; background: rgba(255,255,255,.18); }
+    .pov-prog i { position: absolute; top: 50%; width: 9px; height: 9px; border-radius: 50%; background: #ff922b; transform: translate(-50%,-50%); box-shadow: 0 0 8px rgba(255,146,43,.8); transition: left 1s linear; }
+    .pov-approach .pov-dest { color: #ffb02e; animation: blinkTick .5s step-start 6; }
+    .pov-quicklook { position: absolute; bottom: max(9vh, calc(7vh + env(safe-area-inset-bottom))); left: 50%; transform: translateX(-50%); z-index: 22; display: flex; gap: 8px; }
+    .pov-quicklook button { width: 46px; height: 46px; border-radius: 50%; border: 1px solid rgba(255,255,255,.28); cursor: pointer;
+      background: rgba(10,14,20,.6); -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); color: #dfe6f5; font-size: 17px; }
+    .pov-quicklook button.ql-on { background: rgba(232,89,12,.85); border-color: rgba(255,178,110,.7); color: #fff; }
+    .pov-gyro, .pov-sound { width: 40px; height: 40px; border-radius: 50%; border: 1px solid rgba(255,255,255,.3); cursor: pointer;
+      background: rgba(10,14,20,.65); -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); color: #fff; font-size: 15px; order: 2; }
+    .pov-gyro.on, .pov-sound.on { background: rgba(232,89,12,.85); }
+    /* portrait phones: compact cockpit, everything reachable */
+    @media (max-width: 640px) {
+      .pov-bars { height: 5vh; }
+      .pov-visor { top: 12.6vh; }
+      .pov-front .pov-header { top: 5vh; height: 7.6vh; gap: 2vw; }
+      .pov-glass, .pov-flare { top: 12.6vh; }
+      .pov-mirror { top: 13vh; min-width: 56px; }
+      .pov-dash { height: 20vh; left: 50vw; right: 50vw; }
+      .pov-bonnet { bottom: 17.5vh; }
+      .pov-cluster { top: 10%; transform: translateX(-105%); gap: 2.5vw; }
+      .pov-dial { width: clamp(52px, 9vh, 74px); height: clamp(52px, 9vh, 74px); }
+      .pov-dial.small { width: clamp(36px, 6vh, 50px); height: clamp(36px, 6vh, 50px); }
+      .pov-wheel { width: clamp(120px, 26vh, 210px); height: clamp(120px, 26vh, 210px); bottom: -26%; }
+      .pov-radio { left: auto; right: 8vw; bottom: 30%; }
+      .pov-chai { left: auto; right: 2vw; bottom: 30%; }
+      .pov-driver { left: 2vw; height: 20vh; }
+      .pov-infobar { top: auto; bottom: max(16vh, calc(14vh + env(safe-area-inset-bottom))); }
+      .pov-hint { display: none; }
+      .pov-stone { bottom: 28vh; }
+      .pov-headlight-pool { bottom: 20vh; }
+      .pov-cow { bottom: 22vh; }
+    }
+    /* ══ RIDE MODE v3 — cabin light, sky bodies, road feel ══════════════ */
+    /* sky bodies live in the world: JS sets --sunx/--suny/--moonx/--wdeg from
+       real azimuth vs your look direction; overflow clips what's behind you */
+    /* ── Ride Mode promo (one-time nudge on the Live map) ─────────────── */
+    .pov-promo { position: absolute; left: 50%; bottom: 18px; transform: translateX(-50%); z-index: 30;
+      display: flex; align-items: center; gap: 10px; max-width: min(92%, 460px); padding: 10px 12px;
+      border-radius: 16px; background: rgba(12,16,24,.82); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px);
+      border: 1px solid rgba(255,178,110,.4); box-shadow: 0 10px 34px rgba(0,0,0,.45), 0 0 0 1px rgba(255,255,255,.05) inset;
+      color: #eef2fa; animation: ppUp .55s cubic-bezier(.2,.9,.3,1.2) both; }
+    @keyframes ppUp { from { opacity: 0; transform: translate(-50%, 24px); } to { opacity: 1; transform: translate(-50%, 0); } }
+    .pp-ico { font-size: 26px; filter: drop-shadow(0 0 10px rgba(255,178,110,.6)); animation: ppIco 2.2s ease-in-out infinite; }
+    @keyframes ppIco { 0%, 100% { transform: rotate(-6deg); } 50% { transform: rotate(6deg) scale(1.08); } }
+    .pp-txt { display: flex; flex-direction: column; gap: 1px; font: 500 11.5px/1.35 Inter, sans-serif; color: #c8d2e4; }
+    .pp-txt b { font-size: 12.5px; color: #ffce7a; letter-spacing: .04em; }
+    .pp-go { flex: none; border: none; border-radius: 999px; padding: 8px 14px; cursor: pointer;
+      font: 800 12px Inter, sans-serif; color: #fff; background: linear-gradient(135deg, #ff922b, #e8590c);
+      box-shadow: 0 4px 14px rgba(232,89,12,.5); animation: ppGo 1.6s ease-in-out infinite; }
+    @keyframes ppGo { 0%, 100% { box-shadow: 0 4px 14px rgba(232,89,12,.5); } 50% { box-shadow: 0 4px 22px rgba(232,89,12,.85); } }
+    .pp-x { flex: none; border: none; background: none; color: #7d8797; font-size: 13px; cursor: pointer; padding: 4px; }
+    /* pulsing ring on the 🪟 control until the first ride */
+    .map-ctrl button.ride-new { position: relative; }
+    .map-ctrl button.ride-new::after { content: ""; position: absolute; inset: -3px; border-radius: 10px;
+      border: 2px solid rgba(255,146,43,.85); animation: rideNewPulse 1.7s ease-out infinite; pointer-events: none; }
+    @keyframes rideNewPulse { 0% { opacity: .9; transform: scale(.9); } 70% { opacity: 0; transform: scale(1.35); } 100% { opacity: 0; } }
+    @media (prefers-reduced-motion: reduce) { .pp-ico, .pp-go, .map-ctrl button.ride-new::after { animation: none !important; } }
+
+    .pov-sky { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
+    .pov-sun { position: absolute; top: var(--suny, 26vh); left: calc(50vw + var(--sunx, 999) * 2vw); width: 10vh; height: 10vh; margin: -5vh; border-radius: 50%;
+      background: radial-gradient(circle, #fff8e0 0 16%, #ffd76a 32%, rgba(255,190,80,.34) 56%, transparent 72%); filter: blur(1px); mix-blend-mode: screen; }
+    .pov-tod-night .pov-sun { display: none; }
+    .pov-moon { display: none; position: absolute; top: 13vh; left: calc(50vw + var(--moonx, 999) * 2vw); font-size: 4.6vh; filter: drop-shadow(0 0 14px rgba(210,225,255,.75)); }
+    .pov-tod-night .pov-moon { display: block; }
+    .pov-stars { display: none; position: absolute; top: 0; left: 0; right: 0; height: 26vh; opacity: .85;
+      background-image:
+        radial-gradient(1.6px 1.6px at 14% 28%, #fff, transparent),
+        radial-gradient(1.2px 1.2px at 38% 62%, #dfe8ff, transparent),
+        radial-gradient(1.8px 1.8px at 57% 18%, #fff6de, transparent),
+        radial-gradient(1.1px 1.1px at 72% 48%, #cfe0ff, transparent),
+        radial-gradient(1.4px 1.4px at 88% 30%, #fff, transparent),
+        radial-gradient(1px 1px at 25% 80%, #b9ccf2, transparent);
+      background-repeat: repeat; background-size: 240px 150px;
+      background-position-x: calc(var(--wdeg, 0) * 2vw);
+      mask-image: linear-gradient(#000 65%, transparent); -webkit-mask-image: linear-gradient(#000 65%, transparent);
+      animation: starTwinkle 4.5s ease-in-out infinite alternate; }
+    .pov-tod-night .pov-stars { display: block; }
+    @keyframes starTwinkle { from { opacity: .6; } to { opacity: .95; } }
+    .pov-clouds { position: absolute; top: 3vh; left: 0; right: 0; height: 15vh; opacity: .45; filter: blur(9px); pointer-events: none;
+      background-image:
+        radial-gradient(70px 18px at 18% 46%, rgba(255,255,255,.75), transparent),
+        radial-gradient(100px 24px at 52% 28%, rgba(255,255,255,.55), transparent),
+        radial-gradient(80px 17px at 84% 62%, rgba(255,255,255,.65), transparent);
+      background-repeat: repeat-x; background-size: 680px 15vh;
+      background-position-x: calc(var(--wdeg, 0) * 1vw); }
+    .pov-tod-night .pov-clouds { opacity: .1; }
+    /* ── NEAR ROAD (the OutRun trick) — continues the map's asphalt from where
+       it appears (~100 m out) right down to the bonnet, so you're ON the road,
+       not hovering over it. Speed-synced dashes, bends with the steering. ── */
+    .pov-nearroad { position: absolute; left: 50%; bottom: 27vh; width: 26vw; height: 44vh; margin-left: -13vw; z-index: 3; pointer-events: none;
+      transform-origin: 50% 100%;
+      transform: perspective(36vh) rotateX(63deg) skewX(calc(var(--steer, 0deg) * -0.055));
+      background:
+        linear-gradient(90deg, rgba(244,239,217,.5) 0 2.6%, transparent 2.6% 97.4%, rgba(244,239,217,.5) 97.4%),
+        linear-gradient(180deg, #34383f, #2c2f35 55%, #292c31);
+      -webkit-mask-image: linear-gradient(transparent 0, rgba(0,0,0,.85) 24%, #000 46%);
+      mask-image: linear-gradient(transparent 0, rgba(0,0,0,.85) 24%, #000 46%);
+      opacity: .95; }
+    .pov-nearroad::before { content: ""; position: absolute; left: 48.6%; width: 2.8%; top: 0; bottom: 0; opacity: .7;
+      background: repeating-linear-gradient(180deg, #e9e2c8 0 6vh, transparent 6vh 14vh); background-size: 100% 14vh; }
+    .pov-moving .pov-nearroad::before { animation: nrFlow var(--passdur, 1s) linear infinite; }
+    @keyframes nrFlow { from { background-position-y: 0; } to { background-position-y: 14vh; } }
+    .pov-wx-rain .pov-nearroad, .pov-wx-storm .pov-nearroad {
+      background:
+        linear-gradient(90deg, rgba(244,239,217,.45) 0 2.6%, transparent 2.6% 97.4%, rgba(244,239,217,.45) 97.4%),
+        linear-gradient(180deg, #3d4149, #33363d 55%, #2f3238); }
+
+    /* monkey troop on the parapet — honk and they scamper */
+    .pov-monkeys { position: absolute; left: 12vw; bottom: 30vh; z-index: 6; display: flex; gap: 2.2vw; font-size: 3.4vh; opacity: 0; pointer-events: none; }
+    .pov-monkeys-on .pov-monkeys { opacity: 1; transition: opacity .6s; }
+    .pov-monkeys span { animation: monkeyBob 1.6s ease-in-out infinite; }
+    .pov-monkeys span:nth-child(2) { animation-delay: .4s; }
+    .pov-monkeys span:nth-child(3) { animation-delay: .9s; }
+    @keyframes monkeyBob { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-.8vh); } }
+    .pov-monkeys-run .pov-monkeys span { animation: monkeyRun 1.1s ease-in forwards; }
+    .pov-monkeys-run .pov-monkeys span:nth-child(2) { animation-delay: .12s; }
+    .pov-monkeys-run .pov-monkeys span:nth-child(3) { animation-delay: .22s; }
+    @keyframes monkeyRun { 30% { transform: translateY(-3vh) scaleX(-1); } 100% { transform: translate(-26vw, 2vh) scaleX(-1); opacity: 0; } }
+    /* honk mid-flock → birds bolt */
+    .pov-birds-run .pov-birds { animation: birdsAcross 2.4s linear 1; }
+
+    /* zero UI inside the windshield: map controls hide during a ride */
+    #liveMap.pov-mode .map-ctrl, #liveMap.pov-mode .maplibregl-ctrl-top-right, #liveMap.pov-mode .maplibregl-ctrl-bottom-left { display: none !important; }
+
+    /* cinematic grade — the "graded like a game" wash over the world, keyed to
+       time of day and weather (sits over the map, under the cabin) */
+    .pov-grade { position: absolute; inset: 0; pointer-events: none;
+      background: linear-gradient(180deg, rgba(130,170,210,.09), transparent 38% 68%, rgba(40,60,40,.10)); }
+    .pov-tod-dusk .pov-grade, .pov-tod-dawn .pov-grade {
+      background: linear-gradient(180deg, rgba(255,150,60,.14), rgba(255,190,110,.07) 45%, rgba(110,60,90,.12)); }
+    .pov-tod-night .pov-grade {
+      background: linear-gradient(180deg, rgba(40,60,120,.22), rgba(30,45,90,.14) 50%, rgba(15,25,55,.24)); }
+    .pov-wx-rain .pov-grade, .pov-wx-storm .pov-grade, .pov-wx-mist .pov-grade {
+      background: linear-gradient(180deg, rgba(120,140,160,.14), rgba(130,145,160,.07) 55%, rgba(90,105,120,.12)); }
+    /* birds crossing the valley now and then (day hours only) */
+    .pov-birds { position: absolute; top: 16vh; left: -14vw; font: 700 2.1vh/1 sans-serif; color: rgba(30,36,44,.75);
+      letter-spacing: .9vw; opacity: 0; animation: birdsAcross 46s linear infinite; animation-delay: 6s; }
+    .pov-tod-night .pov-birds { display: none; }
+    @keyframes birdsAcross {
+      0%, 62% { opacity: 0; transform: translate(0, 0); }
+      63% { opacity: .8; }
+      74% { opacity: .85; transform: translate(58vw, -3.2vh) scale(.82); }
+      85% { opacity: 0; transform: translate(114vw, -5.4vh) scale(.6); }
+      100% { opacity: 0; }
+    }
+    /* clouds drift slowly on top of the look-parallax */
+    .pov-clouds { animation: cloudDrift 90s linear infinite alternate; }
+    @keyframes cloudDrift { from { background-position-y: 0; } to { background-position-y: 3vh; } }
+
+    /* soft distance haze at the horizon — depth cue, follows the granted pitch */
+    .pov-haze { position: absolute; left: 0; right: 0; top: calc(28vh + var(--horizon, 0vh)); height: 17vh; pointer-events: none;
+      background: linear-gradient(transparent, rgba(214,226,240,.15) 42%, rgba(220,230,244,.26) 60%, transparent); filter: blur(7px); }
+    .pov-tod-night .pov-haze { background: linear-gradient(transparent, rgba(42,60,94,.28) 50%, transparent); }
+    .pov-tod-dusk .pov-haze, .pov-tod-dawn .pov-haze { background: linear-gradient(transparent, rgba(255,196,140,.2) 50%, transparent); }
+
+    /* cabin light follows the real clock */
+    .pov-tod-night .pov-strip { filter: brightness(.74) saturate(.82); }
+    .pov-tod-dusk .pov-strip, .pov-tod-dawn .pov-strip { filter: brightness(.9) sepia(.12); }
+    .pov-tube { position: absolute; top: 13.2vh; left: 26vw; right: 26vw; height: .8vh; border-radius: 999px; z-index: 5; opacity: 0; pointer-events: none;
+      background: linear-gradient(#fff6d8, #ffce7a); box-shadow: 0 0 18px 6px rgba(255,214,140,.32); transition: opacity .6s; }
+    .pov-tod-night .pov-tube, .pov-tod-dusk .pov-tube { opacity: .75; }
+    .pov-boarding .pov-tube { opacity: 1; box-shadow: 0 0 26px 10px rgba(255,224,160,.5); }
+    .pov-tod-night .pov-dial { box-shadow: 0 0 12px rgba(80,220,180,.3), inset 0 0 10px rgba(80,220,180,.16); }
+    .pov-tod-night .pov-speed-num { color: #7dffd0; text-shadow: 0 0 8px rgba(90,255,200,.65); }
+    .pov-tod-night .pov-odo, .pov-tod-night .pov-clock { color: #8fe8c8; }
+
+    /* windshield reflection — counter-moves against your look (fake depth);
+       at night the glass faintly mirrors the warm dash glow */
+    .pov-reflect { position: absolute; inset: 13vh 6vw 24vh; z-index: 4; pointer-events: none; opacity: .45;
+      background: linear-gradient(115deg, transparent 42%, rgba(255,255,255,.05) 46%, rgba(255,255,255,.12) 50%, rgba(255,255,255,.05) 54%, transparent 58%);
+      transform: translateX(calc(var(--look, 0) * -.55vw)); }
+    .pov-tod-night .pov-reflect { opacity: .8;
+      background: linear-gradient(115deg, transparent 40%, rgba(160,190,255,.06) 50%, transparent 60%),
+        radial-gradient(46% 18% at 50% 98%, rgba(255,178,90,.13), transparent 70%); }
+
+    /* fellow passengers — you're sitting in row 3 */
+    .pov-rows { position: absolute; left: 0; right: 0; bottom: 22.5vh; height: 15vh; z-index: 5; pointer-events: none; }
+    .pov-seat { position: absolute; bottom: 0; width: 13vw; max-width: 150px; height: 8.6vh; border-radius: 2.4vh 2.4vh 0 0;
+      background: linear-gradient(#3a4354, #262d3a); box-shadow: inset 0 6px 12px rgba(255,255,255,.06), 0 -4px 14px rgba(0,0,0,.35);
+      transform: rotate(calc(var(--roll, 0deg) * -1.2)); transition: transform .55s ease; }
+    .pov-hrtc .pov-seat { background: linear-gradient(#3d5245, #26362c); }
+    .pov-seat i { position: absolute; left: 50%; top: -4.4vh; width: 5.4vh; height: 5vh; margin-left: -2.7vh; border-radius: 50% 50% 42% 42%;
+      background: radial-gradient(circle at 42% 34%, #2c333f, #14181f 74%); }
+    .pov-seat.s1 { left: 7vw; } .pov-seat.s1 i { transform: rotate(-3deg); }
+    .pov-seat.s2 { left: 23vw; bottom: -1.4vh; height: 7.8vh; }
+    .pov-seat.s3 { right: 9vw; } .pov-seat.s3 i { animation: paxLean 9s ease-in-out infinite alternate; }
+    @keyframes paxLean { 0%, 60% { transform: translateX(0) rotate(0); } 82%, 100% { transform: translateX(1.2vh) rotate(7deg); } }
+
+    /* potholes: the whole cabin drops, heads bounce, the charm swings */
+    .pov-jolt .pov-roll { animation: cabinJolt .42s cubic-bezier(.2,.6,.3,1); }
+    @keyframes cabinJolt { 24% { transform: translateY(-1.5vh); } 55% { transform: translateY(.7vh); } 80% { transform: translateY(-.3vh); } 100% { transform: translateY(0); } }
+    .pov-jolt .pov-seat i { animation: paxBounce .42s ease; }
+    @keyframes paxBounce { 30% { transform: translateY(-1.3vh); } 62% { transform: translateY(.4vh); } 100% { transform: translateY(0); } }
+    .pov-jolt .pov-charm { animation: charmJolt .9s ease; }
+    @keyframes charmJolt { 20% { transform: rotate(16deg); } 45% { transform: rotate(-12deg); } 70% { transform: rotate(7deg); } 100% { transform: rotate(0); } }
+
+    /* front door on the left side — hisses open at stops */
+    .pov-door { position: absolute; left: 14%; bottom: 19vh; width: 17%; height: 33vh; z-index: 4; border-radius: 2vh 2vh 0 0; overflow: hidden;
+      border: .9vh solid #39404e; background: rgba(18,24,34,.22); }
+    .pov-hrtc .pov-door { border-color: #3d5245; }
+    .pov-door i { position: absolute; inset: 0; background: linear-gradient(100deg, #4a5364, #333b49 70%); border-right: .6vh solid #262d3a;
+      transition: transform .9s cubic-bezier(.6,.05,.3,1); }
+    .pov-boarding .pov-door i { transform: translateX(80%); }
+    .pov-boarding .pov-strip { filter: brightness(1.05); }
+    .pov-tod-night.pov-boarding .pov-strip { filter: brightness(.85) saturate(.85); }
+
+    /* out the side windows: poles and the road parapet stream past at speed
+       (left window: scenery flows front→rear; right window: mirrored) */
+    .pov-side::after { content: ""; position: absolute; inset: 15vh 0 24vh; z-index: 3; opacity: 0; pointer-events: none;
+      background: repeating-linear-gradient(90deg, transparent 0 44%, rgba(26,30,37,.5) 44.5% 45.8%, transparent 46.2% 100%);
+      background-size: 36vw 100%; }
+    .pov-moving .pov-side::after { opacity: .5; animation: sidePass var(--passdur, 1s) linear infinite; }
+    .pov-moving .pov-right::after { animation-direction: reverse; }
+    @keyframes sidePass { from { background-position-x: 0; } to { background-position-x: -36vw; } }
+    .pov-parapet { position: absolute; left: 0; right: 0; bottom: 31vh; height: 3vh; z-index: 3; opacity: 0; pointer-events: none;
+      background: repeating-linear-gradient(90deg, #b9b3a4 0 6vw, #8d8778 6vw 6.6vw, transparent 6.6vw 9vw);
+      border-top: .5vh solid #cfc9ba; transform: perspective(60vh) rotateX(40deg); }
+    .pov-moving .pov-parapet { opacity: .5; animation: parapetPass var(--passdur, 1s) linear infinite; }
+    .pov-moving .pov-right .pov-parapet { animation-direction: reverse; }
+    @keyframes parapetPass { from { background-position-x: 0; } to { background-position-x: -18vw; } }
+    /* the road itself rushing past below the side window — asphalt bed with a
+       dashed edge line, perspective-tilted, sliding at road speed */
+    .pov-roadside { position: absolute; left: -4vw; right: -4vw; bottom: 24vh; height: 7.4vh; z-index: 3; opacity: 0; pointer-events: none;
+      background:
+        radial-gradient(140% 90% at 50% -30%, rgba(0,0,0,.4), transparent 60%),
+        repeating-linear-gradient(90deg, rgba(255,255,255,.045) 0 1.1vw, transparent 1.1vw 2.7vw),
+        linear-gradient(#43464e, #2b2e34 70%);
+      transform: perspective(46vh) rotateX(54deg); transform-origin: 50% 100%;
+      border-top: .4vh solid rgba(240,234,210,.35); }
+    .pov-roadside i { position: absolute; left: 0; right: 0; top: 16%; height: 13%;
+      background: repeating-linear-gradient(90deg, #efe8cf 0 5vw, transparent 5vw 9.5vw); opacity: .75; border-radius: 2px; }
+    .pov-moving .pov-roadside { opacity: .95; }
+    .pov-moving .pov-roadside, .pov-moving .pov-roadside i { animation: roadsidePass var(--passdur, 1s) linear infinite; }
+    .pov-moving .pov-right .pov-roadside, .pov-moving .pov-right .pov-roadside i { animation-direction: reverse; }
+    @keyframes roadsidePass { from { background-position-x: 0; } to { background-position-x: -19vw; } }
+
+    /* peripheral speed streaks — fade in past ~20 km/h, kept off screen center */
+    .pov-speedlines { position: absolute; inset: 0; z-index: 8; pointer-events: none;
+      opacity: calc(var(--speedfx, 0) * .55);
+      background:
+        linear-gradient(90deg, rgba(255,255,255,.09), transparent 14% 86%, rgba(255,255,255,.09)),
+        repeating-linear-gradient(90deg, rgba(255,255,255,.028) 0 2px, transparent 2px 9px);
+      mask-image: radial-gradient(58% 58% at 50% 46%, transparent 52%, #000 92%);
+      -webkit-mask-image: radial-gradient(58% 58% at 50% 46%, transparent 52%, #000 92%); }
+    @media (prefers-reduced-motion: reduce) { .pov-speedlines { display: none; } }
+
+    /* dust motes dancing in the sunbeam (appear only when facing the sun) */
+    .pov-motes { position: absolute; inset: 14vh 20vw 30vh; z-index: 4; pointer-events: none; opacity: max(0, calc((var(--flare, 0) - .45) * 1.8)); }
+    .pov-motes i { position: absolute; width: 3px; height: 3px; border-radius: 50%; background: #fff8e6; animation: moteFloat 7s linear infinite; }
+    .pov-motes i:nth-child(1) { left: 10%; top: 22%; animation-duration: 6s; }
+    .pov-motes i:nth-child(2) { left: 30%; top: 55%; animation-duration: 8s; animation-delay: -3s; }
+    .pov-motes i:nth-child(3) { left: 48%; top: 30%; animation-duration: 7s; animation-delay: -1.4s; }
+    .pov-motes i:nth-child(4) { left: 62%; top: 66%; animation-duration: 9s; animation-delay: -5s; }
+    .pov-motes i:nth-child(5) { left: 78%; top: 40%; animation-duration: 6.4s; animation-delay: -2.2s; }
+    .pov-motes i:nth-child(6) { left: 88%; top: 18%; animation-duration: 8.4s; animation-delay: -6s; }
+    @keyframes moteFloat { 0% { transform: translate(0, 0); opacity: 0; } 18% { opacity: .8; } 100% { transform: translate(3.5vw, 6vh); opacity: 0; } }
+
+    /* the mirror gains a passenger when someone boards */
+    .pov-pass.p4 { display: none; }
+    .pov-pax4 .pov-pass.p4 { display: inline-block; }
+
+    @media (max-width: 640px) {
+      .pov-rows { bottom: 19vh; }
+      .pov-seat { width: 21vw; }
+      .pov-seat.s2 { left: 30vw; }
+      .pov-seat.s3 { right: 6vw; }
+      .pov-door { bottom: 15vh; height: 30vh; }
+      .pov-tube { left: 18vw; right: 18vw; }
+      .pov-reflect { inset: 13vh 3vw 22vh; }
+    }
+    /* landscape phones: compact the desktop cockpit for a 390px-tall screen */
+    @media (max-height: 500px) and (orientation: landscape) {
+      .pov-bars { height: 3vh; }
+      .pov-dial.small.fuel, .pov-odo { display: none; }
+      .pov-dial { width: clamp(48px, 12vh, 60px); height: clamp(48px, 12vh, 60px); }
+      .pov-cluster { top: 6%; transform: translateX(-130%); }
+      .pov-wheel { width: clamp(90px, 30vh, 130px); height: clamp(90px, 30vh, 130px); bottom: -34%; }
+      .pov-quicklook { bottom: 25vh; }
+      .pov-quicklook button { width: 40px; height: 40px; }
+      .pov-infobar { top: 12vh; }
+      .pov-nearroad { bottom: 25vh; }
+      .pov-hud button { width: 40px; height: 40px; }
+    }
+
+    /* ══ PORTRAIT COCKPIT (v5) — thumb-first, maximum windshield ══ */
+    @media (max-width: 640px) and (orientation: portrait) {
+      .pov-bars { height: 2.5vh; }
+      .pov-front .pov-header { top: 2.5vh; height: 5.6vh; gap: 2vw; }
+      .pov-signboard { font-size: clamp(9px, 3vw, 13px); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 30vw; margin: 0 auto; }
+      .pov-dest { display: none; }
+      .pov-visor { top: 8.2vh; }
+      .pov-glass, .pov-flare { top: 8.2vh; }
+      .pov-reflect { inset: 8.5vh 3vw 16vh; }
+      .pov-mirror { top: 8.8vh; min-width: 44px; transform: scale(.82); transform-origin: top right; }
+      .pov-dash { height: 15vh; left: 50vw; right: 50vw; }
+      .pov-bonnet { bottom: 13vh; }
+      .pov-nearroad { bottom: 19vh; width: 80vw; margin-left: -40vw; height: 40vh;
+        transform: perspective(28vh) rotateX(61deg) skewX(calc(var(--steer, 0deg) * -0.055)); }
+      .pov-rows { bottom: 13.5vh; }
+      .pov-seat { width: 20vw; height: 6.2vh; }
+      .pov-seat.s2 { left: 32vw; } .pov-seat.s3 { right: 5vw; }
+      .pov-seat i { top: -3.4vh; width: 4vh; height: 3.8vh; margin-left: -2vh; }
+      /* mini cluster: one clean speedo puck, nothing clipped, nothing hidden behind orbs */
+      .pov-dial.small.fuel, .pov-odo { display: none; }
+      .pov-cluster { left: 50%; right: auto; top: auto; bottom: 1.8vh; transform: translateX(calc(-50% - 30vw)); gap: 6px; }
+      .pov-dial { width: clamp(58px, 10vh, 74px); height: clamp(58px, 10vh, 74px); }
+      /* the wheel becomes a thumb-sized horn at the right */
+      .pov-wheel { width: 88px; height: 88px; left: 50%; right: auto; bottom: 1.8vh; transform: translateX(calc(-50% + 31vw)) perspective(360px) rotateX(24deg) rotate(var(--steer, 0deg)); }
+      .pov-horn { width: 62%; height: 62%; font-size: 20px; }
+      .pov-radio { left: 50%; right: auto; bottom: 2.6vh; transform: translateX(calc(-50% + 6vw)); }
+      .pov-chai { left: 50%; right: auto; bottom: 2.6vh; transform: translateX(calc(-50% + 15vw)); }
+      .pov-driver { left: 1vw; height: 14vh; }
+      .pov-quicklook { bottom: 17.5vh; }
+      .pov-infobar { top: 8.8vh; bottom: auto; max-width: 96vw; padding: 5px 12px; }
+      .pov-prog { width: 34vw; }
+      .pov-hud { top: max(1vh, env(safe-area-inset-top)); }
+      .pov-hud button { width: 40px; height: 40px; }
+      .pov-stone { bottom: 23vh; }
+      .pov-dhaba { bottom: 26vh; }
+      .pov-headlight-pool { bottom: 15.5vh; }
+      .pov-cow { bottom: 17vh; }
+      .pov-monkeys { bottom: 25vh; }
+      .pov-door { bottom: 13vh; height: 25vh; }
+      .pov-roadside { bottom: 19vh; }
+      .pov-parapet { bottom: 25.5vh; }
+      .pov-tube { top: 8.6vh; }
+      .pov-haze { top: calc(22vh + var(--horizon, 0vh)); }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .pov-pass.sleepy, .pov-drops i, .pov-mirror-streak::after { animation: none !important; }
+      .pov-side::after, .pov-parapet, .pov-roadside, .pov-roadside i, .pov-seat.s3 i, .pov-stars, .pov-motes i, .pov-birds, .pov-clouds,
+      .pov-jolt .pov-roll, .pov-jolt .pov-seat i, .pov-jolt .pov-charm { animation: none !important; }
+    }
   </style>
 </head>
 <body>
@@ -423,6 +1238,12 @@
 
   <!-- TAB 2: Full Schedule -->
   <div class="bus-panel" id="panelSchedule" style="display:none">
+    <div class="sched-preview" id="schedPreviewCtl" role="tablist" aria-label="Day preview">
+      <button type="button" class="sp-btn active" data-p="today" onclick="setSchedPreview('today', this)">Today</button>
+      <button type="button" class="sp-btn" data-p="wk" onclick="setSchedPreview('wk', this)">Weekday</button>
+      <button type="button" class="sp-btn" data-p="hol" onclick="setSchedPreview('hol', this)">Weekend &amp; Hol</button>
+    </div>
+    <div class="sched-note" id="schedNote"></div>
     <div class="sched-filters" id="schedFilters">
       <button class="sched-filter active" data-f="all" onclick="setSchedFilter('all', this)">All</button>
       <button class="sched-filter" data-f="s2n" onclick="setSchedFilter('s2n', this)">South → North</button>
@@ -440,12 +1261,12 @@
     </div>
   </div>
 
-  <!-- TAB 3: Civil Buses (Mandi ↔ Kullu HRTC + private) -->
+  <!-- TAB 3: Civil Buses (HRTC through Kamand — Kullu, Parashar, Batheri, etc.) -->
   <div class="bus-panel" id="panelCivil" style="display:none">
     <div class="sched-filters" id="civilFilters">
       <button class="sched-filter active" data-cf="all" onclick="setCivilFilter('all', this)">All</button>
-      <button class="sched-filter" data-cf="m2k" onclick="setCivilFilter('m2k', this)">Mandi → Kullu</button>
-      <button class="sched-filter" data-cf="k2m" onclick="setCivilFilter('k2m', this)">Kullu → Mandi</button>
+      <button class="sched-filter" data-cf="m2k" onclick="setCivilFilter('m2k', this)">From Mandi</button>
+      <button class="sched-filter" data-cf="k2m" onclick="setCivilFilter('k2m', this)">To Mandi</button>
     </div>
     <div class="sched-scroll" id="civilScroll">
       <table class="sched-table">
@@ -477,11 +1298,13 @@
       <div class="bus-map-legend">
         <span><i class="lg-live"></i> LIVE tracked (student sharing)</span>
         <span><i class="lg-sched"></i> Scheduled (from timetable)</span>
+        <span><i class="lg-pub"></i> Public HRTC (through Kamand)</span>
       </div>
 
       <div style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap">
         <button class="loc-btn" onclick="toggleMyLocation()">📍 Show my location</button>
         <button class="loc-btn" onclick="shareLive()">📤 Share live tracking</button>
+        <button class="loc-btn" onclick="shareBusTimingsCard()">🖼️ Send timings to your group</button>
       </div>
 
       <div class="bus-select-grid" id="busSelectGrid"></div>
@@ -523,7 +1346,7 @@
 
 <div id="toastContainer" class="toast-container"></div>
 
-<script type="module" src="bus.js?v=7710d7b82b"></script>
+<script type="module" src="bus.js?v=fa92fe8186"></script>
 <script src="app-config.js"></script>
 <script type="module" src="notifications-2.js"></script>
 </body>

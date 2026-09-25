@@ -1,45 +1,49 @@
 /**
  * mess-menu-data.js — Default IIT Mandi mess menu (Mon → Sun).
- * Source: Mess_Menu_2026.pdf (institute weekly rotation).
+ * Source: MESS MENU notice board sheet (institute weekly rotation, Aug 2026).
  * Used as a fallback when `settings/messMenu` Firestore doc is empty.
  * Admins can override individual cells from /admin.html → Mess Menu editor.
+ *
+ * Compulsory with every meal (per the notice, not repeated per cell):
+ *   Breakfast — milk (200 ml), jam, sprouts (black chana + moong), coffee, tea bag
+ *   Lunch & dinner — salad with beetroot, onion, carrot, tomato, cucumber, lemon + pickle
  */
 
 export const DEFAULT_MESS_MENU = {
   mon: {
-    breakfast: "Aloo onion paratha · chutney · curd · cornflakes · milk · butter + jam · tea/coffee · sprouts",
-    lunch:     "Rajma · cabbage-matar/seasonal veg · roti · jeera rice · curd · green salad · lemon + pickle",
-    dinner:    "Mix veg · arhar dal · roti · rice · cold custard with 4 fruits · green salad"
+    breakfast: "Aloo onion paratha · chutney · curd · corn flakes · butter · milk + jam · sprouts · tea/coffee",
+    lunch:     "Rajma · cabbage-matar/seasonal veg · roti · jeera rice · curd · salad · lemon + pickle",
+    dinner:    "Mix veg · arhar dal · roti · rice · cold custard with 4 fruits · salad"
   },
   tue: {
-    breakfast: "Idli · sambhar + nariyal chutney · fruits · dalia · bread (4 pcs) + jam · milk · butter · tea/coffee · sprouts",
-    lunch:     "Baigan bharta · black masoor · roti · rice · boondi raita · green salad",
-    dinner:    "Manchurian/seasonal veg · dal makhni · roti · jeera rice · sewai kheer · green salad"
+    breakfast: "Poha · green chutney · fruits/2 eggs · dalia and butter · bread (4 pcs) · milk + jam · sprouts · tea/coffee",
+    lunch:     "Aloo matar · black masoor · roti · rice · boondi raita · salad · lemon + pickle",
+    dinner:    "Gravy manchurian · dal tadka · roti · fried rice · sewai kheer · salad"
   },
   wed: {
-    breakfast: "Upma · nariyal chutney · fruits/2 eggs · cornflakes · bread (4 pcs) + jam · milk · butter · tea/coffee · sprouts",
-    lunch:     "Kadhi pakora · aloo zeera · roti · jeera rice · green salad · lemon + pickle",
-    dinner:    "Paneer/chicken · daal fry · roti · rice · gulab jamun · green salad"
+    breakfast: "Idli · sambhar & nariyal chutney · fruits/2 eggs · dalia and butter · bread (4 pcs) · milk + jam · sprouts · tea/coffee",
+    lunch:     "Kadhi pakora · aloo zeera · roti · jeera rice · salad · lemon + pickle",
+    dinner:    "Paneer/chicken · dal fry · roti · rice · gulab jamun · salad"
   },
   thu: {
-    breakfast: "Plain paratha · aloo tamatar sabji · fruits/2 eggs · dalia · bread (4 pcs) + jam · milk · butter · tea/coffee · sprouts",
-    lunch:     "Sitafal · white chole · poori · jeera rice · masala chaach · green salad",
-    dinner:    "Mix veg · moong masoor dal · roti · rice · rice kheer · green salad"
+    breakfast: "Mix paratha · dahi · fruits/2 eggs · corn flakes · butter · milk + jam · sprouts · tea/coffee",
+    lunch:     "Sitafal · white chole · poori · khichdi · masala chaach · salad · lemon + pickle",
+    dinner:    "Mix veg · moong masoor dal · roti · rice · rice kheer · salad"
   },
   fri: {
-    breakfast: "Uttapam · sambhar + nariyal chutney · cornflakes · bread (4 pcs) + jam · milk · butter · tea/coffee · sprouts",
-    lunch:     "Kaala chana · mix dal · roti · jeera rice · butter milk · green salad",
-    dinner:    "Malai kofta/egg curry · chana dal · roti · rice · besan barfi · green salad"
+    breakfast: "Uttapam · sambhar & nariyal chutney · dalia and butter · fruits · bread (4 pcs) · milk + jam · sprouts · tea/coffee",
+    lunch:     "Kaala chana · mix dal · roti · jeera rice · butter milk · salad · lemon + pickle",
+    dinner:    "Matar paneer/egg curry · chana dal · roti · rice · besan barfi · salad"
   },
   sat: {
-    breakfast: "Poha · green chutney · fruits · dalia · bread (4 pcs) + jam · milk · butter · tea/coffee · sprouts",
-    lunch:     "Sepu badi · masoor dal · roti · rice · green salad · lemon + pickle",
-    dinner:    "Lauki chana · dal tadka · roti · rice · boondi laddu · green salad"
+    breakfast: "Plain parantha · aloo tamatar sabji · dalia and butter · corn flakes · milk + jam · sprouts · tea/coffee",
+    lunch:     "Malai kofta · masoor dal · roti · rice · salad · lemon + pickle",
+    dinner:    "Lauki chana · dal makhani · roti · jeera rice · boondi laddu · salad"
   },
   sun: {
-    breakfast: "Masala onion dosa · sambhar + nariyal chutney · cornflakes · milk · butter + jam · tea/coffee · sprouts",
-    lunch:     "Bhature · chole · khichdi · fried mirch · butter milk · green salad",
-    dinner:    "Veg biryani/chicken biryani · aloo soyabean · roti · rice · ice-cream · veg raita · green salad"
+    breakfast: "Masala onion dosa · sambhar & nariyal chutney · dalia and butter · corn flakes · bread (4 pcs) · milk + jam · sprouts · tea/coffee",
+    lunch:     "Bhature · chole · jeera rice · fried mirch · butter milk · salad · lemon + pickle",
+    dinner:    "Veg biryani/chicken biryani · aloo soyabean · roti · rice · ice cream + veg raita · salad"
   }
 };
 

@@ -1,15 +1,15 @@
 /**
  * bus-data.js — IIT Mandi Campus Bus Schedule & Academic Calendar
- * Compiled from official Institute Vehicle Schedule (effective 9 March 2026)
+ * Compiled from official Institute Vehicle Schedule (effective 1 August 2026)
  * and Academic Calendar 2026.
  *
  * ALL schedule data is hardcoded — zero Firestore reads for schedule lookups.
  */
 
-/* ── ROUTE STOPS (South → North via road) ─────────────────────────── */
+/* ── ROUTE STOPS (Mandi → North, official stoppage list w.e.f 01.08.2026) ── */
 export const STOPS = [
   "Mandav Complex, Mandi",
-  "Bhimakali Temple / Bhiuli Bridge",
+  "Bhimakali Temple Bhiuli (near Bridge)",
   "Bus Stop (Old Mandi)",
   "Bus Stop (Victoria Bridge)",
   "Mandi-Kamand-Joginder Crossway",
@@ -23,87 +23,70 @@ export const STOPS = [
   "Katindhi",
   "Garpa Guest House Crossway",
   "Old Director's Office",
-  "The Treat Restaurant Kamand",
-  "Ghodafarm",
-  "Prashar Road Turning Point",
-  "North Campus Bridge (Security Post)",
-  "North Campus (CV Raman Guest House)"
+  "D1 Mess – C1 – South OAT",
+  "A9–A11 Bus Stop (new route)",
+  "North Campus (A18 Security Post)"
 ];
 
-/* ── WEEKDAY SCHEDULE (Mon–Fri) ────────────────────────────────────── */
-const WD_S2N = [ // South to North
-  { t:"07:30", b:["C","H"] }, { t:"07:45", b:["A","B"] }, { t:"08:00", b:["C"] },
-  { t:"08:15", b:["A"] }, { t:"08:30", b:["B","D"] }, { t:"08:45", b:["E","F","G","A"] },
-  { t:"09:15", b:["D","C"] }, { t:"09:30", b:["G","A"] }, { t:"09:45", b:["E","B"] },
-  { t:"10:00", b:["A"] }, { t:"10:15", b:["G","C"] }, { t:"10:30", b:["E","H"] },
-  { t:"10:45", b:["G","A"] }, { t:"11:00", b:["C"] }, { t:"11:15", b:["E","D"] },
-  { t:"11:30", b:["G","B"] }, { t:"11:45", b:["E"] }, { t:"12:00", b:["G"] },
-  { t:"12:15", b:["B"] }, { t:"12:30", b:["E"] }, { t:"12:45", b:["A"] },
-  { t:"13:15", b:["B","F"] }, { t:"13:30", b:["A","F","B"] }, { t:"13:45", b:["A","H","B"] },
-  { t:"14:15", b:["A","H"] }, { t:"14:30", b:["A","B"] }, { t:"14:45", b:["A"] },
-  { t:"15:00", b:["B"] }, { t:"15:15", b:["D"] }, { t:"15:30", b:["C"] },
-  { t:"15:45", b:["D"] }, { t:"16:15", b:["C"] }, { t:"16:30", b:["D"] },
-  { t:"16:45", b:["C"] }, { t:"17:05", b:["F"] }, { t:"17:15", b:["D"] },
-  { t:"17:20", b:["G"] }, { t:"17:25", b:["E"] }, { t:"17:30", b:["C","H"] },
-  { t:"17:45", b:["D"] }, { t:"18:15", b:["C"] }, { t:"18:30", b:["B","D"] },
-  { t:"18:45", b:["C","B"] }, { t:"19:15", b:["D"] }, { t:"19:30", b:["C","B"] },
-  { t:"19:45", b:["D"] }, { t:"20:15", b:["C"] }, { t:"20:30", b:["D"] },
-  { t:"20:45", b:["C"] }, { t:"21:15", b:["D"] }, { t:"21:30", b:["C"] },
-  { t:"22:00", b:["D"] }
-];
+/* ── SHUTTLE SCHEDULE (w.e.f 01.08.2026) ───────────────────────────────
+   The institute no longer publishes per-bus shuttle timetables. One shuttle
+   departs each campus every 15 min on weekdays (Mon–Fri) and every 30 min on
+   weekends/holidays, 07:30 → 22:00. Most shuttle slots have no published bus
+   letter and carry the generic "Shuttle" chip; the weekday morning departures
+   in EXTRA_WD_S2N below additionally run a lettered bus at the same time.
+   09:15 South→North and 18:30 North→South run as ordinary departures. They
+   were tagged "via old road (extra)" while the South Campus New Bridge was
+   under construction; that diversion ended when the new road opened, so the
+   tag is gone. The 09:15 entry is still inserted explicitly because the
+   weekend grid is 30-min (09:00 / 09:30) and would otherwise not contain it. */
+const genSlots = (start, end, step) => {
+  const out = [];
+  for (let m = parseTime(start); m <= parseTime(end); m += step) out.push({ t: fmtTime(m), b: ["Shuttle"] });
+  return out;
+};
+/* Guarantee a departure exists on a grid, without attaching any note. */
+const ensureSlot = (arr, t) => {
+  if (arr.some(s => s.t === t)) return;
+  arr.push({ t, b: ["Shuttle"] });
+  arr.sort((a, b) => parseTime(a.t) - parseTime(b.t));
+};
 
-const WD_N2S = [ // North to South
-  { t:"07:45", b:["D","C"] }, { t:"08:00", b:["A"] }, { t:"08:15", b:["B"] },
-  { t:"08:30", b:["A","H"] }, { t:"08:45", b:["D"] },
-  { t:"09:15", b:["G","E"] }, { t:"09:30", b:["D","C"] }, { t:"09:45", b:["G","A"] },
-  { t:"10:15", b:["E","B"] }, { t:"10:30", b:["G","C"] }, { t:"10:45", b:["E","H"] },
-  { t:"11:15", b:["G","A"] }, { t:"11:30", b:["E","D"] }, { t:"11:45", b:["G","B"] },
-  { t:"12:15", b:["E"] }, { t:"12:30", b:["B"] }, { t:"12:45", b:["E"] },
-  { t:"13:15", b:["A"] },
-  { t:"14:15", b:["B"] }, { t:"14:45", b:["B"] },
-  { t:"15:15", b:["C"] }, { t:"15:30", b:["D"] }, { t:"15:45", b:["C"] },
-  { t:"16:15", b:["D"] }, { t:"16:30", b:["C"] }, { t:"16:45", b:["D"] },
-  { t:"16:50", b:["F"] }, { t:"16:55", b:["G"] }, { t:"17:05", b:["E"] },
-  { t:"17:15", b:["C","H"] }, { t:"17:30", b:["D"] }, { t:"17:45", b:["C"] },
-  { t:"18:15", b:["D"] }, { t:"18:30", b:["C"] }, { t:"18:45", b:["D"] },
-  { t:"19:15", b:["C","B"] }, { t:"19:30", b:["D"] }, { t:"19:45", b:["C","B"] },
-  { t:"20:15", b:["D"] }, { t:"20:30", b:["C"] }, { t:"20:45", b:["D"] },
-  { t:"21:00", b:["H"] }, { t:"21:15", b:["C"] }, { t:"21:30", b:["D"] },
-  { t:"22:00", b:["C"] }
-];
+const WD_S2N = genSlots("07:30", "22:00", 15); // South to North, Mon–Fri
+const WD_N2S = genSlots("07:30", "22:00", 15); // North to South, Mon–Fri
+const WE_S2N = genSlots("07:30", "22:00", 30); // Sat, Sun & Hol
+const WE_N2S = genSlots("07:30", "22:00", 30);
 
-/* ── WEEKEND/HOLIDAY SCHEDULE (Sat, Sun & Hol) ─────────────────────── */
-const WE_S2N = [
-  { t:"07:45", b:["A"] }, { t:"08:15", b:["A"] }, { t:"08:30", b:["B"] },
-  { t:"08:45", b:["E","F","A"] }, { t:"09:15", b:["A"] }, { t:"09:45", b:["B"] },
-  { t:"10:15", b:["A"] }, { t:"10:45", b:["B"] }, { t:"11:15", b:["E"] },
-  { t:"11:45", b:["A"] }, { t:"12:15", b:["E"] }, { t:"12:45", b:["A"] },
-  { t:"13:15", b:["F"] }, { t:"13:45", b:["B"] }, { t:"14:15", b:["E"] },
-  { t:"14:45", b:["F"] }, { t:"15:15", b:["D"] }, { t:"15:45", b:["C"] },
-  { t:"16:15", b:["D"] }, { t:"16:45", b:["C"] }, { t:"17:15", b:["D"] },
-  { t:"17:45", b:["C"] }, { t:"18:15", b:["D"] }, { t:"18:45", b:["C"] },
-  { t:"19:15", b:["D"] }, { t:"19:45", b:["C"] }, { t:"20:15", b:["D"] },
-  { t:"20:45", b:["C"] }, { t:"21:15", b:["D"] }, { t:"21:45", b:["C"] },
-  { t:"22:00", b:["C"] }
-];
+ensureSlot(WD_S2N, "09:15");
+ensureSlot(WD_N2S, "18:30");
+ensureSlot(WE_S2N, "09:15");
+ensureSlot(WE_N2S, "18:30");
 
-const WE_N2S = [
-  { t:"07:45", b:["H"] }, { t:"08:15", b:["B"] }, { t:"08:30", b:["A"] },
-  { t:"09:00", b:["B"] }, { t:"09:15", b:["E"] }, { t:"09:45", b:["A"] },
-  { t:"10:15", b:["B"] }, { t:"10:45", b:["A"] }, { t:"11:15", b:["B"] },
-  { t:"11:45", b:["E"] }, { t:"12:15", b:["A"] }, { t:"12:45", b:["E"] },
-  { t:"13:15", b:["A"] }, { t:"13:45", b:["F"] }, { t:"14:15", b:["B"] },
-  { t:"14:45", b:["E"] }, { t:"15:15", b:["F"] }, { t:"15:45", b:["D"] },
-  { t:"16:15", b:["C"] }, { t:"16:45", b:["D"] }, { t:"17:15", b:["C"] },
-  { t:"17:45", b:["D"] }, { t:"18:15", b:["C"] }, { t:"18:45", b:["D"] },
-  { t:"19:15", b:["C"] }, { t:"19:45", b:["D"] }, { t:"20:15", b:["C"] },
-  { t:"20:45", b:["D"] }, { t:"21:15", b:["C"] }, { t:"21:45", b:["D"] }
-];
+/* EXTRA morning buses on the weekday South → North grid (institute notice,
+   Aug 2026). These run IN ADDITION to the regular interval shuttle at the same
+   time — so 09:15 is the shuttle *and* Bus E, two vehicles, not a relabelled
+   one. They are appended to the slot's bus list rather than replacing it; the
+   15-min grid itself is unchanged. */
+const EXTRA_WD_S2N = {
+  "09:15": ["E"],
+  "09:45": ["F"],
+  "10:00": ["C"],
+  "10:15": ["F"],
+  "10:45": ["F"],
+  "11:00": ["C"]
+};
+/* Append extra buses to a slot, keeping whatever already runs at that time. */
+const addBuses = (arr, t, letters) => {
+  const row = arr.find(s => s.t === t);
+  if (row) { for (const l of letters) if (!row.b.includes(l)) row.b.push(l); }
+  else { arr.push({ t, b: ["Shuttle", ...letters] }); arr.sort((a, b) => parseTime(a.t) - parseTime(b.t)); }
+};
+for (const [t, letters] of Object.entries(EXTRA_WD_S2N)) addBuses(WD_S2N, t, letters);
 
 /* ─────────────────────────────────────────────────────────────────────────
    SUMMER 2026 SCHEDULE (sem-gap)
-   Effective 11 May 2026 → 2 Aug 2026 inclusive. After 2 Aug the original
-   weekday/weekend arrays above resume automatically — no manual swap.
+   Effective 11 May 2026 → 31 Jul 2026 inclusive (window shortened: the new
+   Institute Vehicle Schedule takes effect 1 Aug 2026). After 31 Jul the
+   interval-based arrays above take over automatically — no manual swap.
    Source: Institute Vehicle Schedule w.e.f 11.05.2026.pdf
    Each row: { t: "HH:MM", b: [bus codes], d: "ms" | "sh" | "all" | "sat" | "monfri" | "satsunhol" }
      ms  = Mon-Sat (excludes Sun & Hol)
@@ -111,7 +94,7 @@ const WE_N2S = [
      all = Mon-Sun & Hol
    ───────────────────────────────────────────────────────────────────────── */
 const SUMMER_START = "2026-05-11";
-const SUMMER_END   = "2026-08-02";
+const SUMMER_END   = "2026-07-31";
 
 const SUMMER_S2N = [
   // Between South & North Campus — South → North column
@@ -256,59 +239,89 @@ export function isSummerSchedule(dateStr) {
 
 export const SUMMER_WINDOW = { start: SUMMER_START, end: SUMMER_END };
 
-/** Filter summer entries by today's day classification. */
-function filterSummer(arr, isSat, isSun, isHol) {
-  return arr.filter(r => {
-    switch (r.d) {
-      case "all": return true;
-      case "ms":  return !isSun && !isHol;          // Mon-Sat (excluding holidays)
-      case "sh":  return isSun || isHol;            // Sun & Hol
-      default:    return true;
-    }
-  }).map(({ t, b }) => ({ t, b }));
+/** Day classification under the summer (sem-gap) schedule: "ms" (Mon-Sat) or "sh" (Sun & Hol).
+ *  IMPORTANT: the summer schedule IS the vacation schedule — the semester-break
+ *  window itself is NOT a holiday. Only Sundays and gazetted holidays count. */
+export function getSummerDayClass(dateStr) {
+  const d = dateStr ? new Date(dateStr + "T12:00:00") : new Date();
+  const iso = d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
+  return (d.getDay() === 0 || HOLIDAYS_2026.includes(iso)) ? "sh" : "ms";
 }
 
-/* ── MANDI ROUTES ──────────────────────────────────────────────────── */
+/** Human labels for the day tags used in schedule rows. */
+export const DAY_LABELS = {
+  all: "Daily", ms: "Mon–Sat", sh: "Sun & Hol",
+  monsat: "Mon–Sat", monfri: "Mon–Fri", sunhol: "Sun & Hol",
+  sat: "Sat only", satsunhol: "Sat, Sun & Hol"
+};
+
+/* ── MANDI ROUTES (w.e.f 01.08.2026 — buses C, D, E, F only) ───────── */
 // dir: "toNorth" = Mandi → North (via South), "toMandi" = North (via South) → Mandi
-// dep = departs, arr = arrives at destination
+// dep = departure from origin; arr = South Campus time (per the published table)
 const MANDI_ALL = [
-  // Mon-Sun & Hol
-  { days:"all",     dir:"toNorth",  dep:"07:00", arr:"07:45", b:"A" },
-  { days:"all",     dir:"toMandi",  dep:"07:00", arr:"07:10", b:"E", note:"<< departs North first" },
-  { days:"monsat",  dir:"toNorth",  dep:"08:00", arr:"08:45", b:["E","F","G"] },
-  { days:"sunhol",  dir:"toNorth",  dep:"08:00", arr:"08:45", b:["E","F"] },
-  { days:"all",     dir:"toMandi",  dep:"09:00", arr:"09:10", b:"F" },
-  { days:"all",     dir:"toNorth",  dep:"10:00", arr:"10:45", b:"F" },
-  { days:"all",     dir:"toMandi",  dep:"11:00", arr:"11:10", b:"H" },
-  { days:"sunhol",  dir:"toMandi",  dep:"11:00", arr:"11:10", b:"D" },
-  { days:"all",     dir:"toNorth",  dep:"12:00", arr:"12:45", b:"H" },
-  { days:"sunhol",  dir:"toNorth",  dep:"13:00", arr:"13:45", b:"D" },
-  { days:"monsat",  dir:"toMandi",  dep:"14:00", arr:"14:10", b:"G" },
-  { days:"sunhol",  dir:"toMandi",  dep:"14:00", arr:"14:10", b:"C" },
-  { days:"sat",     dir:"toMandi",  dep:"14:00", arr:"14:10", b:"H" },
-  { days:"monsat",  dir:"toNorth",  dep:"15:15", arr:"16:00", b:"G" },
-  { days:"sunhol",  dir:"toNorth",  dep:"15:15", arr:"16:00", b:"C" },
-  { days:"sat",     dir:"toNorth",  dep:"15:00", arr:"15:45", b:"H" },
-  { days:"all",     dir:"toMandi",  dep:"16:10", arr:"16:20", b:["A","B"] },
-  { days:"all",     dir:"toNorth",  dep:"17:10", arr:"17:55", b:["A","B"] },
+  // ── Mandi → North (via South) ──
+  { days:"all",       dir:"toNorth", dep:"07:00", arr:"07:45", b:"C" },
+  { days:"monsat",    dir:"toNorth", dep:"07:45", arr:"08:30", b:["F","D"] },
+  { days:"monsat",    dir:"toNorth", dep:"08:00", arr:"08:45", b:"E" },
+  { days:"sunhol",    dir:"toNorth", dep:"08:00", arr:"08:45", b:["E","F"] },
+  { days:"satsunhol", dir:"toNorth", dep:"10:10", arr:"10:55", b:"D" },
+  { days:"all",       dir:"toNorth", dep:"12:00", arr:"12:45", b:"F" },
+  { days:"sunhol",    dir:"toNorth", dep:"13:00", arr:"13:45", b:"D" },
+  { days:"monsat",    dir:"toNorth", dep:"15:00", arr:"15:45", b:"E" },
+  { days:"sunhol",    dir:"toNorth", dep:"15:10", arr:"15:45", b:"C" },
+  { days:"sat",       dir:"toNorth", dep:"15:10", arr:"15:55", b:"F" },
+  { days:"all",       dir:"toNorth", dep:"17:10", arr:"17:55", b:["C","D"] },
+  { days:"all",       dir:"toNorth", dep:"19:00", arr:"19:45", b:"E" },
+  { days:"all",       dir:"toNorth", dep:"20:00", arr:"20:45", b:"F" },
+  { days:"satsunhol", dir:"toNorth", dep:"21:00", arr:"21:45", b:"D" },
+  { days:"all",       dir:"toNorth", dep:"21:10", arr:"21:55", b:"E" },
+  // ── North → Mandi (via South) — arr = South time, Mandi ≈ +45 min ──
+  { days:"all",       dir:"toMandi", dep:"06:50", arr:"07:00", b:"F" },
+  { days:"all",       dir:"toMandi", dep:"07:00", arr:"07:10", b:"E" },
+  { days:"satsunhol", dir:"toMandi", dep:"09:10", arr:"09:20", b:"D" },
+  { days:"all",       dir:"toMandi", dep:"11:00", arr:"11:10", b:"F" },
+  { days:"sunhol",    dir:"toMandi", dep:"11:00", arr:"11:10", b:"D" },
+  { days:"sat",       dir:"toMandi", dep:"14:00", arr:"14:10", b:"F" },
+  { days:"monsat",    dir:"toMandi", dep:"14:10", arr:"14:10", b:"E" }, // per PDF (dep == South time)
+  { days:"sunhol",    dir:"toMandi", dep:"14:10", arr:"14:10", b:"C" }, // per PDF
+  { days:"all",       dir:"toMandi", dep:"16:10", arr:"16:20", b:["C","D"] },
   { days:"satsunhol", dir:"toMandi", dep:"17:00", arr:"17:10", b:"E" },
-  { days:"monfri",  dir:"toMandi",  dep:"17:40", arr:"17:50", b:["E","F","G"] },
+  { days:"monfri",    dir:"toMandi", dep:"17:40", arr:"17:50", b:["E","F"] },
   { days:"satsunhol", dir:"toMandi", dep:"17:40", arr:"17:50", b:"F" },
-  { days:"all",     dir:"toMandi",  dep:"18:00", arr:"18:10", b:"H" },
-  { days:"sat",     dir:"toMandi",  dep:"18:30", arr:"18:40", b:"G" },
-  { days:"all",     dir:"toMandi",  dep:"19:00", arr:"19:10", b:"A" },
-  { days:"all",     dir:"toNorth",  dep:"19:00", arr:"19:45", b:"F" },
-  { days:"all",     dir:"toNorth",  dep:"20:00", arr:"20:45", b:"H" },
-  { days:"all",     dir:"toMandi",  dep:"20:00", arr:"20:10", b:"F" },
-  { days:"all",     dir:"toNorth",  dep:"21:00", arr:"21:45", b:"E" },
-  { days:"satsunhol", dir:"toNorth", dep:"21:00", arr:"21:45", b:"G" }
+  { days:"all",       dir:"toMandi", dep:"18:30", arr:"18:40", b:"C" },
+  { days:"all",       dir:"toMandi", dep:"19:00", arr:"19:10", b:"D" },
+  { days:"all",       dir:"toMandi", dep:"20:10", arr:"20:10", b:"E" }  // per PDF
 ];
 
-/* ── LOCAL / CIVIL BUS TIMINGS ─────────────────────────────────────── */
-// Source: IIT Bus and Civil Private Bus Time Table (bus stop notice board)
+/* ── Bus E retimed w.e.f 10.08.2026 (Transport Section, city traffic) ──
+   North → South → Mandi:  departs 14:10 → 14:00  (South stays 14:10, matching
+                           the 10-min North→South leg of every other run)
+   Return Mandi → South → North: departs 15:00 → 15:15 (South 15:45 → 16:00)
+   Applied against the QUERIED date rather than at module load, so the bus
+   page's date preview shows the times that will actually run that day. */
+const MANDI_RETIME_FROM = "2026-08-10";
+const MANDI_RETIMED_ROWS = [
+  { dir: "toMandi", dep: "14:10", b: "E", set: { dep: "14:00", arr: "14:10" } },
+  { dir: "toNorth", dep: "15:00", b: "E", set: { dep: "15:15", arr: "16:00" } },
+];
 
-// IIT bus between Mandi town and Kamand (South Campus)
-export const IIT_MANDI_SHUTTLE = {
+/** Apply the 10.08.2026 bus-E retiming, keeping rows ordered by dir then dep. */
+function applyMandiRetime(rows) {
+  const out = rows.map(r => {
+    const hit = MANDI_RETIMED_ROWS.find(x => x.dir === r.dir && x.dep === r.dep && x.b === r.b);
+    return hit ? { ...r, ...hit.set } : r;
+  });
+  const dirOrder = ["toNorth", "toMandi"];
+  return out.sort((a, b) =>
+    dirOrder.indexOf(a.dir) - dirOrder.indexOf(b.dir) || parseTime(a.dep) - parseTime(b.dep));
+}
+
+/* ── LOCAL / CIVIL BUS TIMINGS ─────────────────────────────────────── */
+
+// IIT bus between Mandi town and Kamand (South Campus).
+// The new list (derived from the 01.08.2026 Mandi table) takes over on 1 Aug;
+// until then the summer-era quick list stays live.
+const IIT_SHUTTLE_OLD = {
   mandiToKamand: [
     { t: "07:00" }, { t: "08:00" }, { t: "10:00" },
     { t: "15:15" }, { t: "17:00" }, { t: "19:00" }, { t: "20:00" }, { t: "21:00" }
@@ -319,39 +332,57 @@ export const IIT_MANDI_SHUTTLE = {
     { t: "17:40" }, { t: "18:00" }, { t: "19:00" }, { t: "20:00" }
   ]
 };
+const IIT_SHUTTLE_NEW = {
+  mandiToKamand: [
+    { t: "07:00" }, { t: "07:45", note: "Mon–Sat" }, { t: "08:00" },
+    { t: "10:10", note: "Sat/Sun/Hol" }, { t: "12:00" }, { t: "13:00", note: "Sun/Hol" },
+    { t: "15:00", note: "Mon–Sat" }, { t: "15:10", note: "Sat/Sun/Hol" }, { t: "17:10" },
+    { t: "19:00" }, { t: "20:00" }, { t: "21:00", note: "Sat/Sun/Hol" }, { t: "21:10" }
+  ],
+  kamandToMandi: [
+    { t: "07:00" }, { t: "07:10" }, { t: "09:20", note: "Sat/Sun/Hol" },
+    { t: "11:10" }, { t: "14:10" }, { t: "16:20" }, { t: "17:10", note: "Sat/Sun/Hol" },
+    { t: "17:50" }, { t: "18:40" }, { t: "19:10" }, { t: "20:10" }
+  ]
+};
+/* Same 10.08.2026 retiming, reflected in the Mandi↔Kamand quick list.
+   Only the Mandi departure moves (15:00 → 15:15); the Kamand-side 14:10 is
+   unchanged, because bus E still reaches South Campus at 14:10 — it is the
+   North departure that moved earlier, not the South one. */
+const IIT_SHUTTLE_RETIMED = {
+  mandiToKamand: IIT_SHUTTLE_NEW.mandiToKamand.map(s =>
+    s.t === "15:00" && s.note === "Mon–Sat" ? { ...s, t: "15:15" } : s),
+  kamandToMandi: IIT_SHUTTLE_NEW.kamandToMandi,
+};
+const todayISO_ = localISO(new Date());
+export const IIT_MANDI_SHUTTLE =
+  todayISO_ >= MANDI_RETIME_FROM ? IIT_SHUTTLE_RETIMED
+  : todayISO_ >= "2026-08-01" ? IIT_SHUTTLE_NEW
+  : IIT_SHUTTLE_OLD;
 
-// HRTC & private civil buses (Mandi ↔ Kullu route, passes through/near campus)
-// Source: bus-stop notice board (printed schedule + handwritten additions)
+// HRTC buses operating through Kamand.
+// Source: official Institute Vehicle Schedule w.e.f 01.08.2026 (HRTC table).
+// Return timings from the PDF are expanded into their own rows (from = origin).
+// toCutoffMin = minutes from origin to the campus-corridor entry (used by the
+// map ghost sim for inbound buses); only set where a defensible estimate exists.
 export const HRTC = [
-  // Mandi → Kullu
-  { from: "Mandi", to: "Kullu", dep: "07:00", type: "HRTC" },
-  { from: "Mandi", to: "Kullu", dep: "08:25", type: "Pvt" },
-  { from: "Mandi", to: "Kullu", dep: "09:20", type: "HRTC" },
-  { from: "Mandi", to: "Kullu", dep: "09:30", type: "HRTC" },
-  { from: "Mandi", to: "Kullu", dep: "09:45", type: "Brahma Pvt" },
-  { from: "Mandi", to: "Kullu", dep: "11:40", type: "Prasri Pvt" },
-  { from: "Mandi", to: "Kullu", dep: "12:15", type: "Brahma Pvt" },
-  { from: "Mandi", to: "Kullu", dep: "12:30", type: "HRTC" },
-  { from: "Mandi", to: "Kullu", dep: "12:45", type: "HRTC" },
-  { from: "Mandi", to: "Kullu", dep: "14:05", type: "HRTC" },
-  { from: "Mandi", to: "Kullu", dep: "14:55", type: "HRTC" },
-  { from: "Mandi", to: "Kullu", dep: "15:20", type: "HRTC" },
-  { from: "Mandi", to: "Kullu", dep: "16:15", type: "HRTC" },
-  { from: "Mandi", to: "Kullu", dep: "17:00", type: "Brahma Pvt" },
-  { from: "Mandi", to: "Kullu", dep: "17:50", type: "Brahma Pvt" },
-  { from: "Mandi", to: "Kullu", dep: "18:10", type: "HRTC" },
-  // Kullu → Mandi
-  { from: "Kullu", to: "Mandi", dep: "07:45", type: "Brahma Pvt" },
-  { from: "Kullu", to: "Mandi", dep: "08:30", type: "HRTC" },
-  { from: "Kullu", to: "Mandi", dep: "09:20", type: "Brahma Pvt" },
-  { from: "Kullu", to: "Mandi", dep: "09:40", type: "HRTC" },
-  { from: "Kullu", to: "Mandi", dep: "11:05", type: "Brahma Pvt" },
-  { from: "Kullu", to: "Mandi", dep: "12:30", type: "Prasri Pvt" },
-  { from: "Kullu", to: "Mandi", dep: "13:20", type: "HRTC" },
-  { from: "Kullu", to: "Mandi", dep: "14:20", type: "Brahma Pvt" },
-  { from: "Kullu", to: "Mandi", dep: "15:20", type: "Brahma Pvt" },
-  { from: "Kullu", to: "Mandi", dep: "17:20", type: "HRTC" },
-  { from: "Kullu", to: "Mandi", dep: "18:05", type: "HRTC" }
+  // Outbound from Mandi (all pass the campus corridor first)
+  { from: "Mandi", to: "Kullu",     dep: "06:00", type: "HRTC" },
+  { from: "Mandi", to: "Parashar",  dep: "07:45", type: "HRTC" },
+  { from: "Mandi", to: "Batheri",   dep: "08:15", type: "HRTC" },
+  { from: "Mandi", to: "Jawalapur", dep: "11:30", type: "HRTC" },
+  { from: "Mandi", to: "Kandlu",    dep: "13:00", type: "HRTC" },
+  { from: "Mandi", to: "Kullu",     dep: "14:00", type: "HRTC" },
+  { from: "Mandi", to: "Batheri",   dep: "15:00", type: "HRTC" },
+  { from: "Mandi", to: "Doohki",    dep: "17:15", type: "HRTC" },
+  // Returns toward Mandi
+  { from: "Kullu",    to: "Mandi", dep: "06:40", type: "HRTC", toCutoffMin: 100 },
+  { from: "Bajoura",  to: "Mandi", dep: "04:30", type: "HRTC", toCutoffMin: 85 },
+  { from: "Parashar", to: "Mandi", dep: "13:30", type: "HRTC" },
+  { from: "Batheri",  to: "Mandi", dep: "12:00", type: "HRTC" },
+  { from: "Kandlu",   to: "Mandi", dep: "16:15", type: "HRTC" },
+  { from: "Batheri",  to: "Mandi", dep: "07:00", type: "HRTC" },
+  { from: "Doohki",   to: "Mandi", dep: "06:00", type: "HRTC" }
 ];
 
 /* ── ACADEMIC CALENDAR 2026 ────────────────────────────────────────── */
@@ -422,6 +453,12 @@ export function getTodayType(dateStr) {
   const iso = localISO(d);
   const dow = d.getDay(); // 0=Sun, 6=Sat
 
+  // Summer window: only Sundays & gazetted holidays are "weekend" days —
+  // the vacation itself runs the Mon-Sat summer timetable.
+  if (isSummerSchedule(iso)) {
+    return getSummerDayClass(iso) === "sh" ? "weekend" : "weekday";
+  }
+
   // Check if it's a holiday
   if (HOLIDAYS_2026.includes(iso)) return "weekend";
 
@@ -453,25 +490,24 @@ export function getDayCategory(dateStr) {
 }
 
 /** Get campus shuttle schedule for today.
- *  Between 11 May 2026 → 2 Aug 2026 the institute runs a different
+ *  Between 11 May 2026 → 31 Jul 2026 the institute runs a different
  *  (sem-gap) schedule — `isSummerSchedule()` swaps the dataset
- *  automatically and the original arrays come back on/after 3 Aug. */
+ *  automatically and the new interval arrays take over on 1 Aug. */
 export function getShuttleSchedule(dateStr) {
-  const type = getTodayType(dateStr);
   if (isSummerSchedule(dateStr)) {
-    const d = dateStr ? new Date(dateStr + "T12:00:00") : new Date();
-    const iso = localISO(d);
-    const dow = d.getDay();
-    const isHol = HOLIDAYS_2026.includes(iso) || MID_BREAKS.includes(iso)
-               || Object.values(VACATIONS).some(v => iso >= v.start && iso <= v.end);
-    const isSun = dow === 0;
-    const isSat = dow === 6;
+    const cls = getSummerDayClass(dateStr);
+    const pick = arr => arr.filter(r => r.d === "all" || r.d === cls);
     return {
       type: "summer",
-      southToNorth: filterSummer(SUMMER_S2N, isSat, isSun, isHol),
-      northToSouth: filterSummer(SUMMER_N2S, isSat, isSun, isHol)
+      dayClass: cls, // "ms" | "sh"
+      southToNorth: pick(SUMMER_S2N),
+      northToSouth: pick(SUMMER_N2S),
+      // Unfiltered tables (with day tags) so the UI can show the full week for planning.
+      fullSouthToNorth: SUMMER_S2N,
+      fullNorthToSouth: SUMMER_N2S
     };
   }
+  const type = getTodayType(dateStr);
   return {
     type,
     southToNorth: type === "weekday" ? WD_S2N : WE_S2N,
@@ -480,19 +516,25 @@ export function getShuttleSchedule(dateStr) {
 }
 
 /** Get Mandi route schedule filtered for today.
- *  Honours the May 11–Aug 2 summer override; falls back to MANDI_ALL after. */
-export function getMandiSchedule(dateStr) {
+ *  Honours the May 11–Jul 31 summer override; falls back to MANDI_ALL after. */
+export function getMandiSchedule(dateStr, opts) {
   const d = dateStr ? new Date(dateStr + "T12:00:00") : new Date();
   const iso = localISO(d);
   const dow = d.getDay();
-  const isHol = HOLIDAYS_2026.includes(iso) || MID_BREAKS.includes(iso)
-             || Object.values(VACATIONS).some(v => iso >= v.start && iso <= v.end);
+  const summer = isSummerSchedule(dateStr);
+  // Under the summer schedule the vacation window is NOT a holiday — only
+  // Sundays and gazetted holidays trigger the Sun & Hol rows.
+  const isHol = summer
+    ? HOLIDAYS_2026.includes(iso)
+    : HOLIDAYS_2026.includes(iso) || MID_BREAKS.includes(iso)
+      || Object.values(VACATIONS).some(v => iso >= v.start && iso <= v.end);
   const isSat = dow === 6 && !isHol;
   const isSun = dow === 0;
 
-  const source = isSummerSchedule(dateStr) ? SUMMER_MANDI : MANDI_ALL;
+  let source = summer ? SUMMER_MANDI : MANDI_ALL;
+  if (!summer && iso >= MANDI_RETIME_FROM) source = applyMandiRetime(source);
 
-  return source.filter(r => {
+  const runs = r => {
     switch (r.days) {
       case "all":       return true;
       case "monfri":    return !isSat && !isSun && !isHol;
@@ -502,7 +544,12 @@ export function getMandiSchedule(dateStr) {
       case "satsunhol": return isSat || isSun || isHol;
       default:          return true;
     }
-  });
+  };
+
+  // opts.all: return every row (annotated with runsToday) so the UI can
+  // render the full week with day badges for planning.
+  if (opts && opts.all) return source.map(r => ({ ...r, runsToday: runs(r) }));
+  return source.filter(runs);
 }
 
 /** Get next N upcoming departures from a given location */
@@ -549,6 +596,30 @@ export function getNextBuses(fromLocation, count = 10, dateStr) {
   return upcoming.slice(0, count);
 }
 
+/** Latest departure (mins since midnight) from `fromLocation` at or before now.
+ *  Mirrors getNextBuses' source selection; used to size the hero progress bar.
+ *  Returns null if nothing has departed yet today. */
+export function getPrevBusMins(fromLocation, dateStr) {
+  const now = new Date();
+  const currentMins = now.getHours() * 60 + now.getMinutes();
+  const sched = getShuttleSchedule(dateStr);
+  const mandi = getMandiSchedule(dateStr);
+  let prev = null;
+  const consider = mins => { if (mins <= currentMins && (prev === null || mins > prev)) prev = mins; };
+
+  if (fromLocation === "south" || fromLocation === "all") {
+    sched.southToNorth.forEach(s => consider(parseTime(s.t)));
+  }
+  if (fromLocation === "north" || fromLocation === "all") {
+    sched.northToSouth.forEach(s => consider(parseTime(s.t)));
+  }
+  mandi.forEach(r => {
+    if (r.dir === "toNorth" && (fromLocation === "mandi" || fromLocation === "south" || fromLocation === "all")) consider(parseTime(r.dep));
+    if (r.dir === "toMandi" && (fromLocation === "north" || fromLocation === "all")) consider(parseTime(r.dep));
+  });
+  return prev;
+}
+
 /** Get schedule label for today */
 export function getTodayLabel(dateStr) {
   const type = getTodayType(dateStr);
@@ -559,6 +630,10 @@ export function getTodayLabel(dateStr) {
 
   // The summer override is announced once via the banner on bus.html, so we
   // intentionally don't append it here to avoid showing "Summer" three times.
+  if (isSummerSchedule(iso)) {
+    if (HOLIDAYS_2026.includes(iso)) return `${dayName} (Holiday — Sun & Hol Schedule)`;
+    return `${dayName} (${getSummerDayClass(iso) === "sh" ? "Sun & Hol" : "Mon–Sat"} Schedule)`;
+  }
   if (SPECIAL_DAYS[iso]) {
     return `${dayName} (${SPECIAL_DAYS[iso].charAt(0).toUpperCase() + SPECIAL_DAYS[iso].slice(1)} Schedule)`;
   }

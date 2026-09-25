@@ -4,6 +4,12 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0">
   <title>📅 Campus Calendar — IIT Mandi</title>
+  <meta property="og:title" content="Academic Calendar — IIT Mandi">
+  <meta property="og:description" content="Every academic date, exam week & holiday in one place 📅">
+  <meta property="og:url" content="https://iitmandiforum.pages.dev/calendar.html">
+  <meta property="og:image" content="https://iitmandiforum.pages.dev/icon-512.png">
+  <meta property="og:type" content="website">
+  <meta name="twitter:card" content="summary">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&display=swap">
@@ -37,6 +43,7 @@
       <button type="button" class="cal-nav-btn" id="calNext" aria-label="Next month">▶</button>
     </div>
     <div class="cal-toolbar-right">
+      <button type="button" class="cal-today-btn" id="calClassesBtn" title="Show your timetable classes on the calendar" aria-pressed="true" hidden>🎓 Classes on</button>
       <button type="button" class="cal-today-btn" id="calExportBtn" title="Download .ics file for Google/Apple Calendar">📲 Export</button>
       <button type="button" class="cal-today-btn" id="calTodayBtn">Today</button>
       <div class="cal-view-switcher" role="tablist">
@@ -118,6 +125,6 @@
 <!-- Toast container for feedback -->
 <div id="toastContainer" class="toast-container"></div>
 
-<script type="module" src="calendar.js?v=1611c0431e"></script>
+<script type="module" src="calendar.js?v=9dc56e76ea"></script>
 </body>
 </html>

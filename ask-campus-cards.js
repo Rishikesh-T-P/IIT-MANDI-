@@ -289,7 +289,8 @@ export function busCard(buses) {
     const info = el("div");
     info.appendChild(el("div", "ac-bus-route", b.route || "Shuttle"));
     const busNames = Array.isArray(b.buses) ? b.buses.join(", ") : b.buses;
-    info.appendChild(el("div", "ac-bus-sub", `Bus ${busNames || "?"}${b.arrives ? ` · arrives ${b.arrives}` : ""}`));
+    const busLabel = busNames === "Shuttle" ? "Shuttle" : `Bus ${busNames || "?"}`;
+    info.appendChild(el("div", "ac-bus-sub", `${busLabel}${b.arrives ? ` · arrives ${b.arrives}` : ""}`));
     row.append(time, info);
     if (i === 0) row.appendChild(el("span", "ac-bus-badge", "NEXT"));
     card.appendChild(row);

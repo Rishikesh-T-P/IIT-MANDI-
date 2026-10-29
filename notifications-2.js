@@ -316,8 +316,8 @@ function setupCommentListener() {
 function setupMessageListener() {
   if (!supabase || !myId) return null;
 
-  primeInboxBadge().catch(() => {});
-
+  // initNotifications() already primed the badge; the first inbox fetch here
+  // arrives as INSERT events and keeps it current (P5-SEC-1).
   const inboxUnsub = subscribeInbox(myId, payload => {
     const nextRow = payload.new || payload.record;
     if (payload.eventType === "DELETE") {

@@ -156,6 +156,10 @@ export async function setAdminSession(password) {
  * Verify admin session by asking the CF function whether the stored token is valid.
  * Returns false immediately if no token is present (avoids network call).
  */
+let adminFirebaseToken = "";
+/** Firebase custom token from the last successful verifyAdminSession(), or "". */
+export function getAdminFirebaseToken() { return adminFirebaseToken; }
+
 export async function verifyAdminSession() {
   const token = sessionStorage.getItem("adminToken");
   if (!token || token.length !== 64) return false;
@@ -163,7 +167,11 @@ export async function verifyAdminSession() {
     const resp = await fetch("/api/admin-auth", {
       headers: { "Authorization": `Bearer ${token}` },
     });
-    return resp.ok;
+    if (!resp.ok) return false;
+    // P5-SEC-2: keep the Firebase custom token (if any) for admin.js to sign in with.
+    const data = await resp.json().catch(() => ({}));
+    adminFirebaseToken = typeof data.firebaseToken === "string" ? data.firebaseToken : "";
+    return true;
   } catch {
     // Network unavailable — fall back to false (don't grant access offline)
     return false;

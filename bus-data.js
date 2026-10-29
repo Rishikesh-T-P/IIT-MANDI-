@@ -245,7 +245,7 @@ export const SUMMER_WINDOW = { start: SUMMER_START, end: SUMMER_END };
 export function getSummerDayClass(dateStr) {
   const d = dateStr ? new Date(dateStr + "T12:00:00") : new Date();
   const iso = d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
-  return (d.getDay() === 0 || HOLIDAYS_2026.includes(iso)) ? "sh" : "ms";
+  return (d.getDay() === 0 || HOLIDAYS.includes(iso)) ? "sh" : "ms";
 }
 
 /** Human labels for the day tags used in schedule rows. */
@@ -385,18 +385,20 @@ export const HRTC = [
   { from: "Doohki",   to: "Mandi", dep: "06:00", type: "HRTC" }
 ];
 
-/* ── ACADEMIC CALENDAR 2026 ────────────────────────────────────────── */
+/* ── ACADEMIC CALENDAR 2026 + 2027 ─────────────────────────────────── */
+/* Source: Final_Calendar_2026.pdf and Calendar_2027.pdf
+   (academics.iitmandi.ac.in/calendar). Grey cells on the PDF = holidays.
+   2026 revisions from the institute's live Google Calendar are applied. */
 export const HOLIDAYS_2026 = [
   "2026-01-26", // Republic Day
-  "2026-03-03", // Holika Dahan
+  "2026-03-02", // Holika Dahan (revised; the PDF had 3 Mar)
   "2026-03-21", // Id-ul-Fitr
   "2026-03-26", // Ram Navami
   "2026-03-31", // Mahavir Jayanti
   "2026-04-03", // Good Friday
-  "2026-04-14", // Ambedkar Jayanti
   "2026-05-01", // Budh Purnima
-  "2026-06-27", // Bakrid
-  "2026-07-26", // Muharram
+  "2026-05-27", // Bakrid
+  "2026-06-26", // Muharram
   "2026-08-15", // Independence Day
   "2026-08-26", // Milad-un-Nabi
   "2026-09-04", // Janmashtami
@@ -407,26 +409,56 @@ export const HOLIDAYS_2026 = [
   "2026-12-25"  // Christmas
 ];
 
+export const HOLIDAYS_2027 = [
+  "2027-01-26", // Republic Day
+  "2027-03-10", // Id-ul-Fitr
+  "2027-03-23", // Holika Dahan
+  "2027-03-26", // Good Friday
+  "2027-04-15", // Ram Navami
+  "2027-04-19", // Mahavir Jayanti
+  "2027-05-17", // Id-ul-Zuha (Bakrid)
+  "2027-05-20", // Buddha Purnima
+  "2027-06-16", // Muharram
+  "2027-08-15", // Independence Day & Milad-un-Nabi
+  "2027-08-25", // Janmashtami
+  "2027-10-02", // Gandhi Jayanti
+  "2027-10-09", // Dussehra
+  "2027-10-29", // Diwali
+  "2027-11-14", // Guru Nanak Birthday
+  "2027-12-25"  // Christmas
+];
+
+/** Every institute holiday the app knows about (all calendar years). */
+export const HOLIDAYS = [...HOLIDAYS_2026, ...HOLIDAYS_2027];
+
 // Days where a different schedule is followed (e.g., Saturday → Monday schedule)
 export const SPECIAL_DAYS = {
+  "2026-02-21": "tuesday",  // Sat → Tuesday schedule (compensates 24 Feb; revised)
   "2026-04-04": "monday",   // Saturday follows Monday schedule
   "2026-04-28": "thursday", // Tue → Thursday schedule
   "2026-04-29": "friday",   // Wed → Friday schedule (Last day of teaching)
+  "2026-09-12": "thursday", // Sat → Thursday schedule (revised)
   "2026-11-16": "friday",   // Mon → Friday schedule
-  "2026-11-23": "friday"    // Mon → Friday schedule
+  "2026-11-23": "friday",   // Mon → Friday schedule
+  "2027-11-15": "wednesday",// Mon → Wednesday schedule
+  "2027-11-20": "friday"    // Sat → Friday schedule (Last day of teaching)
 };
 
 // Mid-semester breaks (no classes but buses may run on holiday schedule)
 export const MID_BREAKS = [
   // Odd semester mid break (27 Sep – 4 Oct; weekday class-days run holiday schedule.
   // 27 Sep & 4 Oct are Sundays and 2 Oct is Gandhi Jayanti — already non-teaching.)
-  "2026-09-28","2026-09-29","2026-09-30","2026-10-01"
+  "2026-09-28","2026-09-29","2026-09-30","2026-10-01",
+  // 2027 even semester mid break (20–26 Mar; 23 & 26 Mar are holidays)
+  "2027-03-22","2027-03-24","2027-03-25",
+  // 2027 odd semester mid break (23–29 Oct; 29 Oct is Diwali)
+  "2027-10-25","2027-10-26","2027-10-27","2027-10-28"
 ];
 
 // Vacation periods (buses run on holiday schedule)
 export const VACATIONS = {
-  even:  { start: "2026-06-11", end: "2026-07-31" },
-  odd:   { start: "2026-12-07", end: "2026-12-31" }
+  odd:   { start: "2026-12-07", end: "2026-12-31" },
+  odd2027: { start: "2027-12-08", end: "2027-12-31" }
 };
 
 /* ── SCHEDULE HELPER FUNCTIONS ─────────────────────────────────────── */
@@ -460,7 +492,7 @@ export function getTodayType(dateStr) {
   }
 
   // Check if it's a holiday
-  if (HOLIDAYS_2026.includes(iso)) return "weekend";
+  if (HOLIDAYS.includes(iso)) return "weekend";
 
   // Check mid-breaks and vacations (treated as holiday schedule)
   if (MID_BREAKS.includes(iso)) return "weekend";
@@ -482,7 +514,7 @@ export function getDayCategory(dateStr) {
   const d = dateStr ? new Date(dateStr + "T12:00:00") : new Date();
   const iso = localISO(d);
   const dow = d.getDay();
-  const isHol = HOLIDAYS_2026.includes(iso) || MID_BREAKS.includes(iso);
+  const isHol = HOLIDAYS.includes(iso) || MID_BREAKS.includes(iso);
   const inVac = Object.values(VACATIONS).some(v => iso >= v.start && iso <= v.end);
 
   if (isHol || inVac) return { isSun: dow === 0, isSat: false, isHol: true, isMon: false, isFri: false };
@@ -525,8 +557,8 @@ export function getMandiSchedule(dateStr, opts) {
   // Under the summer schedule the vacation window is NOT a holiday — only
   // Sundays and gazetted holidays trigger the Sun & Hol rows.
   const isHol = summer
-    ? HOLIDAYS_2026.includes(iso)
-    : HOLIDAYS_2026.includes(iso) || MID_BREAKS.includes(iso)
+    ? HOLIDAYS.includes(iso)
+    : HOLIDAYS.includes(iso) || MID_BREAKS.includes(iso)
       || Object.values(VACATIONS).some(v => iso >= v.start && iso <= v.end);
   const isSat = dow === 6 && !isHol;
   const isSun = dow === 0;
@@ -631,13 +663,13 @@ export function getTodayLabel(dateStr) {
   // The summer override is announced once via the banner on bus.html, so we
   // intentionally don't append it here to avoid showing "Summer" three times.
   if (isSummerSchedule(iso)) {
-    if (HOLIDAYS_2026.includes(iso)) return `${dayName} (Holiday — Sun & Hol Schedule)`;
+    if (HOLIDAYS.includes(iso)) return `${dayName} (Holiday — Sun & Hol Schedule)`;
     return `${dayName} (${getSummerDayClass(iso) === "sh" ? "Sun & Hol" : "Mon–Sat"} Schedule)`;
   }
   if (SPECIAL_DAYS[iso]) {
     return `${dayName} (${SPECIAL_DAYS[iso].charAt(0).toUpperCase() + SPECIAL_DAYS[iso].slice(1)} Schedule)`;
   }
-  if (HOLIDAYS_2026.includes(iso)) return `${dayName} (Holiday)`;
+  if (HOLIDAYS.includes(iso)) return `${dayName} (Holiday)`;
   if (MID_BREAKS.includes(iso)) return `${dayName} (Mid-Break)`;
   return `${dayName} (${type === "weekday" ? "Weekday" : "Weekend/Holiday"} Schedule)`;
 }

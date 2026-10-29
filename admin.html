@@ -7,7 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&display=swap">
-  <link rel="stylesheet" href="style.css?v=9155374caf">
+  <link rel="stylesheet" href="style.css?v=e6e63881e5">
   <link rel="manifest" href="manifest.json">
   <meta name="theme-color" content="#111318">
 <script>
@@ -274,6 +274,18 @@
     <div id="engagementPanel"><div class="admin-empty">Loading…</div></div>
   </div>
 
+  <!-- ── CAMPUS WORLD (the /world 3D game: anonymous daily counters from world/core/stats.js) ── -->
+  <div class="admin-section">
+    <div class="admin-section-title">🎮 Campus World</div>
+    <div id="campusWorldPanel"><div class="admin-empty">Loading…</div></div>
+  </div>
+
+  <!-- ── CAMPUS WORLD LIVE (P5-C4: who is online now, player reports with their last chat lines, kick / ban) ── -->
+  <div class="admin-section">
+    <div class="admin-section-title">🟢 Campus World — live online <button type="button" id="worldLiveRefresh" style="float:right;font-size:12px">Refresh</button></div>
+    <div id="worldLivePanel"><div class="admin-empty">Loading…</div></div>
+  </div>
+
   <!-- ── GROWTH & TRENDS ── -->
   <div class="admin-section">
     <div class="admin-section-title">📈 Growth &amp; Trends (30 days)</div>
@@ -526,6 +538,6 @@
   <a href="/" class="btn-primary" style="text-decoration:none;padding:10px 20px;border-radius:var(--radius)">← Go to Home</a>
 </div>
 
-<script type="module" src="admin.js?v=d9331b8357"></script>
+<script type="module" src="admin.js?v=99ca742e0f"></script>
 </body>
 </html>

@@ -5,7 +5,7 @@
  */
 
 import {
-  db, verifyAdminSession, timeAgo, escapeHtml, FEATURE_KEYS
+  app, db, verifyAdminSession, getAdminFirebaseToken, timeAgo, escapeHtml, FEATURE_KEYS
 } from "./firebase-config.js";
 import { containsNSFWStrict } from "./filter.js";
 import { getSupabase } from "./supabase-config.js";
@@ -349,6 +349,23 @@ const CACHE_KEY  = "admin_dash_v1";
 const CACHE_TTL  = 10 * 60 * 1000; // 10 min
 const SUBS_CACHE_KEY = "iitmandi_subs_v1"; // shared with home.js
 
+// P5-SEC-2: sign in to Firebase Auth with the Worker-minted custom token (claim admin:true)
+// so Firestore rules can allow admin-only deletes. firebase-auth is loaded only here.
+async function signInAdminFirebase() {
+  const token = getAdminFirebaseToken();
+  if (!token) return;
+  try {
+    const { initializeAuth, browserSessionPersistence, signInWithCustomToken } =
+      await import("https://www.gstatic.com/firebasejs/10.7.1/firebase-auth.js");
+    // initializeAuth (not getAuth): session-scoped like adminToken, and no popup/redirect
+    // resolver, so no auth-domain iframe (not in CSP frame-src) on mobile.
+    const auth = initializeAuth(app, { persistence: browserSessionPersistence });
+    await signInWithCustomToken(auth, token);
+  } catch (err) {
+    console.warn("[admin] Firebase sign-in failed; admin-only deletes may be denied", err);
+  }
+}
+
 async function initAdminDash() {
   // Verify admin session
   const ok = await verifyAdminSession();
@@ -356,6 +373,7 @@ async function initAdminDash() {
     document.getElementById("accessDenied").style.display = "block";
     return;
   }
+  await signInAdminFirebase();
   document.getElementById("adminPage").style.display = "block";
   loadFilterStatus(); // non-blocking
 
@@ -470,6 +488,8 @@ function render(data) {
   renderInstalls(data.installs, data.daily7);
   renderMostUsed(data.usage, data.daily7, data.featureCounts, data.overview, data.feedHistory, data.installs, data.askLogs);
   renderEngagement(data.daily30, data.usage);
+  renderCampusWorld(data.daily30, data.feedback);
+  loadWorldLive();
   renderGrowth(data.daily30, data.installs, data.usage, data.feedHistory);
   renderReferralGrowth(data.usage, data.installs);
   renderFunnel(data.daily30, data.installs, data.usage, data.overview);
@@ -1737,6 +1757,85 @@ function renderEngagement(daily30, usage) {
     <div class="panel-note">WAU/MAU are summed daily-visit counts (per-device once/day) — visit volume, not unique students, so a real DAU/MAU can't be derived from them. "Today vs 30d avg day" compares today's visits against a typical day in the window. New vs returning tracked from go-live.</div>
   `;
 }
+
+/* ── CAMPUS WORLD ── (anonymous world_* daily counters; each key counts at most once per game visit) */
+function renderCampusWorld(daily30, feedback) {
+  const el = document.getElementById("campusWorldPanel");
+  if (!el) return;
+  daily30 = daily30 || [];
+  const col = k => daily30.map(d => d[k] || 0);
+  const tot = (k, days = 30) => sum(col(k).slice(-days));
+  const pct = (a, b) => b ? Math.round(a / b * 100) : 0;
+  const opens = tot("world_open"), opens7 = tot("world_open", 7), today = col("world_open").slice(-1)[0] || 0;
+  const play2m = tot("world_play2m"), likes = tot("world_like"), dislikes = tot("world_dislike");
+  const installs = tot("world_install");
+  const card = (v, l) => `<div class="mini-card"><div class="mini-card-value">${v}</div><div class="mini-card-label">${l}</div></div>`;
+  const bars = (rows, color) => {
+    const max = Math.max(1, ...rows.map(r => r[1]));
+    return `<div class="hbar-list">${rows.map(([name, v]) => `<div class="hbar-row"><span class="hbar-name">${escHtml(name)}</span><span class="hbar-track"><span class="hbar-fill" style="width:${Math.round(v / max * 100)}%;background:${color}"></span></span><span class="hbar-val">${v.toLocaleString()}</span></div>`).join("")}</div>`;
+  };
+  const time = [["Under 2 min", tot("world_t_lt2")], ["2–10 min", tot("world_t_2_10")], ["10–30 min", tot("world_t_10_30")], ["30+ min", tot("world_t_30p")]];
+  const feats = [["Drove a car/bus", "world_f_drive"], ["Rode a bike/scooter", "world_f_ride"], ["Took the shuttle", "world_f_shuttle"], ["Paraglided", "world_f_fly"],
+    ["Flew the drone", "world_f_drone"], ["Rafted/kayaked", "world_f_raft"], ["Swam", "world_f_swim"], ["Played with the dog", "world_f_dog"], ["Did a job", "world_f_job"],
+    ["Raced", "world_f_race"], ["Played sports", "world_f_sport"], ["Photo mode", "world_f_photo"], ["Opened the map", "world_f_map"], ["Went inside a building", "world_f_interior"]]
+    .map(([n, k]) => [n, tot(k)]).sort((a, b) => b[1] - a[1]);
+  const devices = [["Phone", tot("world_dev_mobile")], ["Desktop", tot("world_dev_desktop")]];
+  const tiers = ["low", "medium", "high", "ultra"].map(t => [t[0].toUpperCase() + t.slice(1), tot("world_tier_" + t)]);
+  const trend = ["world_open", "world_play2m", "world_like", "world_install"].map(k => {
+    const vals = col(k), w = trendInfo(sum(vals.slice(-7)), sum(vals.slice(-14, -7)));
+    const name = { world_open: "Game opens", world_play2m: "Played 2+ min", world_like: "👍 likes", world_install: "App installs" }[k];
+    return `<div class="spark-row"><span class="spark-name">${name}</span>${sparkBars(vals)}<span class="spark-meta">${sum(vals.slice(-7)).toLocaleString()} <span class="${w.cls}">${w.txt}</span></span></div>`;
+  }).join("");
+  const notes = (feedback || []).filter(f => f.category === "campus-world").slice(0, 12);
+  const notesHtml = notes.length
+    ? `<div class="hbar-list">${notes.map(f => `<div class="panel-note">👎 ${escHtml(f.message || "")}</div>`).join("")}</div>`
+    : `<div class="panel-note">No improvement notes yet.</div>`;
+  el.innerHTML = `
+    <div class="mini-cards">
+      ${card(today.toLocaleString(), "Opens today")}${card(opens7.toLocaleString(), "Opens (7d)")}${card(opens.toLocaleString(), "Opens (30d)")}
+      ${card(pct(play2m, opens) + "%", "Stayed 2+ min")}${card((likes + dislikes) ? pct(likes, likes + dislikes) + "%" : "—", "Liked it (👍 of answers)")}${card(installs.toLocaleString(), "Installed the app (30d)")}
+    </div>
+    ${trend}
+    <div class="admin-section-title" style="font-size:13px;margin-top:14px">Time played (30d)</div>${bars(time, "#6b93c4")}
+    <div class="admin-section-title" style="font-size:13px;margin-top:14px">What players did (30d)</div>${bars(feats, "#8fbf7f")}
+    <div class="admin-section-title" style="font-size:13px;margin-top:14px">Devices &amp; graphics (30d)</div>${bars(devices.concat(tiers), "#c9a44d")}
+    <div class="admin-section-title" style="font-size:13px;margin-top:14px">What should we improve? (latest, anonymous)</div>${notesHtml}
+    <div class="panel-note">Anonymous by design: each game visit adds at most 1 to each counter — no names, device IDs, locations or sessions are stored, so these are visit counts, not unique players. Feedback answers: ${likes} 👍 · ${dislikes} 👎.</div>
+  `;
+}
+
+/* ── CAMPUS WORLD LIVE ── (P5-C4: /api/world/admin/* — the site worker checks this admin token) */
+const worldAdminFetch = (path, opts = {}) => fetch("/api/world/admin/" + path, { ...opts, headers: { ...(opts.headers || {}), "Authorization": `Bearer ${sessionStorage.getItem("adminToken") || ""}`, "content-type": "application/json" } }).then(r => r.json().catch(() => ({ ok: false })));
+let worldLiveTimer = null;
+async function loadWorldLive() {
+  const el = document.getElementById("worldLivePanel");
+  if (!el) return;
+  const d = await worldAdminFetch("overview").catch(() => ({ ok: false }));
+  if (!d.ok) { el.innerHTML = `<div class="admin-empty">${d.code === "not_configured" ? "The world admin secret is not set yet (WORLD_ADMIN_TOKEN)." : "Live data unavailable."}</div>`; return; }
+  const card = (v, l) => `<div class="mini-card"><div class="mini-card-value">${escHtml(v)}</div><div class="mini-card-label">${l}</div></div>`;
+  const t = at => new Date(at).toLocaleString("en-IN", { hour: "2-digit", minute: "2-digit", day: "numeric", month: "short" });
+  const act = (shard, pid, name) => `<button type="button" data-wact="kick" data-shard="${escHtml(shard)}" data-pid="${escHtml(pid)}" data-name="${escHtml(name)}">Kick</button> <button type="button" data-wact="ban" data-shard="${escHtml(shard)}" data-pid="${escHtml(pid)}" data-name="${escHtml(name)}">Ban 24 h</button>`;
+  const players = d.rooms.flatMap(r => r.players.map(p => ({ ...p, shard: r.shard })));
+  const playersHtml = players.length ? players.map(p => `<div class="panel-note">◆ <b>${escHtml(p.name || "?")}</b> <small>${escHtml(p.shard)} · ${escHtml(p.pid.slice(0, 8))}${p.muted ? " · muted" : ""}</small> ${act(p.shard, p.pid, p.name)}</div>`).join("") : '<div class="panel-note">Nobody is online right now.</div>';
+  const reportsHtml = d.reports.length ? d.reports.map(r => `<div class="panel-note">⚑ <b>${escHtml(r.name || "?")}</b> — ${escHtml(r.reason)} <small>${t(r.at)} · ${escHtml(r.shard)}</small>${r.chat.length ? '<br>' + r.chat.map(l => `<small>“${escHtml(l.text)}”</small>`).join("<br>") : ""}<br>${act(r.shard, r.target, r.name)}</div>`).join("") : '<div class="panel-note">No player reports in the last 7 days.</div>';
+  el.innerHTML = `
+    <div class="mini-cards">${card(String(d.online), "Online now")}${card(String(d.rooms.length), "Rooms")}${card(["Full", "Voice: party only", "No voice", "Relay 4 Hz", "Offline"][d.level] || "—", "Free-tier level")}</div>
+    <div class="admin-section-title" style="font-size:13px;margin-top:14px">In the game now</div>${playersHtml}
+    <div class="admin-section-title" style="font-size:13px;margin-top:14px">Player reports (7 days, newest first)</div>${reportsHtml}
+    <div class="panel-note">Players are anonymous (a per-visit id). Kick removes them now; a ban also blocks their connection fingerprint for 24 h. Reports keep only the reported player's last 10 lines.</div>`;
+}
+document.addEventListener("click", async e => {
+  const b = e.target.closest?.("[data-wact]");
+  if (b) {
+    if (!confirm(`${b.dataset.wact === "ban" ? "Ban for 24 hours" : "Kick"}: ${b.dataset.name || "this player"}?`)) return;
+    b.disabled = true;
+    const r = await worldAdminFetch("act", { method: "POST", body: JSON.stringify({ shard: b.dataset.shard, pid: b.dataset.pid, op: b.dataset.wact, minutes: 1440 }) });
+    alert(r.ok && r.done !== false ? "Done." : "Could not do that (the player may have left).");
+    loadWorldLive();
+  }
+  if (e.target.id === "worldLiveRefresh") loadWorldLive();
+});
+clearInterval(worldLiveTimer); worldLiveTimer = setInterval(() => { if (!document.hidden && document.getElementById("worldLivePanel")) loadWorldLive(); }, 30e3);
 
 /* ── GROWTH & TRENDS ── */
 function renderGrowth(daily30, installs, usage, feedHistory) {

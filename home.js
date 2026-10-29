@@ -1291,7 +1291,7 @@ init();
     const el = document.getElementById("examCountdownPill");
     if (!el) return;
     const mod = await import("./calendar-data.js");
-    const events = mod.ACADEMIC_EVENTS_2026 || [];
+    const events = mod.ACADEMIC_EVENTS || mod.ACADEMIC_EVENTS_2026 || [];
     if (!Array.isArray(events) || !events.length) return;
 
     // Use a YYYY-MM-DD comparison so an event happening *today* (whose

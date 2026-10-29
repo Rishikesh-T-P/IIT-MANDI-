@@ -2,10 +2,11 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0">
-  <title>📅 Campus Calendar — IIT Mandi</title>
-  <meta property="og:title" content="Academic Calendar — IIT Mandi">
-  <meta property="og:description" content="Every academic date, exam week & holiday in one place 📅">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0, viewport-fit=cover">
+  <title>Academic Calendar — IIT Mandi</title>
+  <meta name="description" content="IIT Mandi academic calendar for 2026 and 2027: exams, holidays, deadlines, fests and breaks, from the official institute calendar.">
+  <meta property="og:title" content="Academic Calendar 2026–27 — IIT Mandi">
+  <meta property="og:description" content="Every exam, holiday, deadline and fest for 2026 and 2027, in one place.">
   <meta property="og:url" content="https://iitmandiforum.pages.dev/calendar.html">
   <meta property="og:image" content="https://iitmandiforum.pages.dev/icon-512.png">
   <meta property="og:type" content="website">
@@ -13,8 +14,8 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&display=swap">
-  <link rel="stylesheet" href="style.css">
-  <link rel="stylesheet" href="calendar.css">
+  <link rel="stylesheet" href="style.css?v=e6e63881e5">
+  <link rel="stylesheet" href="calendar.css?v=5857eae19d">
   <link rel="manifest" href="manifest.json">
   <meta name="theme-color" content="#111318">
   <link rel="apple-touch-icon" href="icon.svg">
@@ -22,90 +23,119 @@
   (function(){var s=localStorage.getItem('theme')||'auto',t=s;if(s==='auto'){var h=new Date().getHours();t=(h>=22||h<6)?'dark':'light'}else if(s==='oled'){t='oled'}document.documentElement.setAttribute('data-theme',t);var ac=localStorage.getItem('iitmandi_accent');if(ac){var ds=document.documentElement.style;ds.setProperty('--accent',ac);var a2=localStorage.getItem('iitmandi_accent2');if(a2)ds.setProperty('--accent2',a2);var ab=localStorage.getItem('iitmandi_accent_bg');if(ab)ds.setProperty('--accent-bg',ab)}})();
 </script>
 </head>
-<body>
+<body class="cal-page">
 
 <header class="navbar">
   <a href="/" class="nav-left nav-link">
-    <div class="nav-logo">📅</div>
-    <span class="nav-brand">Campus <strong>Calendar</strong></span>
+    <div class="nav-logo" aria-hidden="true">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="5" width="17" height="15.5" rx="3"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg>
+    </div>
+    <span class="nav-brand">Academic <strong>Calendar</strong></span>
   </a>
   <div class="nav-right">
-    <a href="/" class="btn-ghost">← Home</a>
+    <a href="/" class="btn-ghost">Home</a>
   </div>
 </header>
 
 <main class="cal-shell" id="calRoot">
-  <!-- Toolbar -->
-  <div class="cal-toolbar">
-    <div class="cal-toolbar-left">
-      <button type="button" class="cal-nav-btn" id="calPrev" aria-label="Previous month">◀</button>
-      <div class="cal-month-title" id="calMonthTitle">—</div>
-      <button type="button" class="cal-nav-btn" id="calNext" aria-label="Next month">▶</button>
-    </div>
-    <div class="cal-toolbar-right">
-      <button type="button" class="cal-today-btn" id="calClassesBtn" title="Show your timetable classes on the calendar" aria-pressed="true" hidden>🎓 Classes on</button>
-      <button type="button" class="cal-today-btn" id="calExportBtn" title="Download .ics file for Google/Apple Calendar">📲 Export</button>
-      <button type="button" class="cal-today-btn" id="calTodayBtn">Today</button>
-      <div class="cal-view-switcher" role="tablist">
-        <button type="button" class="cal-view-btn active" data-view="month" role="tab" aria-selected="true">Month</button>
-        <button type="button" class="cal-view-btn" data-view="upcoming" role="tab" aria-selected="false">Upcoming</button>
+
+  <!-- Now: where we are in the semester -->
+  <section class="cal-now" id="calNow" aria-label="Semester summary"></section>
+
+  <div class="cal-main">
+    <!-- Sticky header -->
+    <div class="cal-head" id="calHead">
+      <div class="cal-head-row">
+        <h1 class="cal-title" id="calMonthTitle" aria-live="polite">—</h1>
+        <div class="cal-head-actions">
+          <button type="button" class="cal-icon-btn" id="calPrev" aria-label="Previous month" data-icon="chevL"></button>
+          <button type="button" class="cal-icon-btn" id="calNext" aria-label="Next month" data-icon="chevR"></button>
+          <div class="cal-menu-wrap">
+            <button type="button" class="cal-icon-btn" id="calMoreBtn" aria-label="More options" aria-haspopup="menu" aria-expanded="false" data-icon="more"></button>
+            <div class="cal-menu" id="calMenu" role="menu" hidden>
+              <button type="button" class="cal-menu-item" id="calExportBtn" role="menuitem">
+                <span data-icon="download"></span>
+                <span><b>Export to phone calendar</b><small>.ics file for Google / Apple Calendar</small></span>
+              </button>
+              <button type="button" class="cal-menu-item" id="calClassesBtn" role="menuitemcheckbox" aria-checked="true" hidden>
+                <span data-icon="cap"></span>
+                <span><b>Show my classes</b><small>From your saved timetable</small></span>
+                <i class="cal-switch" aria-hidden="true"></i>
+              </button>
+              <div class="cal-menu-sep" role="separator"></div>
+              <a class="cal-menu-item" role="menuitem" href="https://academics.iitmandi.ac.in/calendar" target="_blank" rel="noopener">
+                <span data-icon="doc"></span>
+                <span><b>Official calendar PDFs</b><small>academics.iitmandi.ac.in</small></span>
+              </a>
+            </div>
+          </div>
+        </div>
       </div>
+
+      <div class="cal-head-row cal-head-row-2">
+        <div class="cal-seg" id="calYearSeg" role="tablist" aria-label="Year">
+          <button type="button" class="cal-seg-btn" data-year="2026" role="tab">2026</button>
+          <button type="button" class="cal-seg-btn" data-year="2027" role="tab">2027</button>
+        </div>
+        <button type="button" class="cal-pill" id="calTodayBtn" hidden>Today</button>
+        <div class="cal-seg" role="tablist" aria-label="View">
+          <button type="button" class="cal-seg-btn cal-view-btn active" data-view="month" role="tab" aria-selected="true">Month</button>
+          <button type="button" class="cal-seg-btn cal-view-btn" data-view="upcoming" role="tab" aria-selected="false">Agenda</button>
+        </div>
+      </div>
+
+      <div class="cal-filters" id="calFilters" role="toolbar" aria-label="Filter events"></div>
     </div>
+
+    <!-- Month View -->
+    <section class="cal-month" id="calMonthView" aria-label="Month">
+      <div class="cal-weekdays" aria-hidden="true">
+        <div>Sun</div><div>Mon</div><div>Tue</div><div>Wed</div><div>Thu</div><div>Fri</div><div>Sat</div>
+      </div>
+      <div class="cal-grid" id="calGrid" role="grid"></div>
+    </section>
+
+    <!-- Agenda View -->
+    <section class="cal-agenda" id="calUpcomingView" hidden aria-label="Agenda">
+      <div id="calUpcomingList"></div>
+    </section>
   </div>
 
-  <!-- Legend -->
-  <div class="cal-legend" id="calLegend">
-    <span class="cal-lg"><i class="cal-dot cal-dot-holiday"></i> Holiday</span>
-    <span class="cal-lg"><i class="cal-dot cal-dot-exam"></i> Exam</span>
-    <span class="cal-lg"><i class="cal-dot cal-dot-deadline"></i> Deadline</span>
-    <span class="cal-lg"><i class="cal-dot cal-dot-academic"></i> Academic</span>
-    <span class="cal-lg"><i class="cal-dot cal-dot-event"></i> Event</span>
-    <span class="cal-lg"><i class="cal-dot cal-dot-break"></i> Break</span>
-    <span class="cal-lg"><i class="cal-dot cal-dot-festival"></i> Festival</span>
-    <span class="cal-lg"><i class="cal-dot cal-dot-personal"></i> Yours</span>
-  </div>
-
-  <!-- Month View -->
-  <section class="cal-month" id="calMonthView">
-    <div class="cal-weekdays">
-      <div>Sun</div><div>Mon</div><div>Tue</div><div>Wed</div><div>Thu</div><div>Fri</div><div>Sat</div>
-    </div>
-    <div class="cal-grid" id="calGrid"></div>
-  </section>
-
-  <!-- Upcoming View -->
-  <section class="cal-upcoming" id="calUpcomingView" hidden>
-    <h2 class="cal-upcoming-title">Upcoming · Next 60 days</h2>
-    <div class="cal-upcoming-list" id="calUpcomingList"></div>
+  <!-- This month (beside the grid on desktop, below it on phones) -->
+  <section class="cal-month-list" id="calMonthListWrap" aria-labelledby="calMonthListHead">
+    <h2 class="cal-caption" id="calMonthListHead">This month</h2>
+    <div id="calMonthAgenda"></div>
   </section>
 </main>
 
-<!-- Day Drawer (bottom sheet on mobile, side panel on desktop) -->
+<button type="button" class="cal-fab" id="calFab" aria-label="Add your event" data-icon="plus"></button>
+
+<!-- Day sheet (bottom sheet on phones, side panel on desktop) -->
 <div class="cal-drawer-backdrop" id="calDrawerBackdrop" hidden></div>
-<aside class="cal-drawer" id="calDrawer" hidden aria-label="Day details">
+<aside class="cal-drawer" id="calDrawer" hidden aria-label="Day details" role="dialog" aria-modal="true">
+  <div class="cal-drawer-grip" id="calDrawerGrip" aria-hidden="true"><span></span></div>
   <div class="cal-drawer-head">
     <div>
-      <div class="cal-drawer-date" id="calDrawerDate">—</div>
       <div class="cal-drawer-sub" id="calDrawerSub"></div>
+      <div class="cal-drawer-date" id="calDrawerDate">—</div>
     </div>
-    <button type="button" class="cal-drawer-close" id="calDrawerClose" aria-label="Close">✕</button>
+    <button type="button" class="cal-icon-btn" id="calDrawerClose" aria-label="Close" data-icon="close"></button>
   </div>
 
   <div class="cal-drawer-body">
     <div class="cal-drawer-events" id="calDrawerEvents"></div>
 
-    <!-- Add event form (toggled) -->
-    <button type="button" class="cal-add-btn" id="calAddBtn">+ Add your event</button>
+    <button type="button" class="cal-add-btn" id="calAddBtn"><span data-icon="plus"></span>Add your event</button>
 
     <form class="cal-add-form" id="calAddForm" hidden>
-      <input type="text" class="cal-input" id="calEvtTitle" maxlength="80" placeholder="Event title (required)" required>
-      <textarea class="cal-input cal-textarea" id="calEvtNote" maxlength="200" placeholder="Note (optional)"></textarea>
+      <input type="text" class="cal-input" id="calEvtTitle" maxlength="80" placeholder="Title" required aria-label="Event title">
+      <textarea class="cal-input cal-textarea" id="calEvtNote" maxlength="200" placeholder="Note (optional)" aria-label="Note"></textarea>
       <div class="cal-form-row">
         <label class="cal-time-label">
           <span>Time</span>
           <input type="time" class="cal-input cal-time-input" id="calEvtTime">
         </label>
-        <div class="cal-color-picker" id="calColorPicker" role="radiogroup" aria-label="Event color">
+        <div class="cal-color-picker" id="calColorPicker" role="radiogroup" aria-label="Event colour">
           <button type="button" class="cal-swatch" data-color="#d4704a" style="background:#d4704a" aria-label="Orange"></button>
           <button type="button" class="cal-swatch" data-color="#6b93c4" style="background:#6b93c4" aria-label="Blue"></button>
           <button type="button" class="cal-swatch" data-color="#5d9c6a" style="background:#5d9c6a" aria-label="Green"></button>
@@ -115,8 +145,8 @@
         </div>
       </div>
       <div class="cal-form-actions">
-        <button type="button" class="btn-ghost" id="calCancelBtn">Cancel</button>
-        <button type="submit" class="btn-primary" id="calSaveBtn">Save</button>
+        <button type="button" class="cal-btn" id="calCancelBtn">Cancel</button>
+        <button type="submit" class="cal-btn cal-btn-primary" id="calSaveBtn">Save</button>
       </div>
     </form>
   </div>
@@ -125,6 +155,6 @@
 <!-- Toast container for feedback -->
 <div id="toastContainer" class="toast-container"></div>
 
-<script type="module" src="calendar.js?v=9dc56e76ea"></script>
+<script type="module" src="calendar.js?v=4714282cac"></script>
 </body>
 </html>

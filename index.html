@@ -28,7 +28,7 @@
   <link rel="preconnect" href="https://firestore.googleapis.com" crossorigin>
   <link rel="dns-prefetch" href="https://firestore.googleapis.com">
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&display=swap">
-  <link rel="stylesheet" href="style.css?v=9155374caf">
+  <link rel="stylesheet" href="style.css?v=e6e63881e5">
   <link rel="stylesheet" href="micro/micro.css">
   <link rel="stylesheet" href="midnight.css">
   <link rel="manifest" href="manifest.json">
@@ -139,6 +139,7 @@
       <div class="home-hero-icon"><span class="home-world-ring" aria-hidden="true"></span>🏔️<span class="home-world-badge" aria-hidden="true">3D</span></div>
       <h1 class="home-hero-title">IIT Mandi Campus</h1>
       <span class="home-world-cta">Explore Campus World <span aria-hidden="true">→</span></span>
+      <span class="home-world-live" id="homeWorldLive" hidden></span>
     </a>
     <script>
       /* Campus World invite: the mountain pulses and a "try it" bubble shows until the student has opened it once */
@@ -147,6 +148,11 @@
         var seen = false; try { seen = localStorage.getItem('cw_world_opened') === '1'; } catch (e) {}
         a.classList.add(seen ? 'is-seen' : 'is-new');
         a.addEventListener('click', function () { try { localStorage.setItem('cw_world_opened', '1'); } catch (e) {} });
+        /* P5-L1: how many are in the shared Kamand right now (one cached request per visit; hidden when nobody is on) */
+        var live = document.getElementById('homeWorldLive');
+        if (live && window.fetch) fetch('/api/world/count', { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (d) {
+          var n = d && d.ok ? d.online | 0 : 0; if (n > 0) { live.textContent = '🟢 ' + n + (n === 1 ? ' student' : ' students') + ' playing now'; live.hidden = false; }
+        }).catch(function () {});
       })();
     </script>
     <p class="home-hero-sub">Your corner of campus — anonymous, judgment-free. Find your people and say what you actually think.</p>
@@ -842,7 +848,7 @@
 <script src="micro/interactions-b.js"></script>
 <script src="micro/init.js"></script>
 <script type="module" src="ask-campus.js?v=37fe515c71"></script>
-<script type="module" src="home.js?v=d640b8fa5b"></script>
+<script type="module" src="home.js?v=34e511b272"></script>
 <script type="module" src="feedback.js?v=d31c633dfe"></script>
 <script type="module" src="notifications-2.js"></script>
 </body>

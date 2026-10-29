@@ -199,7 +199,7 @@ function ensureConversationSubscription() {
     if (payload.eventType === "INSERT" && row.receiver_device_id === myId) {
       markCurrentConversationRead().catch(() => {});
     }
-  });
+  }, currentMessages);
 }
 
 function watchConversationBootstrap() {
@@ -373,7 +373,7 @@ async function initInbox() {
       else inboxRows[idx] = row;
     }
     renderInbox();
-  });
+  }, inboxRows);
 }
 
 async function refreshInbox() {

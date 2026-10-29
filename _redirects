@@ -2,3 +2,9 @@
 # Pages without an explicit <link rel="icon"> auto-request /favicon.ico.
 # Resolve it to the real PNG icon so it never 404s in the console.
 /favicon.ico  /icon-192.png  200
+# Campus World link typos (phones auto-capitalise; WhatsApp keeps a trailing full stop) → the game
+/World  /world  301
+/WORLD  /world  301
+/world.  /world  301
+/world/index.html  /world  301
+/World/  /world  301

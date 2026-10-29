@@ -7,6 +7,7 @@ import { db, getDeviceId, getMyNickname, showToast, escapeHtml, loadFeatureToggl
 import { doc, setDoc, increment, arrayUnion, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js";
 trackFeatureOpen("randomChat");
 import { getSupabase, getSupabaseConfig } from "./supabase-config.js";
+import { saveRandomChatToDm } from "./dm-2.js";
 import { containsNSFW, containsNSFWStrict, setFilterEnabled } from "./filter.js";
 import { openPicker } from "./picker.js";
 
@@ -131,45 +132,6 @@ function getMyTypingField() {
 function getPartnerTypingField() {
   if (!currentChatMeta) return "typing2";
   return currentChatMeta.user1_device_id === myId ? "typing2" : "typing1";
-}
-
-function getDmConversationKey(a, b) {
-  return [a, b].sort().join("__");
-}
-
-async function ensureDmConversation(aId, bId) {
-  const conversationKey = getDmConversationKey(aId, bId);
-  const { data: existingConversation, error: fetchError } = await supabase
-    .from("dm_conversations")
-    .select("id")
-    .eq("conversation_key", conversationKey)
-    .maybeSingle();
-
-  if (fetchError) throw fetchError;
-  if (existingConversation?.id) return existingConversation.id;
-
-  const participant1 = aId < bId ? aId : bId;
-  const participant2 = aId < bId ? bId : aId;
-  const { data: insertedConversation, error: insertError } = await supabase
-    .from("dm_conversations")
-    .insert({
-      conversation_key: conversationKey,
-      participant_1_device_id: participant1,
-      participant_2_device_id: participant2
-    })
-    .select("id")
-    .single();
-
-  if (!insertError && insertedConversation?.id) return insertedConversation.id;
-
-  const { data: retryConversation, error: retryError } = await supabase
-    .from("dm_conversations")
-    .select("id")
-    .eq("conversation_key", conversationKey)
-    .maybeSingle();
-
-  if (retryError || !retryConversation?.id) throw insertError || retryError || new Error("dm_conversation_create_failed");
-  return retryConversation.id;
 }
 
 async function fetchChatMeta(chatId) {
@@ -599,84 +561,22 @@ window.saveChat = async function() {
   if (btn) { btn.disabled = true; btn.textContent = "Saving..."; }
 
   try {
-    const { data: messages, error } = await supabase
-      .from("random_chat_messages")
-      .select("*")
-      .eq("chat_id", saveChatId)
-      .order("created_at", { ascending: true });
+    // P5-SEC-1: the dm_ tables are not writable by anon any more; the server
+    // copies the random chat into a DM conversation after checking this
+    // device took part in it.
+    const result = await saveRandomChatToDm(saveChatId, myNick);
+    const savedCount = Number(result?.saved || 0);
 
-    if (error) throw error;
-
-    if (!messages || messages.length === 0) {
+    if (!result?.conversation_id) {
       showToast("No messages to save.", "error");
       if (btn) { btn.disabled = false; btn.textContent = "Save 💬"; }
       return;
     }
 
-    const conversationId = await ensureDmConversation(myId, savePartnerId);
-    const dmMessages = messages.map(msg => ({
-      conversation_id: conversationId,
-      sender_device_id: msg.sender_device_id,
-      receiver_device_id: msg.sender_device_id === myId ? savePartnerId : myId,
-      sender_nick: msg.sender_device_id === myId ? myNick : savePartnerNick,
-      receiver_nick: msg.sender_device_id === myId ? savePartnerNick : myNick,
-      message: msg.message,
-      deleted: false,
-      read: true,
-      created_at: msg.created_at || new Date().toISOString()
-    }));
-
-    const { error: messageInsertError } = await supabase
-      .from("dm_messages")
-      .insert(dmMessages);
-    if (messageInsertError) throw messageInsertError;
-
-    const lastMessage = dmMessages[dmMessages.length - 1];
-    const conversationPatch = {
-      last_message_text: lastMessage.message,
-      last_message_at: lastMessage.created_at,
-      last_sender_device_id: lastMessage.sender_device_id,
-      updated_at: lastMessage.created_at
-    };
-
-    const { error: conversationUpdateError } = await supabase
-      .from("dm_conversations")
-      .update(conversationPatch)
-      .eq("id", conversationId);
-    if (conversationUpdateError) throw conversationUpdateError;
-
-    const { error: inboxError } = await supabase
-      .from("dm_inbox")
-      .upsert([
-        {
-          device_id: myId,
-          conversation_id: conversationId,
-          other_device_id: savePartnerId,
-          other_nick: savePartnerNick,
-          last_message_text: lastMessage.message,
-          last_message_at: lastMessage.created_at,
-          last_sender_device_id: lastMessage.sender_device_id,
-          unread_count: 0,
-          updated_at: lastMessage.created_at
-        },
-        {
-          device_id: savePartnerId,
-          conversation_id: conversationId,
-          other_device_id: myId,
-          other_nick: myNick,
-          last_message_text: lastMessage.message,
-          last_message_at: lastMessage.created_at,
-          last_sender_device_id: lastMessage.sender_device_id,
-          unread_count: 0,
-          updated_at: lastMessage.created_at
-        }
-      ], { onConflict: "device_id,conversation_id" });
-    if (inboxError) throw inboxError;
-
     await supabase.from("random_chats").update({ status: "saved" }).eq("id", saveChatId);
 
     cleanup();
-    showToast(`Saved ${dmMessages.length} messages to inbox!`);
+    showToast(`Saved ${savedCount} messages to inbox!`);
     setTimeout(() => {
       window.location.href = `chat.html?to=${encodeURIComponent(savePartnerId)}&nick=${encodeURIComponent(savePartnerNick)}`;
     }, 1000);

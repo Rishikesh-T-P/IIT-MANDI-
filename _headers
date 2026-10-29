@@ -6,6 +6,18 @@
 
   Content-Security-Policy: default-src 'self'; script-src 'self' 'unsafe-inline' https://www.gstatic.com https://esm.sh https://cdn.jsdelivr.net; worker-src 'self' blob:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; connect-src 'self' https://*.googleapis.com https://firestore.googleapis.com https://firebase.googleapis.com https://*.firebaseio.com wss://*.firebaseio.com https://api.cloudinary.com https://api.giphy.com https://*.supabase.co wss://*.supabase.co https://tiles.openfreemap.org https://elevation-tiles-prod.s3.amazonaws.com https://server.arcgisonline.com https://services.arcgisonline.com https://basemaps.cartocdn.com https://api.open-meteo.com; img-src 'self' data: blob: https://res.cloudinary.com https://media.tenor.com https://c.tenor.com https://*.giphy.com https://*.supabase.co https://www.google.com https://*.tile.openstreetmap.org https://tiles.openfreemap.org https://elevation-tiles-prod.s3.amazonaws.com https://server.arcgisonline.com https://services.arcgisonline.com https://basemaps.cartocdn.com; media-src 'self' blob:; object-src 'none'; frame-ancestors 'none';
 
+# Campus World (P5-C5): the game shows IIT Mandi messages in an overlay — only our own pages may frame the chat page
+/chat.html
+  ! X-Frame-Options
+  ! Content-Security-Policy
+  X-Frame-Options: SAMEORIGIN
+  Content-Security-Policy: default-src 'self'; script-src 'self' 'unsafe-inline' https://www.gstatic.com https://esm.sh https://cdn.jsdelivr.net; worker-src 'self' blob:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; connect-src 'self' https://*.googleapis.com https://firestore.googleapis.com https://firebase.googleapis.com https://*.firebaseio.com wss://*.firebaseio.com https://api.cloudinary.com https://api.giphy.com https://*.supabase.co wss://*.supabase.co https://tiles.openfreemap.org https://elevation-tiles-prod.s3.amazonaws.com https://server.arcgisonline.com https://services.arcgisonline.com https://basemaps.cartocdn.com https://api.open-meteo.com; img-src 'self' data: blob: https://res.cloudinary.com https://media.tenor.com https://c.tenor.com https://*.giphy.com https://*.supabase.co https://www.google.com https://*.tile.openstreetmap.org https://tiles.openfreemap.org https://elevation-tiles-prod.s3.amazonaws.com https://server.arcgisonline.com https://services.arcgisonline.com https://basemaps.cartocdn.com; media-src 'self' blob:; object-src 'none'; frame-ancestors 'self';
+/chat
+  ! X-Frame-Options
+  ! Content-Security-Policy
+  X-Frame-Options: SAMEORIGIN
+  Content-Security-Policy: default-src 'self'; script-src 'self' 'unsafe-inline' https://www.gstatic.com https://esm.sh https://cdn.jsdelivr.net; worker-src 'self' blob:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; connect-src 'self' https://*.googleapis.com https://firestore.googleapis.com https://firebase.googleapis.com https://*.firebaseio.com wss://*.firebaseio.com https://api.cloudinary.com https://api.giphy.com https://*.supabase.co wss://*.supabase.co https://tiles.openfreemap.org https://elevation-tiles-prod.s3.amazonaws.com https://server.arcgisonline.com https://services.arcgisonline.com https://basemaps.cartocdn.com https://api.open-meteo.com; img-src 'self' data: blob: https://res.cloudinary.com https://media.tenor.com https://c.tenor.com https://*.giphy.com https://*.supabase.co https://www.google.com https://*.tile.openstreetmap.org https://tiles.openfreemap.org https://elevation-tiles-prod.s3.amazonaws.com https://server.arcgisonline.com https://services.arcgisonline.com https://basemaps.cartocdn.com; media-src 'self' blob:; object-src 'none'; frame-ancestors 'self';
+
 # HTML: short TTL so deploys roll out fast, but cache is allowed for navigation perf.
 /*.html
   Cache-Control: public, max-age=60, must-revalidate
@@ -89,6 +101,17 @@
 /vendor/three/addons/*
   ! Cache-Control
   Cache-Control: public, max-age=31536000, immutable
+
+# S2 (security audit 2026-09-28): the game page gets a strict CSP — no inline scripts except its import map (by
+# hash; scripts/hash-assets.mjs keeps the sha256 current), no third-party script hosts, only the weather API and
+# the overview map's tiles to talk to.
+/world
+  ! Content-Security-Policy
+  Content-Security-Policy: default-src 'self'; script-src 'self' 'sha256-psfdk55anq44ojuaIHNqw9xP6Uwu1BMqNPtEqK5pKuc='; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://tiles.openfreemap.org https://elevation-tiles-prod.s3.amazonaws.com; font-src 'self'; connect-src 'self' blob: data: https://api.open-meteo.com https://firestore.googleapis.com https://tiles.openfreemap.org https://elevation-tiles-prod.s3.amazonaws.com; media-src 'self' blob:; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'
+
+/world.html
+  ! Content-Security-Policy
+  Content-Security-Policy: default-src 'self'; script-src 'self' 'sha256-psfdk55anq44ojuaIHNqw9xP6Uwu1BMqNPtEqK5pKuc='; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://tiles.openfreemap.org https://elevation-tiles-prod.s3.amazonaws.com; font-src 'self'; connect-src 'self' blob: data: https://api.open-meteo.com https://firestore.googleapis.com https://tiles.openfreemap.org https://elevation-tiles-prod.s3.amazonaws.com; media-src 'self' blob:; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'
 
 /world/*
   ! Cache-Control

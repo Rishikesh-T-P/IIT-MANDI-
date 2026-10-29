@@ -30,6 +30,7 @@ export const STREAK_TIERS = [
 export const HOSTELS = [
   "Mani Mahesh", "Nako", "Parashar", "Chandrataal", "Renuka",
   "Dashir", "Suvalsar", "Surajtal", "Vyas Kund", "Gauri Kund",
+  "Ganga", "Saraswati",
 ];
 
 /* Names an earlier build offered, mapped to their canonical form. "Rewalsar"

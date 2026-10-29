@@ -11,20 +11,29 @@
   <meta property="og:title" content="Campus World — Explore IIT Mandi in 3D">
   <meta property="og:description" content="The real Kamand valley, both campuses, the shuttle on its real timetable. Walk, ride, drive — free, no sign-in.">
   <meta property="og:url" content="https://iitmandiforum.pages.dev/world">
-  <meta property="og:image" content="https://iitmandiforum.pages.dev/icon-512.png">
-  <meta name="twitter:card" content="summary">
+  <meta property="og:image" content="https://iitmandiforum.pages.dev/world/og-world.jpg">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="North Campus of IIT Mandi at golden hour, in Campus World">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:image" content="https://iitmandiforum.pages.dev/world/og-world.jpg">
   <meta name="theme-color" content="#0f1714">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <link rel="manifest" href="manifest.json">
   <link rel="apple-touch-icon" href="apple-touch-icon.png">
-  <link rel="stylesheet" href="/world/world.css?v=6a2c74882d">
+  <link rel="stylesheet" href="/world/world.css?v=6c28898da6">
   <script type="importmap" data-hash="world">
 {
   "imports": {
     "three": "/vendor/three/three.module.min.js?v=4d8e72afd9",
+    "/vendor/pathtracer/pathtracer.module.js": "/vendor/pathtracer/pathtracer.module.js?v=d95363dcde",
+    "/vendor/three/addons/geometries/RoundedBoxGeometry.js": "/vendor/three/addons/geometries/RoundedBoxGeometry.js?v=b44483e92f",
     "/vendor/three/addons/loaders/GLTFLoader.js": "/vendor/three/addons/loaders/GLTFLoader.js?v=11772761f8",
+    "/vendor/three/addons/math/SimplexNoise.js": "/vendor/three/addons/math/SimplexNoise.js?v=dd6fedd7b2",
+    "/vendor/three/addons/objects/Sky.js": "/vendor/three/addons/objects/Sky.js?v=f8c7c581d2",
     "/vendor/three/addons/postprocessing/EffectComposer.js": "/vendor/three/addons/postprocessing/EffectComposer.js?v=06b484269b",
+    "/vendor/three/addons/postprocessing/GTAOPass.js": "/vendor/three/addons/postprocessing/GTAOPass.js?v=c0847c84c1",
     "/vendor/three/addons/postprocessing/MaskPass.js": "/vendor/three/addons/postprocessing/MaskPass.js?v=69df96b569",
     "/vendor/three/addons/postprocessing/OutputPass.js": "/vendor/three/addons/postprocessing/OutputPass.js?v=9d27c81d2b",
     "/vendor/three/addons/postprocessing/Pass.js": "/vendor/three/addons/postprocessing/Pass.js?v=b512aa1f85",
@@ -33,134 +42,213 @@
     "/vendor/three/addons/postprocessing/UnrealBloomPass.js": "/vendor/three/addons/postprocessing/UnrealBloomPass.js?v=cadd843da2",
     "/vendor/three/addons/shaders/CopyShader.js": "/vendor/three/addons/shaders/CopyShader.js?v=09e1041463",
     "/vendor/three/addons/shaders/FXAAShader.js": "/vendor/three/addons/shaders/FXAAShader.js?v=121807975f",
+    "/vendor/three/addons/shaders/GTAOShader.js": "/vendor/three/addons/shaders/GTAOShader.js?v=01b1a3da16",
     "/vendor/three/addons/shaders/LuminosityHighPassShader.js": "/vendor/three/addons/shaders/LuminosityHighPassShader.js?v=9276a00ab5",
     "/vendor/three/addons/shaders/OutputShader.js": "/vendor/three/addons/shaders/OutputShader.js?v=d63453959e",
+    "/vendor/three/addons/shaders/PoissonDenoiseShader.js": "/vendor/three/addons/shaders/PoissonDenoiseShader.js?v=9f664e2d3b",
     "/vendor/three/addons/shaders/SMAAShader.js": "/vendor/three/addons/shaders/SMAAShader.js?v=37eaaddc77",
     "/vendor/three/addons/utils/BufferGeometryUtils.js": "/vendor/three/addons/utils/BufferGeometryUtils.js?v=5430276bdb",
     "/vendor/three/addons/utils/SkeletonUtils.js": "/vendor/three/addons/utils/SkeletonUtils.js?v=683ef0c8d9",
     "/world/actors/assets.js": "/world/actors/assets.js?v=4821aa3bdd",
-    "/world/actors/camera.js": "/world/actors/camera.js?v=80662ae16d",
-    "/world/actors/character.js": "/world/actors/character.js?v=003ab0fd22",
-    "/world/actors/fauna.js": "/world/actors/fauna.js?v=791bd6fe99",
-    "/world/actors/life.js": "/world/actors/life.js?v=1e1a35b2e8",
-    "/world/actors/vehicles.js": "/world/actors/vehicles.js?v=c2a12033be",
-    "/world/assets/manifest.js": "/world/assets/manifest.js?v=701fe38ff0",
-    "/world/audio/audio.js": "/world/audio/audio.js?v=a52ed388f7",
-    "/world/core/commands.js": "/world/core/commands.js?v=9e247f052c",
-    "/world/core/controls.js": "/world/core/controls.js?v=c349a219c6",
+    "/world/actors/camera.js": "/world/actors/camera.js?v=30a5f51e0a",
+    "/world/actors/character.js": "/world/actors/character.js?v=41e4d866bf",
+    "/world/actors/fauna-models.js": "/world/actors/fauna-models.js?v=503aab9dc7",
+    "/world/actors/fauna.js": "/world/actors/fauna.js?v=4ec1a7c3b1",
+    "/world/actors/hand-pose.js": "/world/actors/hand-pose.js?v=a810907560",
+    "/world/actors/life.js": "/world/actors/life.js?v=65d39a12aa",
+    "/world/actors/remote-avatar.js": "/world/actors/remote-avatar.js?v=eb0340913d",
+    "/world/actors/shuttle-cabin.js": "/world/actors/shuttle-cabin.js?v=9b4ea00b13",
+    "/world/actors/swim-pose.js": "/world/actors/swim-pose.js?v=0b682c8041",
+    "/world/actors/vehicles.js": "/world/actors/vehicles.js?v=68b4ca93b7",
+    "/world/assets/manifest.js": "/world/assets/manifest.js?v=b6682325cd",
+    "/world/audio/audio.js": "/world/audio/audio.js?v=ed39f53eb1",
+    "/world/audio/engines.js": "/world/audio/engines.js?v=1e5012e394",
+    "/world/audio/fm.js": "/world/audio/fm.js?v=4bf5a486cd",
+    "/world/audio/sfx-map.js": "/world/audio/sfx-map.js?v=2326f8e71b",
+    "/world/core/commands.js": "/world/core/commands.js?v=c9f3d80bdb",
+    "/world/core/controls.js": "/world/core/controls.js?v=349f493b7c",
     "/world/core/events.js": "/world/core/events.js?v=5e6888fd7e",
+    "/world/core/gallery.js": "/world/core/gallery.js?v=f9fbaf6f95",
     "/world/core/guard.js": "/world/core/guard.js?v=87f462f6b4",
     "/world/core/live-weather.js": "/world/core/live-weather.js?v=a48c42f7bf",
     "/world/core/offline.js": "/world/core/offline.js?v=4e50abcd08",
-    "/world/core/save.js": "/world/core/save.js?v=5f829fc4df",
-    "/world/data/achievements.js": "/world/data/achievements.js?v=2c9e375575",
-    "/world/data/activities.js": "/world/data/activities.js?v=1a05911cfa",
+    "/world/core/padnav.js": "/world/core/padnav.js?v=cb6b923abd",
+    "/world/core/save.js": "/world/core/save.js?v=81ea4fc39e",
+    "/world/core/stats.js": "/world/core/stats.js?v=3047f77909",
+    "/world/data/achievements.js": "/world/data/achievements.js?v=dd42e03b18",
+    "/world/data/activities.js": "/world/data/activities.js?v=7dd06ef619",
+    "/world/data/activity-lifecycle.js": "/world/data/activity-lifecycle.js?v=cd26fcf8b2",
     "/world/data/astro.js": "/world/data/astro.js?v=2c3657fdbf",
-    "/world/data/clearance.js": "/world/data/clearance.js?v=c0671917e8",
+    "/world/data/avatar.js": "/world/data/avatar.js?v=652b17bb56",
+    "/world/data/clearance.js": "/world/data/clearance.js?v=8762dea71c",
     "/world/data/collision.js": "/world/data/collision.js?v=ddfad75dc5",
     "/world/data/crowd.js": "/world/data/crowd.js?v=efe52bb4b1",
+    "/world/data/daily-objectives.js": "/world/data/daily-objectives.js?v=6d26a04715",
+    "/world/data/economy.js": "/world/data/economy.js?v=7ea8ce8795",
     "/world/data/entity-state.js": "/world/data/entity-state.js?v=b88f5685b0",
-    "/world/data/events.js": "/world/data/events.js?v=968a1c4755",
+    "/world/data/events.js": "/world/data/events.js?v=ca2787e36b",
     "/world/data/explore.js": "/world/data/explore.js?v=678fcbf85a",
     "/world/data/floorplan.js": "/world/data/floorplan.js?v=6805808c5f",
+    "/world/data/fm-songs.js": "/world/data/fm-songs.js?v=9603b38f18",
     "/world/data/fm.js": "/world/data/fm.js?v=09a9f03546",
-    "/world/data/ground.js": "/world/data/ground.js?v=dd1d64626c",
+    "/world/data/gear-pads.js": "/world/data/gear-pads.js?v=64106e41ac",
+    "/world/data/ground.js": "/world/data/ground.js?v=7409b5abd1",
     "/world/data/heightfield.js": "/world/data/heightfield.js?v=3446960795",
+    "/world/data/hints.js": "/world/data/hints.js?v=f37a4f0c36",
     "/world/data/hrtc.js": "/world/data/hrtc.js?v=b644b9b698",
     "/world/data/hunt.js": "/world/data/hunt.js?v=897827fa86",
-    "/world/data/i18n.js": "/world/data/i18n.js?v=2ab71852ee",
-    "/world/data/layout.js": "/world/data/layout.js?v=f2b6aae23a",
-    "/world/data/map.js": "/world/data/map.js?v=7243832e51",
-    "/world/data/minigames.js": "/world/data/minigames.js?v=23f74f851d",
+    "/world/data/i18n.js": "/world/data/i18n.js?v=1660f8562b",
+    "/world/data/interest.js": "/world/data/interest.js?v=2e3ae2add8",
+    "/world/data/layout.js": "/world/data/layout.js?v=ee28d803ba",
+    "/world/data/map-markers.js": "/world/data/map-markers.js?v=ea69b59572",
+    "/world/data/map.js": "/world/data/map.js?v=f7ca57dace",
+    "/world/data/minigames.js": "/world/data/minigames.js?v=715a50eeb6",
     "/world/data/missions.js": "/world/data/missions.js?v=fda027b153",
-    "/world/data/myday.js": "/world/data/myday.js?v=040fa85609",
+    "/world/data/myday.js": "/world/data/myday.js?v=d3e7ec53e0",
     "/world/data/navigation-intent.js": "/world/data/navigation-intent.js?v=8ebfb94431",
-    "/world/data/notes.js": "/world/data/notes.js?v=6977d74aa5",
-    "/world/data/outer.js": "/world/data/outer.js?v=e68261c1b2",
+    "/world/data/notes.js": "/world/data/notes.js?v=f79c9fffba",
+    "/world/data/outer.js": "/world/data/outer.js?v=d583bd5107",
     "/world/data/photobook.js": "/world/data/photobook.js?v=c4072b5bce",
     "/world/data/pickups.js": "/world/data/pickups.js?v=1dc2006645",
     "/world/data/placement.js": "/world/data/placement.js?v=becc7e0900",
+    "/world/data/probes.js": "/world/data/probes.js?v=0de8eaefaf",
     "/world/data/progression.js": "/world/data/progression.js?v=7fc5c03f1f",
-    "/world/data/qr.js": "/world/data/qr.js?v=b2e90bb59a",
+    "/world/data/qr.js": "/world/data/qr.js?v=9527bd5595",
+    "/world/data/quick-play.js": "/world/data/quick-play.js?v=361fdbff8b",
     "/world/data/races.js": "/world/data/races.js?v=c7269032f9",
     "/world/data/roadgraph.js": "/world/data/roadgraph.js?v=fe5f39e65b",
-    "/world/data/shuttle.js": "/world/data/shuttle.js?v=0b20cd0e20",
-    "/world/data/vehicle-defs.js": "/world/data/vehicle-defs.js?v=90d60fd105",
-    "/world/data/world-data.js": "/world/data/world-data.js?v=1ffec67fe3",
-    "/world/engine.js": "/world/engine.js?v=29eb76ba44",
-    "/world/features/dog.js": "/world/features/dog.js?v=7b417ce703",
-    "/world/features/extras.js": "/world/features/extras.js?v=591a9c96a8",
+    "/world/data/shuttle.js": "/world/data/shuttle.js?v=0a2e602914",
+    "/world/data/sports-rules.js": "/world/data/sports-rules.js?v=704381d61c",
+    "/world/data/today.js": "/world/data/today.js?v=9b8eee9cc4",
+    "/world/data/tuning.js": "/world/data/tuning.js?v=052058f180",
+    "/world/data/tutorial.js": "/world/data/tutorial.js?v=1fc05b80ae",
+    "/world/data/vehicle-defs.js": "/world/data/vehicle-defs.js?v=017efb4ef3",
+    "/world/data/world-data.js": "/world/data/world-data.js?v=0da811f249",
+    "/world/engine.js": "/world/engine.js?v=5c3c919681",
+    "/world/features/dog.js": "/world/features/dog.js?v=711dcb124b",
+    "/world/features/extras.js": "/world/features/extras.js?v=1e52f4cac0",
     "/world/features/haptics.js": "/world/features/haptics.js?v=c65e7ca8fb",
-    "/world/features/hunt.js": "/world/features/hunt.js?v=87d2484ee5",
-    "/world/features/sandbox.js": "/world/features/sandbox.js?v=9024669528",
-    "/world/features/screensaver.js": "/world/features/screensaver.js?v=f7b12e4c6b",
-    "/world/features/seasons.js": "/world/features/seasons.js?v=216d6f2d8e",
-    "/world/features/showoff.js": "/world/features/showoff.js?v=3ec5dd2c09",
-    "/world/features/tricks.js": "/world/features/tricks.js?v=b4864c8a64",
-    "/world/features/wildlife.js": "/world/features/wildlife.js?v=2c63a477dc",
-    "/world/geomkit/buildings.js": "/world/geomkit/buildings.js?v=a313112171",
+    "/world/features/hunt.js": "/world/features/hunt.js?v=9008c3ac1a",
+    "/world/features/intro-path.js": "/world/features/intro-path.js?v=c8feda481c",
+    "/world/features/intro-score.js": "/world/features/intro-score.js?v=2bf718f4ba",
+    "/world/features/sandbox.js": "/world/features/sandbox.js?v=d0fa61d47c",
+    "/world/features/screensaver.js": "/world/features/screensaver.js?v=99aa94d73f",
+    "/world/features/seasons.js": "/world/features/seasons.js?v=bde88b3e07",
+    "/world/features/showoff.js": "/world/features/showoff.js?v=af027c456a",
+    "/world/features/tricks.js": "/world/features/tricks.js?v=00e3a81f55",
+    "/world/features/wildlife.js": "/world/features/wildlife.js?v=67c5bac31f",
+    "/world/geomkit/buildings.js": "/world/geomkit/buildings.js?v=603c68f31b",
+    "/world/geomkit/road-extras.js": "/world/geomkit/road-extras.js?v=f614293826",
     "/world/geomkit/roads.js": "/world/geomkit/roads.js?v=735f38c001",
     "/world/geomkit/scatter.js": "/world/geomkit/scatter.js?v=0fa5f05795",
-    "/world/geomkit/terrain.js": "/world/geomkit/terrain.js?v=f4073ce5e4",
-    "/world/interiors/interiors.js": "/world/interiors/interiors.js?v=2b359d6c4c",
-    "/world/main.js": "/world/main.js?v=ece26f37e0",
-    "/world/render/buildings.js": "/world/render/buildings.js?v=511ba50344",
-    "/world/render/effects.js": "/world/render/effects.js?v=f71da52bb8",
+    "/world/geomkit/skyvis-buildings.js": "/world/geomkit/skyvis-buildings.js?v=30f4dd1ab2",
+    "/world/geomkit/skyvis.js": "/world/geomkit/skyvis.js?v=53b5829c25",
+    "/world/geomkit/terrain.js": "/world/geomkit/terrain.js?v=6c3e45894b",
+    "/world/interiors/interiors.js": "/world/interiors/interiors.js?v=ca25634838",
+    "/world/main.js": "/world/main.js?v=1d3087fdb0",
+    "/world/net/net.js": "/world/net/net.js?v=21ca849ae5",
+    "/world/net/play/challenges.js": "/world/net/play/challenges.js?v=f7b9b471b5",
+    "/world/net/play/duel-client.js": "/world/net/play/duel-client.js?v=9818734ac1",
+    "/world/net/play/duels.js": "/world/net/play/duels.js?v=eac28847e6",
+    "/world/net/play/meetups.js": "/world/net/play/meetups.js?v=b677e67e8b",
+    "/world/net/play/race-heats.js": "/world/net/play/race-heats.js?v=54bbe2932b",
+    "/world/net/play/sport-core.js": "/world/net/play/sport-core.js?v=d2182035b2",
+    "/world/net/play/sport-room.js": "/world/net/play/sport-room.js?v=a56b02c511",
+    "/world/net/protocol.js": "/world/net/protocol.js?v=6ba33fd50f",
+    "/world/net/remote-players.js": "/world/net/remote-players.js?v=370b5344b1",
+    "/world/net/replicator.js": "/world/net/replicator.js?v=fae911e255",
+    "/world/net/room.js": "/world/net/room.js?v=b70a30936f",
+    "/world/net/rtc.js": "/world/net/rtc.js?v=0040ef8558",
+    "/world/net/session.js": "/world/net/session.js?v=b54c652193",
+    "/world/net/voice.js": "/world/net/voice.js?v=e36a3c7a6a",
+    "/world/render/bonfire.js": "/world/render/bonfire.js?v=8cbd344029",
+    "/world/render/buildings.js": "/world/render/buildings.js?v=7f3f93bc9d",
+    "/world/render/cup-board.js": "/world/render/cup-board.js?v=200aca8c57",
+    "/world/render/effects.js": "/world/render/effects.js?v=c1d80db3b1",
+    "/world/render/fireflies.js": "/world/render/fireflies.js?v=923d7ad328",
+    "/world/render/fx-extra.js": "/world/render/fx-extra.js?v=061cf1e0df",
     "/world/render/geo.js": "/world/render/geo.js?v=abf0d87768",
-    "/world/render/ground.js": "/world/render/ground.js?v=1f79e2ce34",
-    "/world/render/outer.js": "/world/render/outer.js?v=bfe099aab7",
-    "/world/render/post.js": "/world/render/post.js?v=83609868bb",
-    "/world/render/props.js": "/world/render/props.js?v=bbb93e2706",
-    "/world/render/quality.js": "/world/render/quality.js?v=b0c0880f72",
-    "/world/render/roads.js": "/world/render/roads.js?v=450ecc7cb1",
-    "/world/render/sky.js": "/world/render/sky.js?v=f2d74b8b7e",
-    "/world/render/terrain.js": "/world/render/terrain.js?v=ec0f68b2e6",
+    "/world/render/ground.js": "/world/render/ground.js?v=78842ea4ee",
+    "/world/render/mirrors.js": "/world/render/mirrors.js?v=fcf1b30d21",
+    "/world/render/outer.js": "/world/render/outer.js?v=5fdbc58235",
+    "/world/render/post.js": "/world/render/post.js?v=2e6b08aaf8",
+    "/world/render/preetham.js": "/world/render/preetham.js?v=abed31cd0f",
+    "/world/render/props-extra.js": "/world/render/props-extra.js?v=94ff382dae",
+    "/world/render/props.js": "/world/render/props.js?v=4796a480fa",
+    "/world/render/quality.js": "/world/render/quality.js?v=54cb0406f6",
+    "/world/render/roads.js": "/world/render/roads.js?v=b6d419b5fe",
+    "/world/render/sky.js": "/world/render/sky.js?v=01e1718916",
+    "/world/render/terrain.js": "/world/render/terrain.js?v=ff5ce79728",
     "/world/render/vegetation.js": "/world/render/vegetation.js?v=3b4783486f",
+    "/world/render/vehicle-style.js": "/world/render/vehicle-style.js?v=af429c7ef2",
     "/world/render/water.js": "/world/render/water.js?v=77388c4b95",
     "/world/render/weather.js": "/world/render/weather.js?v=0f735e6409",
-    "/world/render/wonders.js": "/world/render/wonders.js?v=2e22a36379",
+    "/world/render/wonders.js": "/world/render/wonders.js?v=334003bbf2",
+    "/world/sim/ball.js": "/world/sim/ball.js?v=4e58ba2927",
     "/world/sim/drone-race.js": "/world/sim/drone-race.js?v=d8208db0c1",
-    "/world/sim/flight.js": "/world/sim/flight.js?v=9284b97557",
-    "/world/sim/player-physics.js": "/world/sim/player-physics.js?v=b9922541ee",
-    "/world/sim/raft.js": "/world/sim/raft.js?v=9940925ffb",
-    "/world/sim/replay.js": "/world/sim/replay.js?v=2d66ce0b10",
-    "/world/sim/tricks.js": "/world/sim/tricks.js?v=1354b47e2f",
-    "/world/sim/vehicle-physics.js": "/world/sim/vehicle-physics.js?v=5e0edb4202",
+    "/world/sim/flight.js": "/world/sim/flight.js?v=47525a5abf",
+    "/world/sim/player-physics.js": "/world/sim/player-physics.js?v=fa4bb267a1",
+    "/world/sim/raft.js": "/world/sim/raft.js?v=c9392b2c09",
+    "/world/sim/replay.js": "/world/sim/replay.js?v=f2f5e1067d",
+    "/world/sim/tricks.js": "/world/sim/tricks.js?v=580bb67af5",
+    "/world/sim/vehicle-physics.js": "/world/sim/vehicle-physics.js?v=25d5c465d9",
     "/world/systems/districts.js": "/world/systems/districts.js?v=fd5f98d9ab",
-    "/world/systems/extras-ctx.js": "/world/systems/extras-ctx.js?v=b90583158e",
-    "/world/systems/interaction.js": "/world/systems/interaction.js?v=001fe68181",
-    "/world/systems/jobs.js": "/world/systems/jobs.js?v=694f139618",
-    "/world/systems/looks.js": "/world/systems/looks.js?v=02aea042fb",
-    "/world/systems/loop.js": "/world/systems/loop.js?v=a37a31bd9c",
-    "/world/systems/minigame.js": "/world/systems/minigame.js?v=d3dce8777a",
-    "/world/systems/minigames-ui.js": "/world/systems/minigames-ui.js?v=0d3d9da22e",
-    "/world/systems/navigation.js": "/world/systems/navigation.js?v=ac5e7dd765",
-    "/world/systems/onboard-ui.js": "/world/systems/onboard-ui.js?v=9c7f65ffc9",
-    "/world/systems/overview.js": "/world/systems/overview.js?v=653d0ef6b3",
-    "/world/systems/phone-app.js": "/world/systems/phone-app.js?v=aa060e0291",
-    "/world/systems/photo.js": "/world/systems/photo.js?v=0c1b41ec43",
-    "/world/systems/player-mode.js": "/world/systems/player-mode.js?v=c9cb31746b",
-    "/world/systems/progression.js": "/world/systems/progression.js?v=85a0f1d808",
-    "/world/systems/races.js": "/world/systems/races.js?v=5bfdf8da5b",
+    "/world/systems/extras-ctx.js": "/world/systems/extras-ctx.js?v=f745d24af1",
+    "/world/systems/interaction.js": "/world/systems/interaction.js?v=4777246fc2",
+    "/world/systems/jobs.js": "/world/systems/jobs.js?v=cc595abbe2",
+    "/world/systems/looks.js": "/world/systems/looks.js?v=73e4b85fed",
+    "/world/systems/loop.js": "/world/systems/loop.js?v=a440b9b719",
+    "/world/systems/minigame.js": "/world/systems/minigame.js?v=c4833831f4",
+    "/world/systems/minigames-ui.js": "/world/systems/minigames-ui.js?v=97e45589d2",
+    "/world/systems/multiplayer.js": "/world/systems/multiplayer.js?v=8bc4243fb9",
+    "/world/systems/navigation.js": "/world/systems/navigation.js?v=07a49ab2ad",
+    "/world/systems/onboard-ui.js": "/world/systems/onboard-ui.js?v=79a858eea4",
+    "/world/systems/overview.js": "/world/systems/overview.js?v=c695935e93",
+    "/world/systems/phone-app.js": "/world/systems/phone-app.js?v=dce9b48df5",
+    "/world/systems/photo.js": "/world/systems/photo.js?v=2272c77912",
+    "/world/systems/player-mode.js": "/world/systems/player-mode.js?v=52487fc52d",
+    "/world/systems/progression.js": "/world/systems/progression.js?v=ca6fdfca4e",
+    "/world/systems/races.js": "/world/systems/races.js?v=807cb96ee1",
+    "/world/systems/shuttle-ride.js": "/world/systems/shuttle-ride.js?v=99fcf885c9",
     "/world/systems/stars.js": "/world/systems/stars.js?v=2356c4cdbf",
-    "/world/systems/test-api.js": "/world/systems/test-api.js?v=ba2e6de5f4",
-    "/world/systems/weather.js": "/world/systems/weather.js?v=a9febd7da3",
-    "/world/systems/wonders.js": "/world/systems/wonders.js?v=6e2bf9e993",
+    "/world/systems/test-api.js": "/world/systems/test-api.js?v=da01ec3cb9",
+    "/world/systems/weather.js": "/world/systems/weather.js?v=54576d64fa",
+    "/world/systems/wonders.js": "/world/systems/wonders.js?v=1b5ac667a7",
+    "/world/ui/captions.js": "/world/ui/captions.js?v=5783afdb81",
+    "/world/ui/chat.js": "/world/ui/chat.js?v=c9d95883c0",
+    "/world/ui/emotes.js": "/world/ui/emotes.js?v=a198fd14cc",
     "/world/ui/focus.js": "/world/ui/focus.js?v=ae95275ac5",
-    "/world/ui/hud.js": "/world/ui/hud.js?v=df60806cc0",
-    "/world/ui/mapscreen.js": "/world/ui/mapscreen.js?v=acb78e457c",
-    "/world/ui/minigame.js": "/world/ui/minigame.js?v=2eac028c37",
-    "/world/ui/panels.js": "/world/ui/panels.js?v=8699bc0de9",
-    "/world/ui/phone.js": "/world/ui/phone.js?v=3ecb9b29cb",
-    "/world/ui/replay.js": "/world/ui/replay.js?v=a8dd50260b",
-    "/world/workers/build.js": "/world/workers/build.js?v=05a0d8978f"
+    "/world/ui/help.js": "/world/ui/help.js?v=69c46d32a3",
+    "/world/ui/hud.js": "/world/ui/hud.js?v=7ef1a2a331",
+    "/world/ui/interaction-menu.js": "/world/ui/interaction-menu.js?v=6d44e4d50f",
+    "/world/ui/mapscreen.js": "/world/ui/mapscreen.js?v=7ca44e2289",
+    "/world/ui/minigame.js": "/world/ui/minigame.js?v=74d40cd4e5",
+    "/world/ui/panels.js": "/world/ui/panels.js?v=1c4e7250f6",
+    "/world/ui/phone.js": "/world/ui/phone.js?v=539dda1741",
+    "/world/ui/replay.js": "/world/ui/replay.js?v=07f4a60f6a",
+    "/world/ui/results.js": "/world/ui/results.js?v=f768a9fd11",
+    "/world/ui/settings-extra.js": "/world/ui/settings-extra.js?v=a92d18b936",
+    "/world/ui/social.js": "/world/ui/social.js?v=fc877c8ebe",
+    "/world/ui/toast-hi.js": "/world/ui/toast-hi.js?v=8fd54c6ecc",
+    "/world/workers/build.js": "/world/workers/build.js?v=09d40fc643"
   }
 }
 </script>
 </head>
 <body class="world-page">
+<svg xmlns="http://www.w3.org/2000/svg" style="display:none" aria-hidden="true"><!-- F2: in-house line icons (24×24, currentColor) -->
+  <symbol id="i-phone" viewBox="0 0 24 24"><rect x="6.5" y="2.5" width="11" height="19" rx="2.5"/><path d="M10.5 18.5h3"/></symbol>
+  <symbol id="i-gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.2"/><path d="M12 2.8v2.6M12 18.6v2.6M21.2 12h-2.6M5.4 12H2.8M18.5 5.5l-1.8 1.8M7.3 16.7l-1.8 1.8M18.5 18.5l-1.8-1.8M7.3 7.3 5.5 5.5"/><circle cx="12" cy="12" r="6.4"/></symbol>
+  <symbol id="i-compass" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="m15.5 8.5-2.2 4.8-4.8 2.2 2.2-4.8z"/></symbol>
+  <symbol id="i-wave" viewBox="0 0 24 24"><path d="M8 13V6.5a1.5 1.5 0 0 1 3 0V12M11 11V4.5a1.5 1.5 0 0 1 3 0V11M14 11V5.5a1.5 1.5 0 0 1 3 0V13c0 4.4-2.6 8-6.5 8-2.3 0-3.8-1.1-5-3.1L3.8 15a1.5 1.5 0 0 1 2.5-1.6L8 15.5"/><path d="M19.5 3.5c.9.6 1.5 1.5 1.7 2.5"/></symbol>
+  <symbol id="i-horn" viewBox="0 0 24 24"><path d="M4 10v4h3l6 4V6L7 10z"/><path d="M16.5 9a4 4 0 0 1 0 6M19 6.5a7.5 7.5 0 0 1 0 11"/></symbol>
+  <symbol id="i-land" viewBox="0 0 24 24"><path d="M12 3v11M7.5 9.5 12 14l4.5-4.5M4 20h16"/></symbol>
+  <symbol id="i-map" viewBox="0 0 24 24"><path d="M3.5 6.5 9 4l6 2.5L20.5 4v13.5L15 20l-6-2.5-5.5 2.5z"/><path d="M9 4v13.5M15 6.5V20"/></symbol>
+  <symbol id="i-camera" viewBox="0 0 24 24"><path d="M4 8h3l1.6-2.2h6.8L17 8h3v11H4z"/><circle cx="12" cy="13.5" r="3.4"/></symbol>
+</svg>
 <main id="worldStage" class="ws">
   <div id="worldCanvas" class="ws-canvas" aria-label="Campus World 3D view. Use W A S D to move, E to interact, M for the map, drag to look."></div>
+  <div id="wMirrors" class="w-mirrors" hidden aria-hidden="true"><i></i><i></i></div>
 
   <noscript><div class="w-unavailable"><h1>Campus World needs JavaScript</h1><p>Please enable it, or go back to the <a href="/">campus home</a>.</p></div></noscript>
 
@@ -197,10 +285,12 @@
     <div class="hud-tr">
       <canvas id="miniMap" class="hud-mini" width="150" height="150" title="Open map (M)" aria-label="Minimap — tap to open the map"></canvas>
       <div class="hud-btns">
-        <button type="button" id="hudPhone" aria-label="Phone (P)">📱</button>
-        <button type="button" id="hudMenu" aria-label="Menu and settings">⚙️</button>
-        <button type="button" id="wFull" aria-label="Full screen">⛶</button>
-        <button type="button" id="wExit" aria-label="Leave Campus World">✕</button>
+        <button type="button" id="hudPhone" aria-label="Phone (P)"><svg class="ic" aria-hidden="true"><use href="#i-phone"/></svg></button>
+        <button type="button" id="hudMenu" aria-label="Menu and settings"><svg class="ic" aria-hidden="true"><use href="#i-gear"/></svg></button>
+        <button type="button" id="hudGarage" aria-label="Garage — your rides and gear" title="Garage">🏍</button>
+        <button type="button" id="hudFun" aria-label="Adventures — paragliding, drone, rafting" title="Adventures: paragliding, drone, rafting">🪂</button>
+        <button type="button" id="wFull" aria-label="Landscape full screen" title="Landscape full screen"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="3" y="7" width="18" height="10" rx="2"/><path d="M7 4h-3v3M17 4h3v3M7 20h-3v-3M17 20h3v-3"/></svg></button>
+        <button type="button" id="wExit" aria-label="Leave Campus World" hidden>✕</button>
       </div>
     </div>
     <div class="hud-turn" id="hudTurn" aria-live="polite"></div>
@@ -211,7 +301,7 @@
       <div class="hud-next-wrap" id="hudNextWrap">
         <button type="button" class="hud-next" id="hudNext" aria-label="Open Explore map"><span class="hn-key">M</span><span class="hn-body"><small>WHERE TO NEXT?</small><b id="hudNextText">Collect anything with a number</b></span><span class="hn-arrow">›</span></button>
         <button type="button" class="hud-next-x" id="hudNextX" aria-label="Hide the Where to next card">×</button>
-        <button type="button" class="hud-next-chip" id="hudNextChip" aria-label="Show Where to next">🧭</button>
+        <button type="button" class="hud-next-chip" id="hudNextChip" aria-label="Show Where to next"><svg class="ic" aria-hidden="true"><use href="#i-compass"/></svg></button>
       </div>
     </div>
     <div class="hud-speed" id="hudSpeed"></div>
@@ -224,22 +314,25 @@
   <div class="w-touch" aria-label="Touch controls">
     <div id="tJoy" class="t-joy" aria-hidden="true"><span id="tKnob"></span><i>MOVE</i></div>
     <div class="t-foot">
-      <button type="button" id="tWave" aria-label="Wave">👋</button>
+      <button type="button" id="tWave" aria-label="Wave (hold for emotes)"><svg class="ic" aria-hidden="true"><use href="#i-wave"/></svg></button>
       <button type="button" id="tJump" aria-label="Jump">⤒</button>
       <button type="button" id="tAct" class="t-act" aria-label="Interact">E</button>
+      <button type="button" id="tAct2" class="t-act" aria-label="Second action" hidden>F</button>
     </div>
     <div class="t-drive">
-      <button type="button" id="tHorn" aria-label="Horn">📯</button>
+      <button type="button" id="tHorn" aria-label="Horn"><svg class="ic" aria-hidden="true"><use href="#i-horn"/></svg></button>
       <button type="button" id="tHand" aria-label="Handbrake">⏏</button>
+      <button type="button" id="tIndL" class="t-ind" aria-label="Left indicator">◀</button>
+      <button type="button" id="tIndR" class="t-ind" aria-label="Right indicator">▶</button>
       <button type="button" id="tExit" class="t-act" aria-label="Exit vehicle">Exit</button>
     </div>
     <div class="t-fly">
       <button type="button" id="tLeave" aria-label="Leave the flight now">✕</button>
       <button type="button" id="tUp" aria-label="Climb">▲</button>
-      <button type="button" id="tLand" class="t-act" aria-label="Land">🛬</button>
+      <button type="button" id="tLand" class="t-act" aria-label="Land"><svg class="ic" aria-hidden="true"><use href="#i-land"/></svg></button>
       <button type="button" id="tDown" aria-label="Descend">▼</button>
     </div>
-    <div class="t-top"><button type="button" id="tMap" aria-label="Map">🗺️</button><button type="button" id="tCam" aria-label="Camera">📷</button></div>
+    <div class="t-top"><button type="button" id="tMap" aria-label="Map"><svg class="ic" aria-hidden="true"><use href="#i-map"/></svg></button><button type="button" id="tLook" aria-label="Look back (hold)">⟲</button><button type="button" id="tCam" aria-label="Camera"><svg class="ic" aria-hidden="true"><use href="#i-camera"/></svg></button></div>
   </div>
 
   <!-- map screen -->
@@ -270,6 +363,6 @@
   <div id="wToasts" class="w-toasts"></div>
   <div id="wLive" class="sr-only" aria-live="polite"></div>
 </main>
-<script type="module" src="/world/main.js?v=ece26f37e0"></script>
+<script type="module" src="/world/main.js?v=1d3087fdb0"></script>
 </body>
 </html>

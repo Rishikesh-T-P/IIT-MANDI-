@@ -382,6 +382,43 @@ async function handleRandomMatch(request, env) {
   });
 }
 
+// P5-SEC-2: Firebase custom token (uid "admin", claim admin:true) so admin.js can
+// sign in and Firestore rules can restrict deletes. Service account comes from
+// FIREBASE_SA (JSON) or FIREBASE_CLIENT_EMAIL/FIREBASE_PRIVATE_KEY. Returns null if unset.
+async function mintAdminFirebaseToken(env) {
+  let clientEmail = "";
+  let privateKey = "";
+  try {
+    const sa = env.FIREBASE_SA ? JSON.parse(env.FIREBASE_SA) : null;
+    clientEmail = sa?.client_email || env.FIREBASE_CLIENT_EMAIL || "";
+    privateKey = (sa?.private_key || env.FIREBASE_PRIVATE_KEY || "").replace(/\\n/g, "\n");
+  } catch {
+    clientEmail = env.FIREBASE_CLIENT_EMAIL || "";
+    privateKey = (env.FIREBASE_PRIVATE_KEY || "").replace(/\\n/g, "\n");
+  }
+  if (!clientEmail || !privateKey) return null;
+  const enc = obj => toBase64Url(new TextEncoder().encode(JSON.stringify(obj)));
+  const now = Math.floor(Date.now() / 1000);
+  const signingInput = `${enc({ alg: "RS256", typ: "JWT" })}.${enc({
+    iss: clientEmail,
+    sub: clientEmail,
+    aud: "https://identitytoolkit.googleapis.com/google.identity.identitytoolkit.v1.IdentityToolkit",
+    iat: now,
+    exp: now + 3600,
+    uid: "admin",
+    claims: { admin: true }
+  })}`;
+  const key = await importServiceKey(privateKey);
+  const sig = await crypto.subtle.sign("RSASSA-PKCS1-v1_5", key, new TextEncoder().encode(signingInput));
+  return `${signingInput}.${toBase64Url(new Uint8Array(sig))}`;
+}
+
+async function adminAuthOk(env, extra = {}) {
+  let firebaseToken = null;
+  try { firebaseToken = await mintAdminFirebaseToken(env); } catch { firebaseToken = null; }
+  return respond(firebaseToken ? { ...extra, ok: true, firebaseToken } : { ...extra, ok: true });
+}
+
 async function handleAdminAuth(request, env) {
   const expected = env.ADMIN_HASH;
 
@@ -403,7 +440,7 @@ async function handleAdminAuth(request, env) {
     if (passwordHash !== expected) {
       return respond({ ok: false }, 401);
     }
-    return respond({ ok: true, token: expected });
+    return adminAuthOk(env, { token: expected });
   }
 
   if (request.method === "GET") {
@@ -412,7 +449,7 @@ async function handleAdminAuth(request, env) {
     if (!token || token.length !== 64 || token !== expected) {
       return respond({ ok: false }, 401);
     }
-    return respond({ ok: true });
+    return adminAuthOk(env);
   }
 
   return respond({ ok: false }, 405);
@@ -676,45 +713,100 @@ const ASK_MESS_MENU = {
   sun: { breakfast: "masala onion dosa, sambhar + nariyal chutney, dalia and butter, cornflakes, bread + jam, sprouts", lunch: "bhature, chole, jeera rice, fried mirch, butter milk, salad", dinner: "veg or chicken biryani, aloo soyabean, roti, rice, ice-cream, veg-raita, salad" }
 };
 
-// Slim mirror of ACADEMIC_EVENTS_2026 from public/calendar-data.js.
+// Slim mirror of ACADEMIC_EVENTS (2026 + 2027) from public/calendar-data.js.
 // Only the fields the LLM needs (start, end, title, type, note).
+// Source: Final_Calendar_2026.pdf and Calendar_2027.pdf (academics.iitmandi.ac.in/calendar).
 const ASK_ACADEMIC_EVENTS = [
   // Even Semester 2026
   { from: "2026-01-05", title: "Classes begin (Even Sem)", type: "academic" },
-  { from: "2026-02-25", to: "2026-02-28", title: "Mid Sem exams (Even)", type: "exam" },
-  { from: "2026-03-05", to: "2026-03-08", title: "Mid Break", type: "break" },
+  { from: "2026-01-16", title: "Last date to Add/Drop courses", type: "deadline" },
+  { from: "2026-02-09", to: "2026-02-20", title: "Midsem TCF submission window", type: "deadline" },
+  { from: "2026-02-24", to: "2026-02-28", title: "Mid Sem exams (Even) — E&F 24 Feb, A&B 25 Feb, C&D 26 Feb, G&H 28 Feb", type: "exam" },
+  { from: "2026-02-27", title: "No Instruction Day (Foundation Day)", type: "festival" },
+  { from: "2026-03-01", to: "2026-03-08", title: "Mid Break", type: "break" },
+  { from: "2026-03-12", title: "Last date to see midsem answer sheets", type: "deadline" },
   { from: "2026-03-14", to: "2026-03-16", title: "Expecto (campus fest)", type: "festival" },
-  { from: "2026-03-31", title: "Mahavir Jayanti", type: "festival" },
   { from: "2026-04-11", to: "2026-04-13", title: "Exodia (cultural fest)", type: "festival" },
+  { from: "2026-04-20", to: "2026-04-30", title: "Final TCF submission window", type: "deadline" },
   { from: "2026-04-29", title: "Last day of teaching (Even Sem)", type: "academic" },
   { from: "2026-05-02", to: "2026-05-09", title: "End Sem exams (Even)", type: "exam" },
-  { from: "2026-05-11", to: "2026-05-31", title: "Vacation begins", type: "break" },
+  { from: "2026-05-11", title: "Vacation begins", type: "break" },
   { from: "2026-05-22", title: "Last date for makeup exams", type: "deadline" },
-  { from: "2026-05-27", title: "Convocation (proposed)", type: "festival" },
   // Summer Term 2026
   { from: "2026-06-01", title: "Summer Term classes begin", type: "academic" },
-  { from: "2026-06-11", to: "2026-07-31", title: "Vacation (Even Semester)", type: "break" },
+  { from: "2026-06-20", title: "14th Convocation", type: "festival" },
   { from: "2026-07-17", title: "Last day of teaching (Summer Term)", type: "academic" },
   { from: "2026-07-20", to: "2026-07-24", title: "Summer End Sem exams", type: "exam" },
   // Odd Semester 2026
   { from: "2026-08-03", title: "Classes begin (Odd Sem)", type: "academic" },
   { from: "2026-08-14", title: "Last date to Add/Drop courses", type: "deadline" },
-  { from: "2026-09-23", to: "2026-09-26", title: "Mid Sem exams (Odd)", type: "exam" },
+  { from: "2026-09-14", to: "2026-09-24", title: "Mid Sem TCF submission window", type: "deadline" },
+  { from: "2026-09-23", to: "2026-09-26", title: "Mid Sem exams (Odd) — A&B 23 Sep, C&D 24 Sep, E&F 25 Sep, G&H 26 Sep", type: "exam" },
   { from: "2026-09-27", to: "2026-10-04", title: "Mid Break", type: "break" },
-  { from: "2026-10-09", to: "2026-10-11", title: "Rann-Neeti (sports fest)", type: "festival" },
+  { from: "2026-10-01", title: "Last date for Research Proposal submission", type: "deadline" },
+  { from: "2026-10-07", title: "Last date to see midsem answer sheets", type: "deadline" },
+  { from: "2026-10-16", to: "2026-10-18", title: "Rann-Neeti (sports fest)", type: "festival" },
+  { from: "2026-11-16", title: "Friday schedule (Monday)", type: "academic" },
+  { from: "2026-11-17", to: "2026-11-28", title: "Final TCF submission window", type: "deadline" },
+  { from: "2026-11-23", title: "Friday schedule (Monday)", type: "academic" },
   { from: "2026-11-26", title: "Last day of teaching (Odd Sem)", type: "academic" },
   { from: "2026-11-28", to: "2026-12-05", title: "End Sem exams (Odd)", type: "exam" },
-  { from: "2026-12-07", to: "2026-12-31", title: "Vacation (Odd Semester)", type: "break" }
+  { from: "2026-12-07", to: "2026-12-31", title: "Vacation (Odd Semester)", type: "break" },
+  { from: "2026-12-11", title: "Last date to see endsem answer sheets", type: "deadline" },
+  { from: "2026-12-17", title: "Last date for makeup exams", type: "deadline" },
+  // Even Semester 2027
+  { from: "2027-01-08", title: "Classes begin (Even Sem 2027)", type: "academic" },
+  { from: "2027-01-15", title: "Last date to Add/Drop courses", type: "deadline" },
+  { from: "2027-02-19", to: "2027-02-26", title: "Midsem TCF submission window", type: "deadline" },
+  { from: "2027-03-02", to: "2027-03-05", title: "Mid Sem exams (Even) — A&B 2 Mar, C&D 3 Mar, E&F 4 Mar, G&H 5 Mar", type: "exam" },
+  { from: "2027-03-12", title: "Last date to see midsem answer sheets", type: "deadline" },
+  { from: "2027-03-13", to: "2027-03-15", title: "Xpecto (campus fest; 15 Mar no instruction)", type: "festival" },
+  { from: "2027-03-20", to: "2027-03-26", title: "Mid Break", type: "break" },
+  { from: "2027-04-01", title: "Last date for Research Proposal submission", type: "deadline" },
+  { from: "2027-04-16", to: "2027-04-18", title: "Exodia (cultural fest; 16 Apr no instruction)", type: "festival" },
+  { from: "2027-04-29", to: "2027-05-06", title: "End Sem TCF submission window", type: "deadline" },
+  { from: "2027-05-06", title: "Last day of teaching (Even Sem)", type: "academic" },
+  { from: "2027-05-08", to: "2027-05-15", title: "End Sem exams (Even) — slots A–H, 8–15 May", type: "exam" },
+  { from: "2027-05-24", title: "Last date for makeup exams", type: "deadline" },
+  { from: "2027-05-25", title: "Last date to see endsem answer sheets", type: "deadline" },
+  { from: "2027-05-26", title: "Vacation begins", type: "break" },
+  // Summer Term 2027
+  { from: "2027-06-01", title: "Summer Term classes begin", type: "academic" },
+  { from: "2027-06-15", to: "2027-06-18", title: "Convocation week", type: "festival" },
+  { from: "2027-07-16", title: "Last day of teaching (Summer Term)", type: "academic" },
+  { from: "2027-07-19", to: "2027-07-23", title: "Summer End Sem / Supplementary exams", type: "exam" },
+  // Odd Semester 2027
+  { from: "2027-08-02", title: "Classes begin (Odd Sem 2027)", type: "academic" },
+  { from: "2027-08-06", title: "Last date to Add/Drop courses", type: "deadline" },
+  { from: "2027-09-10", to: "2027-09-18", title: "Mid Sem TCF submission window", type: "deadline" },
+  { from: "2027-09-21", to: "2027-09-24", title: "Mid Sem exams (Odd) — A&B 21 Sep, C&D 22 Sep, E&F 23 Sep, G&H 24 Sep", type: "exam" },
+  { from: "2027-10-01", title: "Last date for Research Proposal submission", type: "deadline" },
+  { from: "2027-10-04", title: "Last date to see midsem answer sheets", type: "deadline" },
+  { from: "2027-10-15", to: "2027-10-17", title: "Rann-Neeti (sports fest; 15 Oct no instruction)", type: "festival" },
+  { from: "2027-10-23", to: "2027-10-29", title: "Mid Break", type: "break" },
+  { from: "2027-11-12", to: "2027-11-19", title: "End Sem TCF submission window", type: "deadline" },
+  { from: "2027-11-15", title: "Wednesday schedule (Monday)", type: "academic" },
+  { from: "2027-11-20", title: "Last day of teaching (Odd Sem; Saturday, Friday schedule)", type: "academic" },
+  { from: "2027-11-22", to: "2027-11-29", title: "End Sem exams (Odd) — slots A–H, 22–29 Nov", type: "exam" },
+  { from: "2027-12-06", title: "Last date for makeup exams", type: "deadline" },
+  { from: "2027-12-07", title: "Last date to see endsem answer sheets", type: "deadline" },
+  { from: "2027-12-08", to: "2027-12-31", title: "Vacation (Odd Semester)", type: "break" }
 ];
 
-// Holiday quick-lookup (subset of HOLIDAYS_2026 + labels).
+// Holiday quick-lookup (HOLIDAYS_2026 + HOLIDAYS_2027 with labels).
 const ASK_HOLIDAYS = {
-  "2026-01-26": "Republic Day", "2026-03-03": "Holika Dahan", "2026-03-21": "Id-ul-Fitr",
+  "2026-01-26": "Republic Day", "2026-03-02": "Holika Dahan", "2026-03-21": "Id-ul-Fitr",
   "2026-03-26": "Ram Navami", "2026-03-31": "Mahavir Jayanti", "2026-04-03": "Good Friday",
-  "2026-04-14": "Ambedkar Jayanti", "2026-05-01": "Budh Purnima", "2026-06-27": "Bakrid",
-  "2026-07-26": "Muharram", "2026-08-15": "Independence Day", "2026-08-26": "Milad-un-Nabi",
+  "2026-05-01": "Budh Purnima", "2026-05-27": "Bakrid", "2026-06-26": "Muharram",
+  "2026-08-15": "Independence Day", "2026-08-26": "Milad-un-Nabi",
   "2026-09-04": "Janmashtami", "2026-10-02": "Gandhi Jayanti", "2026-10-20": "Dussehra",
-  "2026-11-08": "Diwali", "2026-11-24": "Guru Nanak Birthday", "2026-12-25": "Christmas"
+  "2026-11-08": "Diwali", "2026-11-24": "Guru Nanak Birthday", "2026-12-25": "Christmas",
+  "2027-01-26": "Republic Day", "2027-03-10": "Id-ul-Fitr", "2027-03-23": "Holika Dahan",
+  "2027-03-26": "Good Friday", "2027-04-15": "Ram Navami", "2027-04-19": "Mahavir Jayanti",
+  "2027-05-17": "Id-ul-Zuha (Bakrid)", "2027-05-20": "Buddha Purnima", "2027-06-16": "Muharram",
+  "2027-08-15": "Independence Day & Milad-un-Nabi", "2027-08-25": "Janmashtami",
+  "2027-10-02": "Gandhi Jayanti", "2027-10-09": "Dussehra", "2027-10-29": "Diwali",
+  "2027-11-14": "Guru Nanak Birthday", "2027-12-25": "Christmas"
 };
 
 // Slim bus slots for the "next bus" blurb. Full schedule lives in bus-data.js;
@@ -1057,7 +1149,7 @@ const ASK_CAMPUS_BRIEF = [
   "Weather: cold winters (Dec-Feb, snow happens), pleasant spring, heavy monsoon (Jul-Sep, landslides on the Mandi road), mild summers. Jacket after sunset always.",
   "9 Schools: SBBE, SCEE, SCENE, SCS, SHSS, SM, SMME, SMSS, SPS. 10 hostels named after Indian lakes — South boys (Mani Mahesh, Nako, Parashar), South girls (Chandrataal, Renuka), North boys (Dashir, Suvalsar, Surajtal, Vyas Kund), North girls (Gauri Kund). Dining halls: Cedar/Maple/Gulmohar (S), Pine/Oak/Alder (N). Mess: breakfast 7:30-9:30, lunch 12:30-14:30, dinner 19:30-21:30.",
   "Shuttle buses run North↔South every 15 min on weekdays / 30 min on weekends & holidays (07:30–22:00); Mandi-town buses are lettered C–F. App's 'next bus' card has the live schedule. Common offcampus: Indira Market, Seri Manch, Bhootnath, Pandoh dam.",
-  "Major fests: Exodia (March, techno-cultural), Xpecto (sci-tech), Rann-Neeti (Sep, sports), AstraX (astronomy), Ruvaan (lit), FrostHack (hackathon). Catalyst is the on-campus incubator (first TBI in HP, 340+ startups).",
+  "Major fests: Exodia (April, techno-cultural), Xpecto (March, sci-tech), Rann-Neeti (October, sports), AstraX (astronomy), Ruvaan (lit), FrostHack (hackathon). Catalyst is the on-campus incubator (first TBI in HP, 340+ startups).",
   "Director: Prof. Laxmidhar Behera. Registrar: +91-1905-267015. Security N: 01905-267209. Security S: 01905-267014. Ambulance: 8628835180. Anti-ragging: 1800-180-5522. Health Centre Mon-Sat 9-17:30. Website: iitmandi.ac.in.",
   "Clubs: KamandPrompt, STAC, Robotronics, Nirman, E-Cell (tech); UDC, Music, Art Geeks, Dramatics, ShutterBugs (cultural); HTC, NSS (outdoor)."
 ].join("\n");
@@ -1088,7 +1180,7 @@ const ASK_VERIFIED_FACTS = [
   "MSC / MA / IPHD SYLLABUS OVERVIEW: MSc Physics = classical mechanics, quantum mechanics (advanced), statistical mechanics, electrodynamics, condensed matter, lab + research project. MSc Chemistry = advanced inorganic/organic/physical/analytical chemistry, spectroscopy, group theory, lab + project. MSc Mathematics = real & complex analysis, algebra (groups/rings/fields), topology, functional analysis, ODEs/PDEs, numerical analysis, optional probability/stats. MA Development Studies = development theory, political economy, gender & development, public policy, research methods, fieldwork. MS(R) Music & Musopathy (since Jul 2024, IKSMHA) = research-track variant, Indian classical music theory, music therapy, neuroscience of music + sound healing methodology, EEG/HRV-based studies. MA Music & Musopathy (IKSMHA) = Indian classical music, ragas, therapeutic music traditions, performance + scholarship. MA Indian Knowledge Systems (IKSMHA) = Indian philosophy, knowledge traditions, comparative epistemology, research methods, fieldwork. MTech(R)+PhD dual in Music & Musopathy (IKSMHA) = research-heavy combined track. 2-yr taught programs, dissertation in final sem; research tracks longer with thesis.",
   "FACULTY (~210 names, from /allfaculty — use to answer 'is X faculty?' / 'which school is X in?'). SCEE: Aditya Nigam, Varun Dutt, Arnav Bhavsar Vinayak, Padmanabhan Rajan, Satinder Sharma, Satyajitsinh A. Thakor, Kunal Ghosh, Hitesh Shrimali, Yvonne Dittrich, Shubhajit Roy Chowdhury, Tushar Jain, Siddhartha Sarma, Rahul Shrestha, Rajan Kapur, Himanshu Misra, Amit Kumar Singha, Srinivasu Bodapati, Adarsh Patel, Moumita Das, Sreelakshmi Manjunath, Pratim Kundu, Jinesh Machchhar, Varunkumar Jayapaul, Samar Agnihotri, Srikanth Sugavanam, Narendra Kumar Dhar, Dinesh Singh, Venkata Ratnam Vakacharla, Rohit Saluja, Parimala Kancharla, Siddharth Panwar, Kaushik Halder, Sneha Singh, Robin Khosla, Akhilanand Pati Tiwari, Ankush Mittal, Indu Joshi, Prateek Vishnoi, Gaurav Sood, Bikram Paul, Abhishek Sharma, Preti Kumari, Yanumula Venkata Karteek, Sourav Dutta, Dwijasish Das, Animesh Biswas, Pavan Kumar Reddy Manne, Bijnan Bandyopadhyay, Neeraj Sharma, Mohit Mishra, Riya Tapwal, Nidhi Bisht. SCS: Subrata Ghosh, Venkata Krishnan, Pradeep Parameswaran, Prem Felix Siril, Chayan K Nandi, Aniruddha Chakraborty, Aditi Halder, Amit Balkrishna Pawar, Bhaskar Mondal, Garima Agrawal, Moupriya Das, Abhimanew Dhir, Abhishek Dewanji, Narayan Sinha, Indu Bala. SPS: Bindu Radhamany, Hari Varma, Suman Kalyan Pal, Prasanth P Jose, Kaustav Mukherjee, Pradyuman K Pathak, Arti Kashyap, Ajay Soni, Pradeep Kumar, C S Yadav, Nirmalya Kajuri, Harsh Soni, Arko Roy, Rahul Kumar Kothari, Amal Sarkar, Krishna Mohan Parattu, Prabhakar Palni, Tanushree Roy. SMSS: Rajendra Kr Ray, Manoj Thakur, Nitu Kumari, Syed Abbas, Sarita Azad, Muslim, Qaiser Jahan, Samir Shukla, Sampat Kumar Sharma, Saswata Adhikari, Preeti, Mirza Galib Anwarul Husain Baig, Vikash Tripathi, Tanmay Kayal, Rishikesh Yadav, Rakesh Kumar, Doyel Pandey. SBBE: Tulika Srivastava, Amit Jaiswal, Amit Prasad, Shyam Kumar Masakapalli, Trayambak Basak, Prasad Kasturi, Baskar Bakthavachalu, Sumit Murab, Kharerin Hungyo, Ekta Makhija, Sanjeev Nara, Lokeshkumar Pisaram Ramteke. SMME: P Anil Kishan, Rahul Vaish, Vishal Singh Chauhan, Rajeev Kumar, Mohammad Talha, Atul Dhar, Sudhir Kumar Pandey, Viswanath Balakrishnan, Jaspreet Kaur Randhawa, Rajesh Ghosh, Pradeep Kumar (SMME), Rik Rani Koner, Himanshu Pathak, Gaurav Bhutani, Sunny Zafar, Parmod Kumar, Swati Sharma, Prateek Saxena, Gajendra Singh, Deepak Sachan, Sarthak Nag, Ranbir Singh, Dube Dheeraj Prakashchand, Raj S Dave, Sandip Chatterjee, Vikas Kumar, Satvasheel Ramesh Powar, Raj Kiran, Shashwat Bhattacharya, Neha Shukla, Sandeep Sahu, Suntharavel Muthaiah V M, Sanasam Sunderlal Singh, Deepak Deelip Patil. SCENE: Rajneesh Sharma, Dericks Praise Shukla, Kala Venkata Uday, Kaustav Sarkar, Sandip Kumar Saha, Maheshreddy Gade, Mousumi Mukherjee, Subhamoy Sen, Sayantan Sarkar, Ashutosh Kumar, Shashank Pathak, Vivek Gupta, Shivang Shekhar, Dhanya J, Thainswemong Choudhury, Harshad Kulkarni, Anand Giri, Narendra Kumar Goel, Ranjeet Kumar Jha, Aliva Nanda, Anshu Bamney. SHSS: Surya Prakash Upadhyay, Suman, Ramna Thakur, Rajeshwari Dutt, Manu V Devadevan, Aruna Bommareddi, Devika Sethi, Shyamasree Dasgupta, Neha Kaushik, Nilamber Chhetri, Thirthankar Chakraborty, Neethi Vadakkan Alexander, Saumya Malviya, Masudul Hasan Adil, Juan Luis Toribio Vazquez, Aparna Malviya. SM: Anjan Kumar Swain, Manoj Thakur (joint SMSS+SM), Puran Singh, Saumya Dixit, Ashish Bollimbala, Dechen Angmo, Ridhi Arora, Arun Kumar Gupta, Aniruddha Jena, Pradyumna Kumar Pradhan, Yash Guleria.",
   "RESEARCH CENTRES: AMRC (Materials/agri/saffron), C4DFED (electronics, ₹50cr cleanrooms), CAIR (AI/Robotics), CHCI (HCI), BioX, IKSMHA (Music & Musopathy MS/PhD since Jul 2024), CQST (Quantum), CPAM (Additive Manufacturing). CATALYST = TBI, first in HP, since 2016, 350+ startups.",
-  "FESTIVALS: Exodia (3-day tech-cult, March, since 2012), Xpecto (sci-tech), Rann-Neeti (3-day sports, Sept), AstraX (astronomy), Ruvaan (lit, since 2020), FrostHack (hackathon). SOCIETIES (6): Technical (KamandPrompt, STAC, Robotronics, Nirman, Yantrik, E-Cell), Cultural (Art Geeks, Music, UDC, Dramatics, Designauts, ShutterBugs, Perception), Literary (Vivaan magazine), Sports, Research Club, HTC Hiking/Trekking. UG 1st-yr enrolls in Sports/NSS/HTC.",
+  "FESTIVALS: Exodia (3-day tech-cult, April, since 2012), Xpecto (sci-tech, March), Rann-Neeti (3-day sports, October), AstraX (astronomy), Ruvaan (lit, since 2020), FrostHack (hackathon). SOCIETIES (6): Technical (KamandPrompt, STAC, Robotronics, Nirman, Yantrik, E-Cell), Cultural (Art Geeks, Music, UDC, Dramatics, Designauts, ShutterBugs, Perception), Literary (Vivaan magazine), Sports, Research Club, HTC Hiking/Trekking. UG 1st-yr enrolls in Sports/NSS/HTC.",
   "GYMKHANA SECRETARIES: Tech=Aryan Singh, Research=Ansul Agarwal, Cultural=Rana Rohitashav Gehloch, Sports=Divyanshu Raj, Literary=Harshit Kumar Singh, Hostel=Piyush Ujjwal, PG Acad=Hemant Kumar, UG Acad=Vishnu.",
   "TRANSIT: Mandi bus stand→N campus 23km/40-45min. Delhi 402km/8h, Chandigarh 164km/3.5h, Ropar 120km/2.5h. Airports: Bhuntar/Kullu 42km, Chandigarh 169km, Gaggal 175km. No rail; nearest Kiratpur/Ropar/Chandigarh. Cab Mandi→campus ~₹800-1000.",
   "ADMISSIONS: UG via JEE Advanced/joSAA. PG via GATE/CCMT/CEED. PhD via portal. MBA via CAT or top-100 NIRF degree. URLs: /admissions/ugprograms, /admissions/pg-admissions, /phdadmissions, /recruitments.",
@@ -3455,6 +3547,7 @@ async function handleRefPoster(request, env) {
 const REF_HOSTELS = [
   "Mani Mahesh", "Nako", "Parashar", "Chandrataal", "Renuka",
   "Dashir", "Suvalsar", "Surajtal", "Vyas Kund", "Gauri Kund",
+  "Ganga", "Saraswati",
 ];
 
 // Older clients still running from cache send these; accept and store canonical.
@@ -3488,6 +3581,21 @@ export default {
     // Stash ctx on env so deeper handlers can use ctx.waitUntil for
     // fire-and-forget work (KV writes after the response stream closes).
     env.__ctx = ctx;
+
+    // Campus World multiplayer (P5-B6): forwarded to the iitmandi-world Worker via the WORLD service binding.
+    if (url.pathname.startsWith("/api/world/")) {
+      if (!env.WORLD) return new Response(JSON.stringify({ ok: false, code: "offline" }), { status: 503, headers: { "content-type": "application/json", "cache-control": "no-store" } });
+      // P5-C4 admin console: only the logged-in admin (same Bearer token as /api/admin-auth); the world worker gets its own secret
+      if (url.pathname.startsWith("/api/world/admin/")) {
+        const auth = request.headers.get("Authorization") || "", tok = auth.startsWith("Bearer ") ? auth.slice(7).trim() : "";
+        if (!env.ADMIN_HASH || env.ADMIN_HASH.length !== 64 || tok.length !== 64 || tok !== env.ADMIN_HASH) return new Response(JSON.stringify({ ok: false, code: "unauthorized" }), { status: 401, headers: { "content-type": "application/json", "cache-control": "no-store" } });
+        if (!env.WORLD_ADMIN_TOKEN) return new Response(JSON.stringify({ ok: false, code: "not_configured" }), { status: 503, headers: { "content-type": "application/json", "cache-control": "no-store" } });
+        const fwd = new Request(request); fwd.headers.set("Authorization", "Bearer " + env.WORLD_ADMIN_TOKEN);
+        return env.WORLD.fetch(fwd);
+      }
+      if (request.headers.has("Authorization")) { const fwd = new Request(request); fwd.headers.delete("Authorization"); return env.WORLD.fetch(fwd); }   // players never carry credentials through
+      return env.WORLD.fetch(request);
+    }
 
     if (url.pathname === "/api/birthdays") {
       return handleBirthdays(request, env);

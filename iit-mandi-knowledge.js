@@ -60,7 +60,10 @@ export const HOSTELS = [
   { name: "Suvalsar",    campus: "North", gender: "Boys" },
   { name: "Surajtal",    campus: "North", gender: "Boys" },
   { name: "Vyas Kund",   campus: "North", gender: "Boys" },
-  { name: "Gauri Kund",  campus: "North", gender: "Girls" }
+  { name: "Gauri Kund",  campus: "North", gender: "Girls" },
+  // owner-confirmed 2026-09-28: the far-north hostels of North Campus (Ganga is the farthest); gender not yet confirmed
+  { name: "Ganga",       campus: "North", gender: "" },
+  { name: "Saraswati",   campus: "North", gender: "" }
 ];
 
 export const DINING_HALLS = {
